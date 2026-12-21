@@ -82,7 +82,7 @@ bool discoverSignedPackage(const std::wstring &feed, update::Contract &contract,
     if (!feed_access::download(feed, 128 * 1024, &envelope, error)) {
         if (error && feed == runtime_updates::publicFeed)
             *error += L"\r\n\r\nCould not reach the public Kiki release on GitHub. "
-                      L"In Gadget Full, open the library and use the gear menu > Installations > Install plugin from ZIP.";
+                      L"In Gadget, open the library and use the gear menu > Installations > Install plugin from ZIP.";
         return false;
     }
     return selectSignedPackage(envelope, contract, package, error, channel);

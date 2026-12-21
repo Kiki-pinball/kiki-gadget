@@ -7,7 +7,7 @@ function(lite_notice heading path)
 endfunction()
 
 set(LITE_NOTICES "")
-lite_notice("Kiki Gadget Lite" "${CMAKE_CURRENT_SOURCE_DIR}/COPYING")
+lite_notice("Kiki Gadget" "${CMAKE_CURRENT_SOURCE_DIR}/COPYING")
 lite_notice("FLTK" "${fltk_SOURCE_DIR}/COPYING")
 if(WIN32)
   lite_notice("Playfield drawing tools" "${gadget}/third_party/playfield/SOURCES.md")

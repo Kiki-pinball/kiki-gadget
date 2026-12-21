@@ -112,7 +112,7 @@ bool verifySupport(const fs::path &plugin, std::wstring &error) {
     }
 #ifdef _WIN32
     if (native::runtime_updates::needsMatchingRuntime(plugin)) {
-        error = L"This package belongs to another Gadget release. Choose the matching package or update Lite first.";
+        error = L"This package belongs to another Gadget release. Choose the matching package or update Gadget first.";
         return false;
     }
 #endif

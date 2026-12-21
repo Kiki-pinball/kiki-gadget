@@ -466,7 +466,7 @@ class AboutWindow final : public Fl_Double_Window {
         auto &self=*static_cast<AboutWindow *>(data);
         try {
             if (auto rows=self.load.take()) {
-                self.details="Edition: Lite\r\n"+native::utf8(about::clipboardText(*rows));
+                self.details=std::string(strings::windowTitle)+"\r\n"+native::utf8(about::clipboardText(*rows));
                 for (size_t i=0; i<rows->size(); ++i)
                     self.values[i]->copy_label(native::utf8((*rows)[i].value).c_str());
                 self.copyButton->activate();
@@ -498,7 +498,7 @@ public:
 #else
         Installation host;
         const bool selected=loadSelection(preferenceFile(),host);
-        rows={{L"Gadget Lite",native::wide("v" ABOUT_VERSION),{}},
+        rows={{L"Gadget",native::wide("v" ABOUT_VERSION),{}},
               {L"Visual Pinball",selected ? host.version : L"not selected",{}},
               {L"VPX support",host.hasKiki ? L"installed" : L"not detected",{}},
               {L"Runtime library",native::wide(KIKI_ENGINE_FILE),{}}};

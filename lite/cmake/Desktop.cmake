@@ -86,7 +86,7 @@ elseif(APPLE)
     string(APPEND bundle_id ".members")
   endif()
   set_target_properties(kiki-gadget-lite PROPERTIES
-    MACOSX_BUNDLE_BUNDLE_NAME "Kiki Gadget Lite"
+    MACOSX_BUNDLE_BUNDLE_NAME "Kiki Gadget"
     MACOSX_BUNDLE_SHORT_VERSION_STRING "${about_version}"
     MACOSX_BUNDLE_GUI_IDENTIFIER "${bundle_id}")
 else()

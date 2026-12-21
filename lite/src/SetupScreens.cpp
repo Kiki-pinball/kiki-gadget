@@ -254,14 +254,14 @@ void Wizard::choosePlugin() {
 void Wizard::update() {
 #ifdef KIKI_KIT_UPDATES
     if (!offer_.kitVersion.empty()) {
-        title("Gadget Lite updates", offer_.label);
+        title("Gadget updates", offer_.label);
         back(Page::Home);
         if (!offer_.stage) return;
         panel(left,body,content,72);
         item(left,body+1,content,Symbol::Folder,strings::updateTarget,showPath(host_.plugins / "kiki"));
         notice(313,strings::updateHint,Symbol::Shield);
         button(right-202,footer,202,"Update and restart",[this] {
-            start("Updating Gadget Lite",Page::Home,[this](Task &task,std::wstring &why) {
+            start("Updating Gadget",Page::Home,[this](Task &task,std::wstring &why) {
                 return updateSupport(offer_,host_,changed_,task,why);
             });
         },Style::Primary,Symbol::Install);
@@ -398,7 +398,7 @@ void Wizard::actionsPage() {
            status == Availability::Unavailable ? strings::actionsPartial :
            status == Availability::Current ? strings::actionsCurrentHint :
            paired ? strings::actionsKeepVpxClosed :
-           standalone && !ready && host_.hasKiki ? "Lite will also download matching VPX support if the runtime changes." :
+           standalone && !ready && host_.hasKiki ? "Gadget will also download matching VPX support if the runtime changes." :
            standalone ? strings::actionsStandalone : !ready ? strings::actionsHint : host_.hasKiki ? strings::actionsKeepVpxClosed : strings::actionsUseSetup);
     if (status == Availability::Unavailable || status == Availability::Current) return;
     if (!ready) {
@@ -429,7 +429,7 @@ void Wizard::actionsPage() {
     if (!actionFiles_->current) {
         button(right-214,footer,214,strings::actionsRestart,[this] {
             const auto confirm = !actionFiles_->supportRoot.empty() ?
-                "Close Visual Pinball first. Install Lite and its matching plugin and runtime together, then restart Lite?" :
+                "Close Visual Pinball first. Install Gadget and its matching plugin and runtime together, then restart Gadget?" :
                 hasBundle() && !actionBuild_.support.id ?
                 strings::actionsConfirmWithoutBundle : strings::actionsConfirm;
             if (!confirmPrompt(confirm,strings::actionsRestart)) return;

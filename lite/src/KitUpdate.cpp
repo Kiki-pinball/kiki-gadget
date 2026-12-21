@@ -101,7 +101,7 @@ bool prepareOffer(const ReleaseAsset &asset, UpdateOffer &offer, std::wstring &e
         offer.label = "No newer release available. Installed version " KIKI_KIT_VERSION;
         return true;
     }
-    offer.label = "Update Lite, the VPX plugin and runtime to " + asset.version + ".";
+    offer.label = "Update Gadget, the VPX plugin and runtime to " + asset.version + ".";
     offer.stage = [asset](const fs::path &work, fs::path &root, Task &task, std::wstring &why) {
         return stage(asset,work,root,task,why);
     };

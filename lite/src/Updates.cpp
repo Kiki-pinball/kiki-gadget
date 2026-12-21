@@ -70,7 +70,7 @@ bool prepareSupport(const Build &build, const Installation &host, Download &file
     const auto target = windows_app::engineBuild(files.application);
     if (target.empty() || ec || windows_app::versionField(files.application, L"InternalName") != L"Kiki Gadget Lite" ||
         (!build.version.empty() && windows_app::versionField(files.application, L"ProductVersion") != wide(build.version))) {
-        error = L"Could not verify the runtime required by the new Lite application.";
+        error = L"Could not verify the runtime required by the new Gadget application.";
         return false;
     }
     if (target == engine::buildId && !runtime_updates::needsMatchingRuntime(host.plugins / "kiki")) return true;
@@ -81,7 +81,7 @@ bool prepareSupport(const Build &build, const Installation &host, Download &file
         !discoverSignedPackage(runtime_updates::feedFor(kDefaultUpdateFeed, !build.releasePage.empty()),
                                contract, &package, &error, Channel::Stable) || task.cancelled) return false;
     if (wide(contract.releaseVersion) != windows_app::versionField(files.application, L"ProductVersion")) {
-        error = L"Lite and its matching VPX package are not available together yet. Check for updates again later.";
+        error = L"Gadget and its matching VPX package are not available together yet. Check for updates again later.";
         return false;
     }
     StagedPackage staged;
@@ -244,7 +244,7 @@ bool updateSupport(const UpdateOffer &offer, Installation &host, bool &changed,
         std::error_code ec;
         if (parent.empty() || fs::equivalent(parent,selected.plugins,ec) || ec ||
             !verifySupport(parent / "kiki",error)) {
-            error = L"Keep the extracted Lite kit together in a writable folder outside VPX plugins.";
+            error = L"Keep the extracted Gadget kit together in a writable folder outside VPX plugins.";
             return false;
         }
     }
@@ -275,7 +275,7 @@ bool updateSupport(const UpdateOffer &offer, Installation &host, bool &changed,
                                              ready, &error, &files)) {
 #ifdef KIKI_KIT_UPDATES
         if (paired && work.path().empty())
-            error = L"Could not restore every Lite file. Recovery files were kept in " + io::name(root);
+            error = L"Could not restore every Gadget file. Recovery files were kept in " + io::name(root);
 #endif
         return false;
     }
