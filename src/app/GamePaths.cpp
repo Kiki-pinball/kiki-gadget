@@ -547,6 +547,7 @@ bool selectGameTableFile(AppState *state, const kiki::native::TableEntry &reques
         for (auto &saved : state->workbench.gameSelections) saved.ignoredNewerTable.clear();
     }
     auto *selection = gameSelection(state, table, true);
+    const bool installing = manual && normalize && selection->tableFile.empty();
     selection->tableFile = path;
     // An explicit picker choice pins this game until the user restores the
     // global selection policy. New candidates never undo that choice.
@@ -563,8 +564,11 @@ bool selectGameTableFile(AppState *state, const kiki::native::TableEntry &reques
     rename.commit();
     state->pendingCompanionTableChange = mayCarryKikiFiles ? std::make_pair(previous, path)
         : std::pair<std::wstring, std::wstring>{};
-    state->tableIntegrationRequest.clear();
-    beginTableIntegrationScan(state);
+    if (installing) queueInstalledTableLayout(state, path);
+    else {
+        state->tableIntegrationRequest.clear();
+        beginTableIntegrationScan(state);
+    }
     return true;
 }
 

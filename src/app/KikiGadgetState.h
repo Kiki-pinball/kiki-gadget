@@ -176,7 +176,6 @@ struct AppState {
     std::wstring vpxActionPulsePending, vpxActionPulseGame;
     bool startupLoading = true, closeAfterStartup = false;
     bool startupAutoStart = false, libraryViewsInitialized = false;
-    bool machineSetupOffered = false;
     bool notificationsInitialized = false;
     std::wstring startupReplayLog;
     std::wstring startupLibraryError;
@@ -271,6 +270,8 @@ struct AppState {
     std::wstring tableIntegrationRequest;
     bool checkingNewerTable = false;
     std::pair<std::wstring, std::wstring> pendingCompanionTableChange;
+    // Only explicit installs enqueue a layout choice. Library scans alone never prompt.
+    std::vector<std::wstring> installedTablesAwaitingLayout;
     std::vector<kiki::launchpad::dashboard::PresentedItem> dashboardItems;
     std::map<std::wstring, std::wstring> inferredRootArtwork;
     bool inferredArtworkLoaded = false;  // the on-disk cache was read once

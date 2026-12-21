@@ -18,10 +18,8 @@ bool build(const std::string &source, const std::string &global, bool selectSave
 // from the stored profile, so later global changes remain inherited.
 bool compose(const std::string &profile, const Review &, std::string *, std::wstring *error);
 
-// Suppress repeat offers after either finishing or explicitly deferring. An
-// existing manually configured machine does not need an upgrade-time prompt.
-inline bool needsOffer(bool setupReady, bool guidedSetupActive,
-                       const std::wstring &status, const std::wstring &machine) {
-    return setupReady && !guidedSetupActive && status.empty() && machine.empty();
+// Preserve saved choices, including the old setup dialog's "don't ask again".
+inline bool askForLayout(const std::wstring &status) {
+    return status.empty();
 }
 }

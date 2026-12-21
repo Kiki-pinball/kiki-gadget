@@ -1,4 +1,5 @@
 #include "TableActions.h"
+#include <algorithm>
 #include "KikiGadgetOperations.h"
 #include "modules/runtime/packages/SystemTableSetup.h"
 #include "TableIntegration.h"
@@ -110,6 +111,16 @@ bool selectedTableUsesKiki(AppState *state) {
     const auto *table = selectedSimpleTable(state);
     if (const auto linked = selectedTableAvailability(state, table); linked && linked->linked) return true;
     return table && table->integration == TableIntegration::Kiki;
+}
+
+void queueInstalledTableLayout(AppState *state, const std::wstring &path) {
+    auto &pending = state->installedTablesAwaitingLayout;
+    if (path.empty() || std::any_of(pending.begin(), pending.end(),
+            [&](const auto &file) { return samePath(file, path); })) return;
+    pending.push_back(path);
+    // Force one completion even when the table type was already cached.
+    state->tableIntegrationRequest.clear();
+    beginTableIntegrationScan(state);
 }
 
 bool libraryHasVpxTables(const AppState *state) {
@@ -260,6 +271,8 @@ void finishTableIntegrationScan(AppState *state) {
         }
         if (saved)
             kiki::native::workbench::saveSettings(state->paths, state->workbench, nullptr);
+        auto installs = std::move(state->installedTablesAwaitingLayout);
+        state->installedTablesAwaitingLayout.clear();
         beginTableIntegrationScan(state);
         refreshTableReadiness(state);
         refreshSimpleSelection(state);
@@ -270,6 +283,14 @@ void finishTableIntegrationScan(AppState *state) {
             if (selected && selected->integration == TableIntegration::Kiki &&
                 samePath(selectedTableFile(state, *selected), change.second))
                 prepareCompanionsAfterTableChange(state, change.first, change.second);
+        }
+        for (const auto &path : installs) {
+            // Use the actual installed file, even if another game is now selected.
+            const auto found = std::find_if(state->tables.begin(), state->tables.end(), [&](const auto &entry) {
+                return samePath(entry.integrationTable, path);
+            });
+            if (found != state->tables.end() && found->integration != TableIntegration::Unknown)
+                offerInstalledTableLayout(state, path, found->integration == TableIntegration::Kiki);
         }
     } catch (const std::exception &) {
         appendStatus(state, L"Table identification failed. Use Table type in the table's menu to choose its integration.");

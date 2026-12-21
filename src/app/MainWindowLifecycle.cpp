@@ -192,7 +192,6 @@ void serviceMainWindowTimer(AppState *state, WPARAM wParam) {
     if (wParam == kPollTimer) {
         if (state->storageMove.busy()) { finishStorageMove(state); return; }
         finishRuntimeStart(state);
-        offerMachineSetup(state);
         if (state->dashboardArtwork.service()) {
             InvalidateRect(GetDlgItem(window, IdSimpleTableList), nullptr, FALSE);
             InvalidateRect(GetDlgItem(window, IdSimpleAddGameCard), nullptr, FALSE);

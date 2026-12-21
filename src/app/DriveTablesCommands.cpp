@@ -164,6 +164,8 @@ void showSelectedGameDriveTables(AppState *state) {
             }
             // A failed selection reports its own reason; never claim success.
             if (!selectGameTableFile(state, *selected, path, true)) return;
+            // The standalone ROM conversion already persisted its first table above.
+            queueInstalledTableLayout(state, selectedTableFile(state, *selected));
             highlightVpxNextStep(state);
             appendStatus(state, L"Table installed. Use the VPX button on its game card to continue.");
         });

@@ -1,4 +1,5 @@
 #include "KikiGadgetOperations.h"
+#include "TableStorageSidecars.h"
 #include "modules/vpx/companion_files/TableSetupReview.h"
 #include "modules/vpx/companion_files/CompanionFiles.h"
 #include <tlhelp32.h>
@@ -33,11 +34,11 @@ bool createTableIni(const std::wstring &path, const std::string &contents, std::
     return false;
 }
 
-enum Action { Inherit = 1, Template, OneTable };
+enum Action { Inherit = 1, Template, OneTable, Ask };
 
-bool saveChoice(AppState *state, bool automatic, std::wstring *error) {
+bool saveChoice(AppState *state, bool automatic, std::wstring *error, bool ask = false) {
     const auto before = state->workbench;
-    state->workbench.machineSetupStatus = L"complete";
+    state->workbench.machineSetupStatus = ask ? L"" : L"complete";
     state->workbench.automaticTableDefaults = automatic;
     if (native::workbench::saveSettings(state->paths, state->workbench, error)) return true;
     state->workbench = before;
@@ -45,7 +46,17 @@ bool saveChoice(AppState *state, bool automatic, std::wstring *error) {
     return false;
 }
 
-void importSettings(AppState *state, HWND owner, bool oneTable, bool firstTime, std::wstring &error) {
+bool saveLayout(AppState *state, const std::string &before, const std::string &after,
+                bool automatic, std::wstring &error) {
+    if (!defaults::saveProfile(state->paths.dataRoot, before, after, &error)) return false;
+    if (saveChoice(state, automatic, &error)) return true;
+    std::wstring rollback;
+    if (!defaults::saveProfile(state->paths.dataRoot, after, before, &rollback)) error += L"\n" + rollback;
+    return false;
+}
+
+void importSettings(AppState *state, HWND owner, bool oneTable, std::wstring &error,
+                    const std::wstring &installed = {}, bool kikiTable = false, bool remember = false) {
     const auto directory = state->setupSelections.selectedTablesDirectory;
     const auto source = choosePath(owner, false, L"Choose a working INI from any VPX folder",
         {directory, L"VPX settings", L"*.ini"});
@@ -69,7 +80,7 @@ void importSettings(AppState *state, HWND owner, bool oneTable, bool firstTime, 
         for (const auto &group : review.choices)
             report += native::wide(group.title + "    " + group.sourceValue) + L"\r\n";
         if (review.choices.empty() && defaults::captureViewSettings(before).empty()) {
-            if (firstTime && !saveChoice(state,false,&error)) return;
+            if (!saveChoice(state,false,&error)) return;
             native::notice::show(owner,L"These settings already match VPX. No layout changes are needed.",
                                  L"Table Setup", MB_OK | MB_ICONINFORMATION);
             return;
@@ -85,17 +96,12 @@ void importSettings(AppState *state, HWND owner, bool oneTable, bool firstTime, 
             error = L"VPX settings changed. Review the INI again.";
             return;
         }
-        if (!defaults::saveProfile(state->paths.dataRoot,before,after,&error)) return;
-        if (!saveChoice(state,!review.choices.empty(),&error)) {
-            std::wstring rollback;
-            if (!defaults::saveProfile(state->paths.dataRoot,after,before,&rollback)) error += L"\n" + rollback;
-            return;
-        }
+        if (!saveLayout(state, before, after, !review.choices.empty(), error)) return;
         appendStatus(state,L"Layout saved. Existing table INIs are unchanged.");
         return;
     }
 
-    const auto table = choosePath(owner,false,L"Choose the VPX table to receive the layout",
+    const auto table = !installed.empty() ? installed : choosePath(owner,false,L"Choose the VPX table to receive the layout",
         {directory,L"Visual Pinball tables",L"*.vpx"});
     if (table.empty()) return;
     const auto existing = native::managed_vpx::existingTableSidecar(table);
@@ -113,15 +119,28 @@ void importSettings(AppState *state, HWND owner, bool oneTable, bool firstTime, 
     std::vector<defaults::Entry> entries;
     if (!defaults::parse(portable,&entries,&error) || !defaults::validatePreferences(entries,&error) ||
         (!existing.empty() && !defaults::read(target,&before,&error,false))) return;
+    // A new Kiki INI must also contain the normal plugin and storage settings.
+    // Otherwise VPX would find a display-only file and skip first-launch setup.
+    if (kikiTable && existing.empty()) {
+        if (!defaults::starter(state->paths.dataRoot, globalPath, state->workbench.machineType,
+                               false, &before, &error, files::layoutFormat(state->workbench.vpxExecutable))) return;
+        applyStorageToStarter(fs::path(table).parent_path(), &before);
+    }
+    std::string priorProfile, nextProfile;
+    setup::Review review;
+    if (remember && (!defaults::read(defaults::profilePath(state->paths.dataRoot), &priorProfile, &error) ||
+                     !setup::build(portable, global, true, &review, &error) ||
+                     !setup::compose(priorProfile, review, &nextProfile, &error))) return;
     const auto plan = defaults::preview(before,global,entries);
     std::vector<defaults::Entry> checked;
     if (!defaults::parse(plan.after,&checked,&error)) return;
-    if (plan.before == plan.after) {
+    if (plan.before == plan.after && !remember) {
         native::notice::show(owner,L"This table already uses that layout.",L"Table Setup",MB_OK | MB_ICONINFORMATION);
         return;
     }
     report += L"To        " + target + L"\r\n\r\n";
     if (!existing.empty()) report += L"Gadget will back up this INI first. All table versions sharing this file will use the changes.\r\n\r\n";
+    if (remember) report += L"Also use this layout for future tables without settings.\r\n\r\n";
     for (const auto &change : plan.changes) report += native::wide(change) + L"\r\n";
     if (native::choice::showConfirmation(owner,L"Table Setup",L"Copy this layout?",
         report, {fileAction(1,Mark::Save,L"Copy settings",L"Only the listed camera and display settings will change.")},
@@ -135,49 +154,71 @@ void importSettings(AppState *state, HWND owner, bool oneTable, bool firstTime, 
         return;
     }
     std::wstring backup;
-    if (existing.empty() ? !createTableIni(target,plan.after,&error)
-                         : !defaults::apply(target,globalPath,plan,&backup,&error)) return;
-    appendStatus(state, backup.empty() ? L"Created " + target : L"Layout copied. Backup: " + backup);
+    if (plan.before != plan.after) {
+        if (existing.empty() ? !createTableIni(target,plan.after,&error)
+                             : !defaults::apply(target,globalPath,plan,&backup,&error)) return;
+        appendStatus(state, backup.empty() ? L"Created " + target : L"Layout copied. Backup: " + backup);
+    }
+    if (remember && !saveLayout(state, priorProfile, nextProfile, !review.choices.empty(), error))
+        error = L"Could not remember this layout for future tables.\r\n" + error;
 }
 
-void openSetup(AppState *state, HWND owner, bool firstTime) {
-    std::vector<native::choice::Item> choices{
-        fileAction(Inherit,Mark::Monitor,firstTime ? L"No thanks, use my VPX settings" : L"Use my VPX settings",
-                   firstTime ? L"Keep my setup and don't ask again." : L"Stop applying saved layouts to new table INIs."),
-        fileAction(Template,Mark::Folder,L"Reuse a working INI",L"Start new tables with a layout from another VPX folder.")};
-    if (!firstTime)
-        choices.push_back(fileAction(OneTable,Mark::Save,L"Copy a layout to one table",L"Choose a source INI and a destination table, then review the changes."));
-    const int action = native::choice::showFileChoices(owner,L"Table Setup",L"Table Setup",
-        L"Camera and display settings", firstTime ?
-        L"Already happy with Visual Pinball? Keep your settings. If you're trying Kiki in a new folder, you can bring over a layout that works." :
-        state->workbench.automaticTableDefaults && state->workbench.machineSetupStatus == L"complete" ?
-        L"Gadget uses your saved preferences when creating a missing table INI. Existing files stay as they are unless you choose to copy a layout." :
-        L"New tables follow VPX. You can reuse a layout without copying game settings, ROM paths or saves.",
-        choices, firstTime ? Inherit : 0, dialogTheme(state));
-    std::wstring error;
-    if (action == Inherit) {
-        if (saveChoice(state,false,&error)) appendStatus(state,L"New tables will follow VPX settings.");
-    } else if (action == Template || action == OneTable) {
-        importSettings(state,owner,action == OneTable,firstTime,error);
-    }
+void reportError(HWND owner, const std::wstring &error) {
     if (!error.empty()) native::notice::show(owner,error.c_str(),L"Table Setup",MB_OK | MB_ICONWARNING);
 }
 } // namespace
 
 void showMachineSetup(AppState *state, HWND owner) {
-    if (state->setupReady() && !state->guidedSetupActive)
-        openSetup(state,owner ? owner : state->window,false);
+    if (!state->setupReady() || state->guidedSetupActive) return;
+    if (!owner) owner = state->window;
+    const auto &prefs = state->workbench;
+    const auto current = setup::askForLayout(prefs.machineSetupStatus)
+        ? L"Gadget asks when you install a new table."
+        : prefs.automaticTableDefaults ? L"New tables use your saved layout." : L"New tables follow VPX.";
+    const int action = native::choice::showFileChoices(owner,L"Table Setup",L"Table Setup",
+        L"Camera and display settings", current,
+        {fileAction(Ask,Mark::Monitor,L"Ask for each new table",L"Choose a layout when you install a table."),
+         fileAction(Inherit,Mark::Monitor,L"Use my VPX settings",L"Use VPX defaults for new tables without asking."),
+         fileAction(Template,Mark::Folder,L"Reuse a working INI",L"Save a layout for future tables."),
+         fileAction(OneTable,Mark::Save,L"Copy a layout to one table",L"Choose a settings file and a table, then review the changes.")},
+        0, dialogTheme(state));
+    std::wstring error;
+    if (action == Inherit || action == Ask) {
+        if (saveChoice(state,false,&error,action == Ask))
+            appendStatus(state, action == Ask ? L"Gadget will ask for each new table." : L"New tables will follow VPX settings.");
+    } else if (action == Template || action == OneTable) {
+        importSettings(state,owner,action == OneTable,error);
+    }
+    reportError(owner,error);
 }
 
-void offerMachineSetup(AppState *state) {
-    if(state->machineSetupOffered || state->startupLoading ||
-       !setup::needsOffer(state->setupReady(), state->guidedSetupActive,
-                          state->workbench.machineSetupStatus, state->workbench.machineType) ||
-       state->startupAutoStart || !state->startupReplayLog.empty() || state->managedVpxProcess ||
-       state->runtime->running() || state->remoteSession.running() || state->vpxSetupRunning.load() ||
-       !IsWindowVisible(state->window) || IsIconic(state->window) || !IsWindowEnabled(state->window) ||
-       GetForegroundWindow()!=state->window) return;
-    state->machineSetupOffered=true; // Nested modal timers cannot offer it again.
-    openSetup(state,state->window,true);
+void offerInstalledTableLayout(AppState *state, const std::wstring &table, bool kikiTable) {
+    if (!native::regularFile(table)) return;
+    const bool configured = !native::managed_vpx::existingTableSidecar(table).empty();
+    const auto &prefs = state->workbench;
+    std::wstring error;
+    if (!setup::askForLayout(prefs.machineSetupStatus)) {
+        // Kiki's normal sidecar creation applies the saved profile at first launch.
+        if (configured || kikiTable || !prefs.automaticTableDefaults || prefs.machineSetupStatus != L"complete") return;
+        std::string profile;
+        if (defaults::read(defaults::profilePath(state->paths.dataRoot), &profile, &error)) {
+            const auto view = defaults::captureViewSettings(profile);
+            if (!view.empty() && settingsIdle(state) && native::managed_vpx::existingTableSidecar(table).empty())
+                createTableIni(fs::path(table).replace_extension(L".ini").wstring(), view, &error);
+        }
+        reportError(state->window, error);
+        return;
+    }
+    native::choice::Verification remember{L"Remember my choice for future tables", false};
+    const int action = native::choice::showFileChoices(state->window, L"Table Setup",
+        L"How should this table look?", fs::path(table).filename().wstring(),
+        configured ? L"This table already has settings. Keep them or review changes before copying a layout."
+                   : L"Choose the camera and display settings for this table. You can change them later in Table Setup.",
+        {fileAction(Inherit, Mark::Monitor, L"Use my current VPX settings", L"Recommended. Keep your usual camera and display settings."),
+         fileAction(Template, Mark::Folder, L"Copy settings from another table", L"Choose another table's settings file (.ini).")},
+        Inherit, dialogTheme(state), &remember);
+    if (action == Inherit && remember.checked) saveChoice(state, false, &error);
+    if (action == Template) importSettings(state, state->window, true, error, table, kikiTable, remember.checked);
+    reportError(state->window, error);
 }
 }

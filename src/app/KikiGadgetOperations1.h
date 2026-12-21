@@ -89,7 +89,7 @@ void handleBindingInput(AppState *state, kiki::native::bindings::Input input);
 void runBindingAction(AppState *state, size_t action);
 void showOptions(AppState *state, bool keybindings = false);
 void showMachineSetup(AppState *state, HWND owner = nullptr);
-void offerMachineSetup(AppState *state);
+void offerInstalledTableLayout(AppState *state, const std::wstring &table, bool kikiTable);
 void logInPlayerSlot(AppState *state, size_t slot);
 void finishVpxLaunchPreparation(AppState *state);
 bool runTableAction(AppState *state, std::function<std::wstring()> task);

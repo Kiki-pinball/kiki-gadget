@@ -19,6 +19,7 @@ struct TableIntegrationCheck {
 };
 using TableIntegrationResults = std::vector<TableIntegrationCheck>;
 struct AppState;
+void queueInstalledTableLayout(AppState *state, const std::wstring &path);
 void beginTableIntegrationScan(AppState *state);
 void finishTableIntegrationScan(AppState *state);
 bool selectedTableUsesKiki(AppState *state);

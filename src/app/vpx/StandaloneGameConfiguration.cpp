@@ -50,8 +50,14 @@ bool connectStandaloneRootToExistingTable(
     selection->manualTableSelection = true;
     selection->ignoredNewerTable.clear();
     selection->romRoot = root.path;
-    kiki::native::workbench::saveSettings(state->paths, state->workbench, nullptr);
-    refreshSimpleTables(state);
+    std::wstring error;
+    if (!kiki::native::workbench::saveSettings(state->paths, state->workbench, &error)) {
+        appendStatus(state, L"Could not save the table link: " + error);
+        return false;
+    }
+    refreshSimpleTables(state, [state, tableFile] {
+        queueInstalledTableLayout(state, tableFile);
+    });
     selectTableDirectory(state, tableDirectory);
     appendStatus(state, L"Connected the extracted ROM to " + fs::path(tableFile).filename().wstring());
     return true;

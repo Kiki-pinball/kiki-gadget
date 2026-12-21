@@ -181,12 +181,15 @@ void beginAddGame(AppState *state) {
             if (answer != IDYES) return;
         }
         const bool added = registerTableDirectory(state, directory);
+        std::wstring installed;
         if (added && table.tableFiles.size() == 1) {
             if (!prepareInstalledTableChoice(state, table, table.tableFiles.front())) return;
             gameSelection(state, table, true)->tableFile = table.tableFiles.front();
-            kiki::native::workbench::saveSettings(state->paths, state->workbench, nullptr);
+            if (kiki::native::workbench::saveSettings(state->paths, state->workbench, nullptr))
+                installed = table.tableFiles.front();
         }
-        refreshSimpleTables(state, [state, directory, added] {
+        refreshSimpleTables(state, [state, directory, added, installed] {
+            if (!installed.empty()) queueInstalledTableLayout(state, installed);
             if (!selectTableDirectory(state, directory)) return;
             if (!added)
                 kiki::native::notice::show(state->window,
