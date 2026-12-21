@@ -46,7 +46,7 @@ public:
 #endif
 
 private:
-    enum class Page { IC, ICNew, ICEdit, ICOptions, ICRecover, Shortcuts, Welcome, Install, Home, Update, Actions, Games, Versions, Game, Sources, Catalog, Review, Busy, Success, Error
+    enum class Page { IC, ICNew, ICEdit, ICOptions, ICRecover, Shortcuts, Welcome, Install, Folders, Home, Update, Actions, Games, Versions, Game, Sources, Catalog, Review, Busy, Success, Error
 #ifdef KIKI_LITE_MEMBER_UPDATES
         , Members
 #endif
@@ -151,14 +151,15 @@ private:
     class GameView;
     GameView *gameView_ = nullptr;
     void linkGame(const Table &game);
-    void chooseGame(bool folder);
+    enum class GameSource { TableFolder, RomFolder, RomZip };
+    void chooseGame(GameSource source);
     void sources();
     void catalog();
     void populate(Fl_Hold_Browser &list);
     void selectCard(Fl_Hold_Browser &list);
     void chooseHost();
     void chooseParent();
-    void setupChoice();
+    void folders();
     void openGuide();
     void review();
     void busy();
@@ -187,7 +188,7 @@ private:
     std::size_t selection_ = 0;
     bool gameSaved_ = true;
     fs::path parent_;
-    bool existing_ = false;
+    Installation pendingHost_;
     std::function<void()> retry_;
     Fl_Widget *selectionName_ = nullptr;
     Fl_Widget *selectionVersion_ = nullptr;

@@ -73,6 +73,8 @@ static int run(int count, char **args) {
         kiki::lite::errors::context(kiki::lite::strings::testRom);
         return kiki::lite::ui::runPlayer(command[2]);
     }
+    if (!kiki::lite::ui::confirmPrompt(kiki::lite::strings::startupWarning,
+                                       kiki::lite::strings::openLite)) return 0;
     kiki::lite::errors::context("main window");
     kiki::lite::ui::Wizard window;
     kiki::lite::ui::showWindow(window);

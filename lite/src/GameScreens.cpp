@@ -24,15 +24,26 @@ static bool isVpmu(const std::filesystem::path &source) {
 }
 
 void Wizard::sources() {
-    title(strings::addGame,strings::sourcesIntro);
-    card(left,body,content,Symbol::Download,strings::downloadStern,
+    text(left,78,content,38,strings::addGame,28,ink,true);
+    rule(left,121,content);
+    text(left,129,content,23,strings::chooseSource,17,ink,true);
+    text(left,152,content,21,strings::sourcesIntro,15,muted);
+    constexpr int first = 180, row = 90;
+    constexpr int downloadWidth = content;
+    card(left,first,downloadWidth,Symbol::Blank,strings::downloadGame,
          strings::browseStern,[this] {
         search_.clear();
         request_ = {};
         request_.source = Source::Download;
         go(Page::Catalog);
-    });
-    card(left,body+94,content,Symbol::Card,strings::useCard,
+    },Style::FeaturedSource);
+    card(left,first+row,half,Symbol::Blank,strings::addTable,strings::addTableHint,
+         [this] { chooseGame(GameSource::TableFolder); },Style::SourceCard);
+    card(right-half,first+row,half,Symbol::Blank,strings::addRom,strings::addRomHint,
+         [this] { chooseGame(GameSource::RomFolder); },Style::SourceCard);
+    card(left,first+2*row,half,Symbol::Blank,strings::linkZip,strings::linkZipHint,
+         [this] { chooseGame(GameSource::RomZip); },Style::SourceCard);
+    card(right-half,first+2*row,half,Symbol::Blank,strings::useCard,
          strings::useCardHint,[this] {
         const auto file = choose(strings::chooseCard,false,
                                  (std::string(strings::cardFilter)+"\t*.{raw,iso,img,zip,RAW,ISO,IMG,ZIP}").c_str());
@@ -40,17 +51,15 @@ void Wizard::sources() {
         request_ = {};
         request_.file = file;
         go(Page::Review);
-    });
-    const int y = body+188;
-    panel(left,y,content,80);
-    item(left,y+5,content-318,Symbol::Folder,strings::existingGame,strings::existingGameHint);
-    button(right-318,y+21,144,strings::chooseFolder,[this] { chooseGame(true); },Style::Plain,Symbol::Folder);
-    button(right-166,y+21,154,strings::chooseRomZip,[this] { chooseGame(false); },Style::Plain,Symbol::Archive);
+    },Style::SourceCard);
     back(Page::Home);
 }
 
-void Wizard::chooseGame(bool folder) {
-    const auto source = setupPicker_(*this,folder ? SetupDialog{strings::gameFolder,true}
+void Wizard::chooseGame(GameSource kind) {
+    const bool folder = kind != GameSource::RomZip;
+    const auto title = kind == GameSource::TableFolder ? strings::chooseTableFolder :
+                       strings::gameFolder;
+    const auto source = setupPicker_(*this,folder ? SetupDialog{title,true}
         : SetupDialog{strings::chooseRomZip,false,strings::romZipFilter,"*.zip"});
     if (source.empty()) return;
     if (!folder && isVpmu(source) &&
@@ -60,9 +69,15 @@ void Wizard::chooseGame(bool folder) {
         go(Page::Review);
         return;
     }
-    start(strings::checkingGame,Page::Versions,[this,source](Task &task,std::wstring &why) {
+    start(strings::checkingGame,Page::Versions,[this,source,kind](Task &task,std::wstring &why) {
         candidates_ = findGames(source,task);
-        if (candidates_.empty()) why = strings::noCompatibleGame;
+        if (kind == GameSource::TableFolder) {
+            // Never silently replace a saved table link with a ROM-only entry.
+            std::erase_if(candidates_,[](const Table &game) { return game.vpx.empty(); });
+            if (candidates_.empty()) why = strings::noLinkedTable;
+        } else {
+            if (candidates_.empty()) why = strings::noCompatibleGame;
+        }
         return !candidates_.empty() && !task.cancelled;
     });
 }

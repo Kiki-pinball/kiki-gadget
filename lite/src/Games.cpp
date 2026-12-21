@@ -116,15 +116,15 @@ class Wizard::GameView final : public Fl_Hold_Browser {
         if (active) detail += std::string(strings::buildSeparator) +
             (player->second.stopping() ? strings::romStopping : strings::romRunning);
         if (item_selected(row)) {
-            fl_color(lime);
+            fl_color(accent);
             fl_rectf(x,y+6,3,h-12);
         }
         constexpr auto align = FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_CLIP;
-        fl_font(FL_HELVETICA_BOLD,15);
+        fl_font(FL_HELVETICA_BOLD,16);
         fl_color(ink);
         const auto title = fitTitle(item_text(row),w-23);
         fl_draw(title.c_str(),x+13,y+5,w-23,23,align,nullptr,0);
-        fl_font(FL_HELVETICA,13);
+        fl_font(FL_HELVETICA,14);
         fl_color(active ? lime : muted);
         fl_draw(detail.c_str(),x+13,y+27,w-23,20,align,nullptr,0);
     }
@@ -132,7 +132,10 @@ class Wizard::GameView final : public Fl_Hold_Browser {
     void perform() {
         if (action_ == RomAction::Setup) { owner_.go(Page::Home); return; }
         const auto &game = owner_.games_.at(owner_.selection_);
-        if (action_ == RomAction::Link) { owner_.chooseGame(!game.binary.empty()); return; }
+        if (action_ == RomAction::Link) {
+            owner_.chooseGame(game.binary.empty() ? GameSource::RomZip : GameSource::RomFolder);
+            return;
+        }
         const auto key = game.gameId();
         if (action_ == RomAction::Stop) {
             if (!owner_.players_.at(key).stop()) { owner_.fail(strings::stopFailed); return; }
@@ -172,7 +175,7 @@ public:
             const auto &folder = owner_.games_.at(owner_.selection_).folder;
             if (!openFolder(folder)) owner_.fail(strings::openGameManually + native::io::name(folder));
         },Style::Plain,Symbol::Folder);
-        primary_ = button(right-164,footer,164,strings::testRom,[this]{perform();},Style::Primary,Symbol::Next);
+        primary_ = button(right-164,footer,164,strings::testRom,[this]{perform();},Style::RunRom,Symbol::Play);
         stop_ = button(right-164,footer,164,strings::stopTest,[this]{perform();},Style::Stop);
         refresh();
     }
@@ -227,6 +230,7 @@ public:
             else stop_->activate();
         } else {
             stop_->hide();
+            primary_->labelcolor(action_ == RomAction::Run ? lime : amber);
             primary_->copy_label(action_ == RomAction::Setup ? strings::openSetup :
                 action_ == RomAction::Link ? (zip ? strings::chooseRomZip : strings::chooseFolder) : strings::testRom);
             primary_->show();
@@ -236,20 +240,19 @@ public:
 };
 
 void Wizard::games() {
-    title(strings::games,strings::gamesIntro);
+    text(left,83,content-178,27,strings::gameLibrary,21,ink,true);
+    text(left,112,content-178,22,strings::gamesIntro,14,muted);
+    auto *add = button(right-160,86,160,strings::addGame,[this]{go(Page::Sources);},Style::AddGame,Symbol::Plus);
+    add->size(add->w(),44);
     if (games_.empty()) {
         panel(left,body,content,72);
         item(left,body+1,content,Symbol::Card,strings::noGames,strings::noGamesHint);
         if (!saved_ || !host_.hasKiki) {
             notice(body+90,saved_ ? strings::needPlugin : strings::settingsWarning,Symbol::Error,amber);
             button(right-154,footer,154,strings::openSetup,[this]{go(Page::Home);},Style::Primary,Symbol::Next);
-            button(left,footer,151,strings::addGame,[this]{go(Page::Sources);},Style::Plain,Symbol::Plus);
-        } else {
-            button(right-151,footer,151,strings::addGame,[this]{go(Page::Sources);},Style::Primary,Symbol::Plus);
         }
         return;
     }
-    button(left,footer,151,strings::addGame,[this]{go(Page::Sources);},Style::Plain,Symbol::Plus);
     panel(left,body,listWidth,paneHeight);
     gameView_ = new GameView(*this);
     gameView_->take_focus();

@@ -75,10 +75,9 @@ public:
 };
 
 void backdrop(int x, int y, int w, int h) {
-    for (int row = y; row < y+h; ++row) {
-        const float weight = std::max(0.f, 1.f - row / (height * .82f));
-        fl_color(fl_color_average(top,paper,weight));
-        fl_rectf(x,row,w,1);
+    for (int row = 0; row < h; ++row) {
+        fl_color(fl_color_average(top,paper,1.f - float(row)/h));
+        fl_rectf(x,y+row,w,1);
     }
 }
 
@@ -150,25 +149,29 @@ class Action final : public Fl_Button {
     }
 
     void drawCard(bool hot, bool focus) {
-        const bool chosen = style_ == Style::Chosen;
-        const auto fill = chosen ? selected : hot ? top : well;
-        boxAt(x(),y(),w(),h(),9,fill,focus || chosen || hot ? accent : edge);
-        drawTile(x()+14,y()+(h()-36)/2,icon_,accent);
-        fl_font(FL_HELVETICA,13);
-        const bool twoLines = fl_width(detail_.c_str()) > w()-102;
-        drawText(x()+62,y()+(twoLines ? 9 : 15),w()-102,22,label(),15,ink,true);
-        drawText(x()+62,y()+(twoLines ? 31 : 39),w()-102,twoLines ? 41 : 22,detail_,13,muted,false,
-                 FL_ALIGN_LEFT | FL_ALIGN_WRAP);
-        const int cx = x()+w()-24, cy = y()+h()/2;
-        if (style_ == Style::Route) {
-            glyph(cx-10,cy-10,Symbol::Next,hot ? accent : muted);
-        } else {
-            fl_color(chosen ? accent : muted);
-            fl_line_style(FL_SOLID,2);
-            fl_arc(cx-7,cy-7,15,15,0,360);
-            fl_line_style(0);
-            if (chosen) fl_pie(cx-4,cy-4,9,9,0,360);
+        const bool source = style_ == Style::SourceCard || style_ == Style::FeaturedSource;
+        const bool first = style_ == Style::FirstRoute;
+        const bool primary = style_ == Style::FeaturedSource;
+        const auto fill = primary ? featured : source || hot ? tile : first ? selected : well;
+        const auto rim = primary ? fl_color_average(featured,FL_WHITE,.67f) :
+                         first || focus ? accent : hot ? muted : edge;
+        boxAt(x(),y(),w(),h(),source ? 9 : 16,
+              value() ? fl_color_average(fill,well,.83f) : fill,rim);
+        const int cy = y()+h()/2;
+        const int pad = source ? 18 : 59;
+        const int span = w()-pad-(source ? 18 : 40);
+        if (!source) {
+            glyph(x()+20,cy-10,icon_,accent);
+            glyph(x()+w()-34,cy-10,Symbol::Next,accent);
         }
+        int size = source ? 17 : 16;
+        fl_font(FL_HELVETICA_BOLD,size);
+        while (size > 13 && fl_width(label()) > span) fl_font(FL_HELVETICA_BOLD,--size);
+        drawText(x()+pad,cy-23,span,24,label(),size,primary ? onLime : ink,true);
+        fl_font(FL_HELVETICA,14);
+        const bool wrap = source && fl_width(detail_.c_str()) > span;
+        drawText(x()+pad,cy+(wrap ? -2 : 1),span,wrap ? 36 : 22,detail_,wrap ? 13 : 14,
+                 primary ? onLime : muted,false,wrap ? FL_ALIGN_LEFT | FL_ALIGN_WRAP : FL_ALIGN_LEFT);
     }
 
 public:
@@ -208,12 +211,15 @@ public:
     }
 
     void draw() override {
-        const bool primary = style_ == Style::Primary;
+        const bool primary = style_ == Style::Primary || style_ == Style::AddGame;
+        const bool run = style_ == Style::RunRom;
+        const bool needsSetup = run && labelcolor() == amber;
         const bool hot = active_r() && (hover_ || value());
         const bool focus = active_r() && Fl::focus() == this && Fl::visible_focus();
         const bool tab = style_ == Style::Tab || style_ == Style::ActiveTab;
         if (style_ == Style::Logo) {
-            backdrop(x(),y(),w(),h());
+            fl_color(top);
+            fl_rectf(x(),y(),w(),h());
             if (hot) rounded(x(),y(),w(),h(),10,tile);
             if (focus) {
                 fl_color(accent);
@@ -231,29 +237,33 @@ public:
             drawCard(hot,focus);
         } else {
             const bool flat = style_ == Style::Quiet || tab;
-            if (flat) backdrop(x(),y(),w(),h());
-            if (style_ == Style::ActiveTab) {
-                rounded(x()+6,y()+h()-3,w()-12,3,2,accent);
-            } else if (flat) {
-                if (hot) rounded(x(),y()+2,w(),h()-4,8,tile);
+            if (flat) {
+                fl_color(tab || icon_ == Symbol::Guide ? top : paper);
+                fl_rectf(x(),y(),w(),h());
+                if (hot) rounded(x()+2,y()+6,w()-4,h()-12,7,value() ? tile : selected);
+                if (style_ == Style::ActiveTab)
+                    rounded(x()+16,y()+h()-4,w()-32,3,1,accent);
             } else if (style_ == Style::Stop) {
                 const auto fill = value() ? fl_rgb_color(155,27,53) :
-                                  hot ? fl_rgb_color(214,48,76) : fl_rgb_color(193,36,64);
-                rounded(x(),y(),w(),h(),8,fill);
-            } else if (primary) {
-                const auto fill = !active_r() ? fl_color_average(lime,well,.42f) :
-                    value() ? fl_rgb_color(137,214,96) : hot ? fl_rgb_color(185,247,144) : lime;
-                rounded(x(),y(),w(),h(),8,fill);
+                                  hot ? fl_rgb_color(214,48,76) : fl_rgb_color(205,42,61);
+                rounded(x(),y(),w(),h(),9,fill);
             } else {
-                boxAt(x(),y(),w(),h(),8,hot ? selected : fl_rgb_color(58,35,71),
-                      hot || focus ? accent : fl_rgb_color(100,68,119));
+                const auto base = needsSetup ? fl_rgb_color(91,70,27) : run ? fl_rgb_color(36,83,44) :
+                                  style_ == Style::AddGame ? lime :
+                                  primary && active_r() ? accent : buttonFace;
+                const auto fill = hot ? fl_color_average(base,value() ? well : ink,.88f) : base;
+                const auto border = run ? labelcolor() : primary ? fill : hot || focus ? muted : edge;
+                boxAt(x(),y(),w(),h(),9,fill,border);
             }
-            const auto color = primary ? onLime : !active_r() ? fl_color_average(muted,top,.58f) :
-                               style_ == Style::Tab ? muted : ink;
-            const int size = tab ? 14 : 13;
-            const bool bold = primary || tab || style_ == Style::Plain || style_ == Style::Stop;
-            const bool image = icon_ != Symbol::Blank;
+            const auto color = !active_r() ? fl_color_average(muted,top,.65f) : run ? labelcolor() :
+                               primary ? onLime : style_ == Style::Tab && !hot ? muted : ink;
+            const bool bold = primary || run || style_ == Style::Stop;
+            int size = tab ? 16 : 15;
+            bool image = icon_ != Symbol::Blank && !needsSetup;
             fl_font(bold ? FL_HELVETICA_BOLD : FL_HELVETICA,size);
+            while (size > 13 && fl_width(label()) + (image ? 25 : 0) > w()-14)
+                fl_font(bold ? FL_HELVETICA_BOLD : FL_HELVETICA,--size);
+            if (fl_width(label()) + 25 > w()-10) image = false;
             const int span = std::min(w()-8,static_cast<int>(fl_width(label())+.99) + (image ? 25 : 0));
             const int begin = x() + (w()-span)/2;
             if (image) glyph(icon_ == Symbol::Next ? begin+span-20 : begin,
@@ -262,7 +272,7 @@ public:
                      span-(image ? 25 : 0)+1,h(),label(),size,color,bold,FL_ALIGN_CENTER);
         }
         if (focus) {
-            fl_color(primary ? onLime : accent);
+            fl_color(primary || style_ == Style::FeaturedSource ? onLime : accent);
             fl_line_style(FL_DOT);
             fl_rounded_rect(x()+4,y()+4,w()-8,h()-8,5);
             fl_line_style(0);
@@ -276,7 +286,7 @@ void showWindow(Fl_Window &window) {
 #ifdef _WIN32
     // Older Windows versions simply retain the system caption colors.
     const BOOL dark = TRUE;
-    const COLORREF caption = RGB(48,28,62);
+    const COLORREF caption = RGB(42,21,56);
     const auto hwnd = fl_xid(&window);
     DwmSetWindowAttribute(hwnd,DWMWA_USE_IMMERSIVE_DARK_MODE,&dark,sizeof dark);
     DwmSetWindowAttribute(hwnd,DWMWA_CAPTION_COLOR,&caption,sizeof caption);
@@ -289,10 +299,10 @@ void theme() {
     Fl::set_font(FL_HELVETICA, " Segoe UI");
     Fl::set_font(FL_HELVETICA_BOLD, " Segoe UI Semibold");
 #endif
-    Fl::background(48,28,62);
+    Fl::background(42,21,56);
     Fl::background2(25,14,33);
-    Fl::foreground(250,246,255);
-    Fl::set_color(FL_SELECTION_COLOR,85,50,99);
+    Fl::foreground(249,245,255);
+    Fl::set_color(FL_SELECTION_COLOR,73,52,83);
     Fl::set_boxtype(FL_FREE_BOXTYPE, [](int x, int y, int w, int h, Fl_Color fill) {
         boxAt(x,y,w,h,7,fill,edge);
     },10,3,20,6);
@@ -311,13 +321,12 @@ void theme() {
 
 void dialogHeader(int w, const std::string &heading, const std::string &detail) {
     new Surface(0,0,w,90,[](Surface &s) {
-        fl_color(top);
-        fl_rectf(s.x(),s.y(),s.w(),s.h());
+        backdrop(s.x(),s.y(),s.w(),s.h());
         static Fl_RGB_Image logo(brand::pixels.data(),brand::size,brand::size,4);
         logo.scale(46,46);
         logo.draw(s.x()+left,s.y()+21);
     });
-    text(left+62,detail.empty() ? 30 : 12,w-left*2-62,30,heading,20,ink,true)->copy_tooltip(heading.c_str());
+    text(left+62,detail.empty() ? 28 : 10,w-left*2-62,34,heading,24,ink,true)->copy_tooltip(heading.c_str());
     if (!detail.empty()) text(left+62,42,w-left*2-62,39,detail,14,muted,false,true);
     rule(0,90,w);
 }
@@ -530,27 +539,33 @@ public:
 Fl_Window *aboutWindow() { return new AboutWindow; }
 
 void frame(Tab tab, Click setup, Click add, Click games, Click guide, Click insider) {
-    new Surface(0,0,width,height,[](Surface &s) { backdrop(s.x(),s.y(),s.w(),s.h()); });
-    auto *logo = new Action(left-4,8,44,44,strings::aboutTip,guide ? Click([] { present(aboutWindow()); }) : Click{},
+    new Surface(0,0,width,height,[](Surface &s) {
+        backdrop(s.x(),s.y(),s.w(),s.h());
+        fl_color(top);
+        fl_rectf(s.x(),s.y(),s.w(),headerHeight-1);
+    });
+    auto *logo = new Action(16,13,44,44,strings::aboutTip,guide ? Click([] { present(aboutWindow()); }) : Click{},
                             Style::Logo,Symbol::Blank);
     logo->tooltip(strings::aboutTip);
-    text(left+45,9,92,24,strings::brand,21,ink,true);
-    text(left+46,33,94,16,strings::edition,11,muted);
-    rule(0,60,width);
-    new Action(160,1,78,59,strings::setup,std::move(setup),tab == Tab::Setup ? Style::ActiveTab : Style::Tab,Symbol::Blank);
-    auto *addTab = new Action(240,1,120,59,strings::addGame,std::move(add),
-                              tab == Tab::Add ? Style::ActiveTab : Style::Tab,Symbol::Blank);
-    auto *gamesTab = new Action(362,1,83,59,strings::games,std::move(games),
-                                tab == Tab::Games ? Style::ActiveTab : Style::Tab,Symbol::Blank);
+    text(66,11,52,28,strings::brand,24,ink,true);
+    text(122,17,84,20,"v" ABOUT_VERSION,11,muted);
+    text(67,40,138,18,strings::edition,12,muted);
+    rule(0,headerHeight-1,width);
+    auto navigation = [tab](int x,int span,const char *label,Tab page,Click click) {
+        return new Action(x,1,span,headerHeight-2,label,std::move(click),
+                          tab == page ? Style::ActiveTab : Style::Tab,Symbol::Blank);
+    };
+    navigation(208,70,strings::setup,Tab::Setup,std::move(setup));
+    auto *addTab = navigation(280,108,strings::addGame,Tab::Add,std::move(add));
+    auto *gamesTab = navigation(390,80,strings::games,Tab::Games,std::move(games));
 #ifdef _WIN32
-    new Action(447,1,60,59,strings::ic,std::move(insider),
-               tab == Tab::IC ? Style::ActiveTab : Style::Tab,Symbol::Blank);
+    navigation(472,56,strings::ic,Tab::IC,std::move(insider));
 #else
     (void)insider;
 #endif
     for (auto *item : {addTab,gamesTab})
         if (!item->active()) item->tooltip(strings::chooseVpxFirst);
-    button(right-182,11,182,strings::createTableLink,std::move(guide),Style::Quiet,Symbol::Guide)
+    button(right-182,16,182,strings::createTableLink,std::move(guide),Style::Quiet,Symbol::Guide)
         ->tooltip(strings::createTableUrl);
     rule(left,footer-14,content);
 }
@@ -578,8 +593,17 @@ Fl_Widget *text(int x, int y, int w, int h, const std::string &label, int size, 
 }
 
 void title(const std::string &heading, const std::string &subtitle) {
-    text(left,76,content,34,heading,24,ink,true);
-    text(left,113,content,23,subtitle,14,muted);
+    text(left,79,content,34,heading,24,ink,true);
+    text(left,115,content,23,subtitle,15,muted);
+}
+
+void setupTitle(Symbol icon, const std::string &heading, const std::string &subtitle) {
+    new Surface(left,87,48,48,[icon](Surface &s) {
+        rounded(s.x(),s.y(),48,48,16,tile);
+        glyph(s.x()+14,s.y()+14,icon,icon == Symbol::Error ? amber : accent);
+    });
+    text(left+62,79,content-62,32,heading,24,ink,true);
+    text(left+62,111,content-62,25,subtitle,15,muted);
 }
 
 void symbol(int x, int y, Symbol kind, Fl_Color color) {
@@ -618,7 +642,8 @@ Fl_Button *button(int x, int y, int w, const std::string &label, Click clicked,
 
 Fl_Button *card(int x, int y, int w, Symbol icon, const std::string &label,
                 const std::string &detail, Click clicked, Style style) {
-    auto *action = new Action(x,y,w,80,label,std::move(clicked),style,icon,detail);
+    const int h = style == Style::SourceCard || style == Style::FeaturedSource ? 76 : 80;
+    auto *action = new Action(x,y,w,h,label,std::move(clicked),style,icon,detail);
     action->copy_tooltip(detail.c_str());
     return action;
 }

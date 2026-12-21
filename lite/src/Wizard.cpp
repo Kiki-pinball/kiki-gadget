@@ -159,7 +159,7 @@ public:
         for (int i=0; i<children(); ++i) {
             const auto &r = base[i];
             int x=r.x(), y=r.y(), w=r.w(), h=r.h();
-            if (y<=60) {
+            if (y<headerHeight) {
                 if (w==width) w+=dx;
                 else if (x>width/2 && y>1) x+=dx;
                 if (h==height) h+=dy;
@@ -232,7 +232,7 @@ void Wizard::go(Page page) {
     }
     frame(tab,std::move(setup),std::move(add),std::move(showGames),std::move(guide),std::move(showInsider));
 #ifdef KIKI_LINUX_UPDATES
-    linuxBadge_=button(450,11,126,strings::linuxNotice,[this]{checkLinux();},Style::Primary,Symbol::Download);
+    linuxBadge_=button(478,16,102,strings::linuxNotice,[this]{checkLinux();},Style::Primary,Symbol::Download);
     if ((!linuxAppPending_ && !linuxSupportPending_) || job_ || page==Page::Actions) linuxBadge_->hide();
 #endif
     switch (page_) {
@@ -241,6 +241,7 @@ void Wizard::go(Page page) {
 #endif
     case Page::Welcome: welcome(); break;
     case Page::Install: install(); break;
+    case Page::Folders: folders(); break;
     case Page::Home: home(); break;
     case Page::Update: update(); break;
 #ifdef _WIN32
@@ -322,8 +323,8 @@ void Wizard::error() {
         back(Page::Install);
         button(right-403,footer,176,strings::retryLatest,retry_,Style::Plain,Symbol::Retry);
         button(right-215,footer,215,strings::usePinned + version,[this] {
-            start(strings::installingVpx,Page::Home,[this](Task &task,std::wstring &why) {
-                return installHost(parent_,host_,task,why,HostSource::Pinned);
+            start(strings::installingVpx,Page::Folders,[this](Task &task,std::wstring &why) {
+                return installHost(parent_,pendingHost_,task,why,HostSource::Pinned);
             });
         },Style::Primary,Symbol::Download);
         return;

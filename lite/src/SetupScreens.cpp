@@ -27,14 +27,9 @@ void Wizard::chooseHost() {
 #endif
     if (file.empty()) return;
     std::wstring problem;
-    if (!inspectHost(file,host_,problem)) { fail(problem); return; }
-#ifdef KIKI_LINUX_UPDATES
-    stopLinux();
-    linuxSupportPending_=false;
-    scheduleLinux(4);
-#endif
-    save();
-    go(Page::Home);
+    if (!inspectHost(file,pendingHost_,problem)) { fail(problem); return; }
+    if (pendingHost_.executable == host_.executable) pendingHost_.tables = host_.tables;
+    go(Page::Folders);
 }
 
 void Wizard::chooseParent() {
@@ -44,42 +39,27 @@ void Wizard::chooseParent() {
     go(Page::Install);
 }
 
-void Wizard::setupChoice() {
-    title(strings::setupTitle,strings::setupIntro);
-    card(left,body,half,Symbol::Download,strings::newInstall,
+void Wizard::welcome() {
+    setupTitle(Symbol::Host,strings::guidedSetup,strings::setupIntro);
+    const auto &current = pendingHost_.executable.empty() ? host_ : pendingHost_;
+    const bool found = !current.executable.empty();
+    int y = body;
+    if (found) {
+        card(left,y,content,Symbol::Check,strings::useCurrent,showPath(current.executable),[this] {
+            if (pendingHost_.executable.empty()) pendingHost_ = host_;
+            go(Page::Folders);
+        },Style::FirstRoute);
+        y += 94;
+    }
+    card(left,y,content,Symbol::Download,strings::newInstall,
 #ifdef _WIN32
          strings::latestVpx,
 #else
          strings::downloadVpxPrefix + utf8(vpx::kRelease) + ".",
 #endif
-         [this] {
-             if (!existing_) return;
-             existing_ = false;
-             go(parent_.empty() ? Page::Welcome : Page::Install);
-         },existing_ ? Style::Choice : Style::Chosen);
-    card(right-half,body,half,Symbol::Host,strings::useExisting,
-         strings::existingIntro,[this] {
-             if (existing_) return;
-             existing_ = true;
-             go(Page::Welcome);
-         },existing_ ? Style::Chosen : Style::Choice);
-}
-
-void Wizard::welcome() {
-    setupChoice();
-    const auto appFolder = utf8(hostFolderName());
-    text(left,255,content,22,existing_ ? strings::existingInstall : strings::installFolder,15,ink,true);
-    panel(left,286,content,72);
-    if (existing_) {
-        item(left,287,content,Symbol::File,strings::vpxApplication,utf8(hostSelectionHint()));
-        notice(373,strings::inspectHint,Symbol::Shield);
-        button(right-189,footer,189,strings::chooseApplication,[this] { chooseHost(); },Style::Primary,Symbol::Next);
-    } else {
-        item(left,287,content,Symbol::Folder,appFolder,
-             strings::parentHint);
-        notice(373,strings::vpxVerifyHint,Symbol::Shield);
-        button(right-159,footer,159,strings::chooseFolder,[this] { chooseParent(); },Style::Primary,Symbol::Next);
-    }
+         [this] { chooseParent(); },found ? Style::Route : Style::FirstRoute);
+    card(left,y+94,content,Symbol::Host,found ? strings::chooseAnother : strings::useExisting,
+         utf8(hostSelectionHint()),[this] { chooseHost(); });
     if (!host_.executable.empty()) back(Page::Home);
 #if defined(KIKI_LITE_MEMBER_UPDATES) && !defined(_WIN32)
     else button(left,footer,187,strings::actionsTitle,[this]{checkMembers();},Style::Plain,Symbol::Download);
@@ -95,42 +75,72 @@ void Wizard::welcome() {
 }
 
 void Wizard::install() {
-    setupChoice();
-    text(left,255,content,22,strings::installFolder,15,ink,true);
-    panel(left,286,content,72);
-    item(left,287,content-110,Symbol::Folder,utf8(hostFolderName()),
+    setupTitle(Symbol::Download,strings::guidedSetup,strings::installIntro);
+    panel(left,body,content,72);
+    item(left,body+1,content-110,Symbol::Folder,strings::installFolder,
          showPath(parent_ / io::path(hostFolderName())));
-    button(right-106,303,91,strings::change,[this] { chooseParent(); });
+    button(right-106,body+17,91,strings::change,[this] { chooseParent(); });
 #ifdef _WIN32
-    notice(373,strings::latestHint,Symbol::Shield);
+    notice(body+90,strings::latestHint,Symbol::Shield);
 #else
-    notice(373,strings::installHint,Symbol::Shield);
+    notice(body+90,strings::installHint,Symbol::Shield);
 #endif
     back(Page::Welcome);
     button(right-210,footer,210,strings::downloadAndInstall,[this] {
-        start(strings::installingVpx,Page::Home,[this](Task &task, std::wstring &why) {
-            return installHost(parent_,host_,task,why);
+        start(strings::installingVpx,Page::Folders,[this](Task &task, std::wstring &why) {
+            return installHost(parent_,pendingHost_,task,why);
         });
     },Style::Primary,Symbol::Download);
 }
 
+void Wizard::folders() {
+    setupTitle(Symbol::Folder,strings::guidedSetup,strings::foldersIntro);
+    panel(left,body,content,143);
+    item(left,body+1,content,Symbol::Host,strings::versionPrefix + utf8(pendingHost_.version),
+         showPath(pendingHost_.executable));
+    rule(left+1,body+71,content-2);
+    item(left,body+72,content-115,Symbol::Folder,strings::tablesFolder,showPath(pendingHost_.tables));
+    button(right-108,body+88,92,strings::change,[this] {
+        const auto folder = setupPicker_(*this,{strings::chooseTables,true});
+        if (folder.empty()) return;
+        pendingHost_.tables = folder;
+        go(Page::Folders);
+    });
+    notice(312,strings::foldersHint,Symbol::Info);
+    back(Page::Welcome);
+    button(right-183,footer,183,strings::useFolders,[this] {
+        Installation checked;
+        std::wstring problem;
+        if (!inspectHost(pendingHost_.executable,checked,problem)) { fail(problem); return; }
+        checked.tables = pendingHost_.tables;
+        host_ = std::move(checked);
+        pendingHost_ = {};
+#ifdef KIKI_LINUX_UPDATES
+        stopLinux();
+        linuxSupportPending_=false;
+        scheduleLinux(4);
+#endif
+        save();
+        go(Page::Home);
+    },Style::Primary,Symbol::Next);
+}
+
 void Wizard::home() {
-    title(strings::homeTitle,strings::homeIntro);
+    const bool ready = saved_ && host_.hasKiki;
+    setupTitle(ready ? Symbol::Check : saved_ ? Symbol::Install : Symbol::Error,
+               ready ? strings::homeTitle : strings::guidedSetup,
+               ready ? strings::homeIntro : saved_ ? strings::supportIntro : strings::saveIntro);
     panel(left,body,content,214);
-    item(left,body+1,content-115,Symbol::Host,strings::versionPrefix + utf8(host_.version),showPath(host_.executable));
-    button(right-108,body+17,92,strings::change,[this] {
-        existing_ = true;
-        parent_.clear();
+    item(left,body+1,content-186,Symbol::Host,strings::versionPrefix + utf8(host_.version),showPath(host_.executable));
+    button(right-178,body+17,162,strings::guidedSetup,[this] {
+        pendingHost_ = host_;
         go(Page::Welcome);
     });
     rule(left+1,body+71,content-2);
     item(left,body+72,content-115,Symbol::Folder,strings::tablesFolder,showPath(host_.tables));
     button(right-108,body+88,92,strings::change,[this] {
-        const auto folder = setupPicker_(*this,{strings::chooseTables,true});
-        if (folder.empty()) return;
-        host_.tables = folder;
-        save();
-        go(Page::Home);
+        pendingHost_ = host_;
+        go(Page::Folders);
     });
     rule(left+1,body+142,content-2);
     const auto target = host_.plugins / "kiki";
@@ -142,7 +152,7 @@ void Wizard::home() {
     if (host_.hasKiki || repair) {
         const auto label = updated_ ? (changed_ ? strings::updated : strings::unchanged) : strings::supportReady;
         if (repair) item(left,body+143,content-152,Symbol::Error,strings::checkKiki,showPath(target),amber);
-        else item(left,body+143,content-152,Symbol::Check,label,strings::nextRom,lime);
+        else item(left,body+143,content-152,Symbol::Check,label,showPath(target),lime);
         button(right-144,body+159,128,repair ? "Repair Kiki" : strings::updateKiki,[this] {
             offer_ = {};
 #ifdef KIKI_LINUX_UPDATES
@@ -195,7 +205,7 @@ void Wizard::home() {
         notice(379,strings::settingsWarning,
                Symbol::Error,amber);
     else
-        notice(379,strings::pluginRequirement);
+        notice(379,ready ? strings::readyHint : strings::pluginRequirement);
 #ifdef _WIN32
     actionsButton();
     button(224,footer,127,strings::shortcuts,[this]{go(Page::Shortcuts);},Style::Quiet);
@@ -211,7 +221,10 @@ void Wizard::home() {
 #elif defined(KIKI_LINUX_UPDATES)
     button(left,footer,187,strings::actionsTitle,[this]{checkLinux();},Style::Plain,Symbol::Download);
 #endif
-    button(right-151,footer,151,strings::addGame,[this] { go(Page::Sources); },Style::Primary,Symbol::Plus);
+    if (!saved_)
+        button(right-151,footer,151,strings::retrySave,[this] { save(); go(Page::Home); },Style::Primary,Symbol::Retry);
+    else if (ready)
+        button(right-151,footer,151,strings::addGame,[this] { go(Page::Sources); },Style::AddGame,Symbol::Plus);
 }
 
 void Wizard::choosePlugin() {
