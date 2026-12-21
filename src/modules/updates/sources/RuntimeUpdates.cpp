@@ -32,7 +32,7 @@ std::wstring setupFeed(const std::wstring &configured) {
     if (!hasPrivateFeed() || !pipeline::installedRun() || fallback == publicFeed ||
         (!configured.empty() && !isPublicFeed(configured))) return fallback;
 
-    // A private numbered build follows the same paired-release rule during
+    // A private numbered build follows the same release selection rules during
     // setup as it does on Check for Updates. No app archive is downloaded.
     pipeline::Build build;
     const std::atomic<bool> cancel{false};

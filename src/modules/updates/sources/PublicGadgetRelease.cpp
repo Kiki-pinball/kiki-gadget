@@ -1,5 +1,5 @@
 // The public project releases as an installed Gadget reads them: which
-// release offers both Windows editions, and how a build compares with the
+// release offers the requested Windows edition, and how a build compares with the
 // running copy. No network or file access here.
 #include "PipelineBuild.h"
 #include "modules/updates/policy/ReleaseVersion.h"
@@ -33,10 +33,9 @@ std::string publicAssetName(Edition edition) {
     return edition==Edition::Lite ? "kiki-gadget-lite.exe" : "kiki-gadget.exe";
 }
 
-// A stable project release opts in by attaching BOTH Windows editions to
-// a tag consisting of "v" and the release version. The newest
-// version wins. A plugin-only release is independent. A release that attaches
-// an edition wrongly stops the check unless a newer intact release replaces it.
+// Full can ship on its own after Windows Lite retires. Validate both files
+// whenever a legacy pair is present. A damaged release still blocks fallback
+// unless a newer intact release replaces it. Plugin-only releases are independent.
 bool publicBuild(const json::Value &list, Edition edition, Build &build) {
     using update_policy::VersionOrder;
     build = {};
@@ -65,7 +64,8 @@ bool publicBuild(const json::Value &list, Edition edition, Build &build) {
             attached=true;
         }
         if (!attached) continue;
-        if (!intact || !full.id || !lite.id || full.id==lite.id || full.sha==lite.sha || !number(release,"id")) {
+        const bool duplicate = lite.id && (full.id==lite.id || full.sha==lite.sha);
+        if (!intact || !full.id || (edition==Edition::Lite && !lite.id) || duplicate || !number(release,"id")) {
             if (!anyDamaged || update_policy::compareReleaseVersions(version,damaged)==VersionOrder::Higher)
                 damaged=version;
             anyDamaged=true;

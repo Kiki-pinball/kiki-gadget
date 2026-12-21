@@ -125,11 +125,25 @@ int main() {
                 Edition::Gadget, build),
           "the retired numbered names");
 
-    // A release that attaches an edition must attach both, once, intact.
+    // Full stands alone. A legacy companion must still be distinct and intact.
     const std::string tag = "v1.0.0";
     const auto full = asset(11, tag, "kiki-gadget.exe", 'a');
     const auto lite = asset(12, tag, "kiki-gadget-lite.exe", 'b');
-    check(!read({release(1, tag, {full})}, Edition::Gadget, build), "Lite missing");
+    const auto standalone = release(1, tag, {full});
+    check(read({standalone}, Edition::Gadget, build) && build.app.id == 11, "standalone Full");
+    check(!read({standalone}, Edition::Lite, build), "never offer Full to Lite");
+    const auto next = release(2, "v1.0.1", {asset(21, "v1.0.1", "kiki-gadget.exe", 'c'),
+                                          asset(22, "v1.0.1", "kiki-gadget-lite-macos-x64.zip", 'd')});
+    for (const auto &order : {std::vector<std::string>{pair(1, tag), next},
+                              std::vector<std::string>{next, pair(1, tag)}}) {
+        check(read(order, Edition::Gadget, build) && build.app.id == 21 &&
+              build.version == "1.0.1", "upgrade from paired to standalone Full");
+        check(!read(order, Edition::Lite, build), "no Lite fallback after retirement");
+    }
+    check(!read({release(1, tag, {lite})}, Edition::Gadget, build), "Lite alone cannot update Full");
+    check(!read({release(1, tag, {full, full})}, Edition::Gadget, build), "duplicate standalone Full");
+    check(!read({release(1, tag, {full, asset(11, tag, "kiki-gadget-lite.exe", 'b')})},
+                Edition::Gadget, build), "same asset ID for both editions");
     check(!read({release(1, tag, {lite})}, Edition::Lite, build), "Full missing");
     check(!read({release(1, tag, {full, lite, asset(13, tag, "kiki-gadget.exe", 'e')})}, Edition::Gadget, build),
           "an executable twice");
@@ -148,7 +162,7 @@ int main() {
     check(read({old, pair(5, "v1.0.0-alpha3")}, Edition::Lite, build) && build.app.id == 52,
           "a new release works with alpha2 still listed");
     // A damaged application release stops the check: it never falls back to an older one.
-    const auto damaged = release(2, "v1.0.1", {asset(21, "v1.0.1", "kiki-gadget.exe", 'a')});
+    const auto damaged = release(2, "v1.0.1", {asset(21, "v1.0.1", "kiki-gadget.exe", 'a', "starter")});
     for (const auto &order : {std::vector<std::string>{pair(1, "v1.0.0"), damaged},
                               std::vector<std::string>{damaged, pair(1, "v1.0.0")},
                               std::vector<std::string>{damaged, pair(1, "v1.0.1.0")}})

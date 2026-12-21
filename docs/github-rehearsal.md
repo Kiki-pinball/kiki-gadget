@@ -1,6 +1,6 @@
-# Test Windows updates while the release repository is private
+# Rehearse Windows updates during Lite retirement
 
-Use a local Public Full or Lite preview as the starting application. The
+Use a local Public Full preview as the starting application. The
 preview reads releases from `Kiki-pinball/kiki` using the signed-in GitHub CLI.
 It still checks the version, tag, download URL, size and SHA-256. VPX setup
 still requires the normal publisher signature on the release feed.
@@ -35,22 +35,27 @@ uses a local CLI fixture and makes no requests to GitHub.
 
 ## Rehearse the upgrade
 
-1. Start each preview in its own writable folder. Record the version and
-   settings. Use a separate test VPX installation.
-2. Once a newer release has been approved and published inside the private
-   repository, choose **Check for Updates**. The updater skips drafts and
-   releases marked as prereleases. A version suffix such as `-alpha7` is fine
-   when the GitHub release itself is marked stable. Both Windows EXEs must
-   be attached to the same tag.
-3. Confirm Full selects Full and Lite selects Lite. If the engine changes,
-   the new app needs matching VPX support from the same signed release.
-   Decline the restart once and verify the old files. Then close VPX,
-   accept the restart and check the version, settings, EXE digest and runtime.
-   Test standalone app updates separately on a copy without a VPX installation.
-4. A normal release EXE uses anonymous GitHub requests after it replaces the
-   preview. To verify the current-version result while private, run a local
-   rehearsal build of that same version. Repeat the anonymous check with
-   the shipping EXEs once the repository is public.
+1. Start Full in a writable folder with a disposable VPX installation. Record
+   its version, settings and game associations. Check for updates. Drafts
+   and GitHub prereleases must be ignored.
+2. For the transition release, keep both signed Windows EXEs on the same
+   stable tag. Public alpha8 and alpha9 reject a newer tag without Lite.
+   Verify the upgrade from each with release fixtures. Full must select
+   Full. An existing Lite updater must finish its restart into the retirement
+   notice. Opening Lite directly or with `--test-rom` must never start a game.
+3. Confirm **Exit** leaves the library untouched and **Download Gadget Full**
+   opens the official Public Full download. Keep the original settings, ROMs,
+   tables and saves in place. The download does not import a library or
+   replace VPX. Keep the Members channel separate.
+4. Test the next stable tag with only Full for Windows, including a list with
+   the earlier pair in either order. The updated Full must select the newer
+   Full. Reject duplicated, corrupt or mismatched assets. Test the signed
+   runtime update separately. Decline restart once, then close VPX and accept.
+   Check the new version, digest, settings, runtime and a standalone install.
+5. Keep a [manual Full download](https://github.com/Kiki-pinball/kiki/releases/latest/download/kiki-gadget.exe)
+   available for people who miss the transition. Once a newer Full-only
+   release is listed, the older app cannot fall back to the paired tag.
+   Verify this link without GitHub credentials.
 
 ## Check repair and compatibility
 
@@ -62,8 +67,8 @@ must stop the install. With the marker missing, the publisher needs the
 previous receipt and a matching plugin or runtime to recognize the edition.
 
 An older updater can replace the app first. After an app-only upgrade from
-alpha7, Full offers to repair the old Public runtime and Lite shows
-**Repair Kiki**. Both require the matching package. To exercise this path
+alpha7, Full offers to repair the old Public runtime using the matching
+package. To exercise this path
 without starting a player, run the following test from the Gadget root.
 Keep the original `kiki-stable-feed.json` beside the previous release ZIP.
 The final argument is a matching local preview bundle containing `kiki/`

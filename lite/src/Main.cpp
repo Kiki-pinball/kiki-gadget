@@ -1,40 +1,61 @@
-#include "RomPlayer.h"
-#ifdef KIKI_KIT_UPDATES
-#include "KitUpdate.h"
-#endif
 #include "ErrorLog.h"
 #include "Strings.h"
-#include <FL/fl_ask.H>
 #include "Widgets.h"
-#include "Wizard.h"
-#ifndef _WIN32
-#include "core/ProductEdition.h"
-#include <cstdio>
-#endif
-#ifdef KIKI_LINUX_UPDATES
-#include "Platform.h"
-#endif
 #include <FL/Fl.H>
 
 #ifdef _WIN32
 #include "Actions.h"
+#include <FL/filename.H>
 #include <FL/platform.H>
 #include <shellapi.h>
-#include "modules/diagnostics/performance/PerformanceWorker.h"
+#include <string_view>
+
+static int run() {
+    using namespace kiki::lite;
+    // A previous Lite release starts this EXE to complete its verified swap.
+    // No other Windows entry point should reach the wizard or ROM player.
+    int count = 0;
+    auto **args = CommandLineToArgvW(GetCommandLineW(), &count);
+    if (!args) return 1;
+    const std::wstring previous = count == 3 && std::wstring_view(args[1]) == L"--after-lite-update"
+        ? args[2] : L"";
+    LocalFree(args);
+    if (!previous.empty()) actions::finishRestart(previous);
+
+    errors::context("Windows retirement notice");
+    ui::theme();
+    Fl_Double_Window window(612, 244, strings::windowTitle);
+    window.color(ui::paper);
+    ui::dialogHeader(window.w(), strings::retiredTitle, strings::retiredDetail);
+    const int inner = window.w() - 2 * ui::left;
+    ui::text(ui::left, 99, inner, 70, strings::retiredNext, 16, ui::ink, false, true);
+    ui::rule(ui::left, 178, inner);
+    auto *exit = ui::button(ui::left, 192, 100, strings::exitLite, [&] { window.hide(); });
+#ifndef KIKI_LITE_MEMBER_UPDATES
+    ui::button(window.w() - ui::left - 228, 192, 228, strings::downloadFull, [&] {
+        if (fl_open_uri(strings::fullDownloadUrl)) window.hide();
+        else ui::showAlert(strings::browserFailed);
+    }, ui::Style::Primary, ui::Symbol::Download);
+#endif
+    window.end();
+    window.resizable(nullptr);
+    ui::showWindow(window);
+    exit->take_focus();
+    return Fl::run();
+}
+#else
+#include "RomPlayer.h"
+#include "Wizard.h"
+#include "core/ProductEdition.h"
+#include <FL/fl_ask.H>
+#include <cstdio>
+#ifdef KIKI_KIT_UPDATES
+#include "KitUpdate.h"
+#endif
+#ifdef KIKI_LINUX_UPDATES
+#include "Platform.h"
 #endif
 
-#ifdef _WIN32
-static int run() {
-    int count = 0, result = 0;
-    auto **args = CommandLineToArgvW(GetCommandLineW(),&count);
-    if (!args) return 1;
-    std::vector<std::wstring> command(args,args+count);
-    LocalFree(args);
-    if (count == 3 && command[1] == L"--after-lite-update")
-        kiki::lite::actions::finishRestart(command[2]);
-    kiki::lite::errors::context("performance worker");
-    if (kiki::performance::workerCommand(command,&result)) return result;
-#else
 static int run(int count, char **args) {
     std::vector<std::string> command(args,args+count);
 #ifdef KIKI_KIT_UPDATES
@@ -61,14 +82,9 @@ static int run(int count, char **args) {
                verifySupport(tmp.path()/"package/kiki",why) ? 0 : 1;
     }
 #endif
-#endif
     kiki::lite::errors::context("initializing UI");
     kiki::lite::ui::theme();
-#ifdef _WIN32
-    constexpr auto test=L"--test-rom";
-#else
     constexpr auto test="--test-rom";
-#endif
     if (count == 3 && command[1] == test) {
         kiki::lite::errors::context(kiki::lite::strings::testRom);
         return kiki::lite::ui::runPlayer(command[2]);
@@ -80,6 +96,8 @@ static int run(int count, char **args) {
     kiki::lite::ui::showWindow(window);
     return Fl::run();
 }
+
+#endif
 
 int main(int argc,char **argv) {
     using namespace kiki::lite;

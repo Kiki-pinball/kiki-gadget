@@ -101,6 +101,19 @@ inline constexpr char maximize[] = "Maximize or restore";
 inline constexpr char displayCaptureError[] = "Windows could not start shortcut input.";
 
 // Window and navigation
+#ifdef _WIN32
+inline constexpr char retiredTitle[] = "Gadget Lite for Windows has been retired";
+inline constexpr char retiredDetail[] = "Your games, tables, settings and saved progress are still in place.";
+inline constexpr char exitLite[] = "Exit";
+#ifdef KIKI_LITE_MEMBER_UPDATES
+inline constexpr char retiredNext[] = "Use Gadget Full for Windows. Get the Full package from your usual Members download source.";
+#else
+inline constexpr char retiredNext[] = "Download Gadget Full to continue using Kiki on Windows. Open kiki-gadget.exe and select your existing Visual Pinball installation.";
+inline constexpr char downloadFull[] = "Download Gadget Full";
+inline constexpr char fullDownloadUrl[] = "https://github.com/Kiki-pinball/kiki/releases/latest/download/kiki-gadget.exe";
+inline constexpr char browserFailed[] = "Your browser could not open the download. Visit kiki-pinball.com and choose Gadget Full for Windows.";
+#endif
+#endif
 inline constexpr char startupWarning[] =
     "Kiki Gadget Lite is intended only for emulation developers or very experienced Visual Pinball 10.9 users.";
 inline constexpr char openLite[] = "Open Gadget Lite";
