@@ -75,20 +75,32 @@ bool isSection(const std::string &name) {
     return false;
 }
 
-// A parsed source.json: metadata plus the imageKey -> artwork-relative-path
-// map (an empty value means the artwork is not in the bundle yet).
+bool localHeader(const fs::path &path, std::string *header) {
+    std::ifstream input(path, std::ios::binary);
+    if (!input) return false;
+    char bytes[24];
+    input.read(bytes, sizeof(bytes));
+    header->assign(bytes, static_cast<size_t>(input.gcount()));
+    return true;
+}
+
 struct Source {
     std::string platform, profileId, kikiLayout, syncedAt;
     core::Value drawings;
-    std::vector<std::pair<std::string, std::string>> artwork;
-    const std::string *artworkFor(const std::string &key) const {
+    struct Artwork {
+        std::string key, relative;
+        std::optional<std::pair<int, int>> size;
+    };
+    std::vector<Artwork> artwork;
+    const Artwork *artworkFor(const std::string &key) const {
         for (const auto &entry : artwork)
-            if (entry.first == key) return &entry.second;
+            if (entry.key == key) return &entry;
         return nullptr;
     }
 };
 
-bool readSource(const Provider &provider, const std::string &model, Source *out) {
+bool readSource(const Provider &provider, const std::string &model, Source *out,
+                bool probeArtwork = true) {
     std::string bytes;
     if (!provider.read(model, "source.json", &bytes)) return false;
     core::Value document;
@@ -106,10 +118,11 @@ bool readSource(const Provider &provider, const std::string &model, Source *out)
     if (const core::Value *v = document.find("artwork"); v && v->isObject()) {
         for (const auto &entry : v->object()) {
             std::string relative = entry.second.isString() ? entry.second.string() : std::string();
-            std::string image;
-            if (!relative.empty() && !provider.read(model, "artwork/" + relative, &image))
+            std::string header;
+            if (probeArtwork && !relative.empty() &&
+                !provider.artworkHeader(model, "artwork/" + relative, &header))
                 relative.clear();
-            out->artwork.emplace_back(entry.first, std::move(relative));
+            out->artwork.push_back({entry.first, std::move(relative), pngSize(header)});
         }
     }
     return true;
@@ -177,6 +190,18 @@ bool OverlayProvider::read(const std::string &model,
     return base_->read(model, relative, bytes);
 }
 
+bool DirectoryProvider::artworkHeader(const std::string &model, const std::string &relative,
+                                      std::string *header) const {
+    return localHeader(fs::path(root_) / model / relative, header);
+}
+
+bool OverlayProvider::artworkHeader(const std::string &model, const std::string &relative,
+                                    std::string *header) const {
+    if (!overrideRoot_.empty() &&
+        localHeader(fs::path(overrideRoot_) / model / relative, header)) return true;
+    return base_->artworkHeader(model, relative, header);
+}
+
 std::string Store::sessionJson() const {
     core::Value::Array bundles;
     for (const std::string &model : provider_->models()) {
@@ -192,7 +217,7 @@ std::string Store::sessionJson() const {
         core::Value::Array missing;
         std::vector<std::string> keys;
         for (const auto &art : source.artwork)
-            if (art.second.empty()) keys.push_back(art.first);
+            if (art.relative.empty()) keys.push_back(art.key);
         std::sort(keys.begin(), keys.end());
         for (const std::string &key : keys) missing.push_back(stringValue(key));
         entry["missing_artwork"] = core::Value(std::move(missing));
@@ -271,7 +296,7 @@ std::optional<std::string> Store::bundleJson(const std::string &model) const {
     core::Value::Array missing;
     std::vector<std::string> missingKeys;
     for (const auto &art : source.artwork)
-        if (art.second.empty()) missingKeys.push_back(art.first);
+        if (art.relative.empty()) missingKeys.push_back(art.key);
     std::sort(missingKeys.begin(), missingKeys.end());
     for (const std::string &key : missingKeys) missing.push_back(stringValue(key));
 
@@ -282,19 +307,10 @@ std::optional<std::string> Store::bundleJson(const std::string &model) const {
             std::string image;
             if (const core::Value *v = overlay.find("image"); v && v->isString())
                 image = v->string();
-            const std::string *rel = source.artworkFor(imageKey(image));
-            bool hasArtwork = false;
-            int width = 0, height = 0;
-            if (rel && !rel->empty()) {
-                std::string art;
-                if (provider_->read(model, "artwork/" + *rel, &art)) {
-                    if (auto size = pngSize(art)) {
-                        hasArtwork = true;
-                        width = size->first;
-                        height = size->second;
-                    }
-                }
-            }
+            const auto *art = source.artworkFor(imageKey(image));
+            const bool hasArtwork = art && art->size.has_value();
+            const int width = hasArtwork ? art->size->first : 0;
+            const int height = hasArtwork ? art->size->second : 0;
             core::Value::Object devices;
             if (const core::Value *d = overlay.find("devices"); d && d->isObject()) {
                 for (const auto &section : d->object()) {
@@ -359,11 +375,11 @@ std::optional<std::string> Store::artworkBytes(const std::string &model,
     if (const core::Value *v = overlay.find("image"); v && v->isString())
         image = v->string();
     Source source;
-    if (!readSource(*provider_, model, &source)) return std::nullopt;
-    const std::string *rel = source.artworkFor(imageKey(image));
-    if (!rel || rel->empty()) return std::nullopt;
+    if (!readSource(*provider_, model, &source, false)) return std::nullopt;
+    const auto *art = source.artworkFor(imageKey(image));
+    if (!art || art->relative.empty()) return std::nullopt;
     std::string bytes;
-    if (!provider_->read(model, "artwork/" + *rel, &bytes)) return std::nullopt;
+    if (!provider_->read(model, "artwork/" + art->relative, &bytes)) return std::nullopt;
     return bytes;
 }
 

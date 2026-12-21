@@ -115,6 +115,15 @@ if(BUILD_TESTING)
   add_executable(runtime_startup_status_test "${KIKI_GADGET_SOURCE_DIR}/modules/runtime/host/RuntimeStartupStatusTest.cpp")
   target_compile_features(runtime_startup_status_test PRIVATE cxx_std_17)
   add_test(NAME runtime_startup_status COMMAND runtime_startup_status_test)
+  set(playfield_store "${KIKI_GADGET_SOURCE_DIR}/modules/workspace/tooling")
+  add_executable(playfield_store_test
+    "${playfield_store}/PlayfieldBundleStoreTest.cpp"
+    "${playfield_store}/PlayfieldBundleStore.cpp"
+    "${playfield_store}/LayoutJson.cpp" ${KIKI_JSON_OBJECTS})
+  target_include_directories(playfield_store_test PRIVATE "${KIKI_GADGET_SOURCE_DIR}")
+  target_compile_features(playfield_store_test PRIVATE cxx_std_17)
+  target_link_options(playfield_store_test PRIVATE -static -static-libgcc -static-libstdc++)
+  add_test(NAME playfield_store COMMAND playfield_store_test)
   add_executable(product_edition "${KIKI_GADGET_SOURCE_DIR}/core/ProductEditionTest.cpp"
     "${KIKI_GADGET_EDITION_SOURCE}" ${KIKI_JSON_OBJECTS})
   target_include_directories(product_edition PRIVATE "${KIKI_GADGET_SOURCE_DIR}" "${KIKI_RUNTIME_INCLUDE_DIR}")

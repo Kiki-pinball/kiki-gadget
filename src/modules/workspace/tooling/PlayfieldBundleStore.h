@@ -24,6 +24,12 @@ public:
     // "artwork/assets/nuk/images/test/x.png". Returns false when absent.
     virtual bool read(const std::string &model, const std::string &relative,
                       std::string *bytes) const = 0;
+    // Ordinary layouts only need the PNG signature and dimensions for the
+    // picker. Keep providers that authenticate downloaded bytes on read().
+    virtual bool artworkHeader(const std::string &model, const std::string &relative,
+                               std::string *header) const {
+        return read(model, relative, header);
+    }
 };
 
 // A bundle provider backed by a directory (the checkout's
@@ -34,6 +40,8 @@ public:
     std::vector<std::string> models() const override;
     bool read(const std::string &model, const std::string &relative,
               std::string *bytes) const override;
+    bool artworkHeader(const std::string &model, const std::string &relative,
+                       std::string *header) const override;
     const std::wstring &root() const { return root_; }
 
 private:
@@ -52,6 +60,8 @@ public:
     std::vector<std::string> models() const override;
     bool read(const std::string &model, const std::string &relative,
               std::string *bytes) const override;
+    bool artworkHeader(const std::string &model, const std::string &relative,
+                       std::string *header) const override;
     const std::wstring &overrideRoot() const { return overrideRoot_; }
 
 private:

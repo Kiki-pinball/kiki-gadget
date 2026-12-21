@@ -3,13 +3,14 @@
     "version": "1.0.0-alpha9.2",
     "plain": [
       "Run ROM keeps the startup message visible during brief interruptions while the game initializes.",
-      "If the Dungeons & Dragons live topper is enabled and its photos are missing, Gadget downloads them in the background. Venom?s live topper is available with or without sign-in.",
-      "Batman '66 can start without the optional Villain Vision image bank. You can cancel a game download and try again without registering a partial game.",
+      "Gadget downloads missing photos for the Dungeons & Dragons live topper in the background when you enable it. Venom's live topper works with or without sign-in.",
+      "Batman '66 can start without optional TV images. You can cancel a download and try again without registering a partial game.",
+      "Published Windows releases use Microsoft Azure Artifact Signing so you can verify the publisher.",
       "On Windows, use Gadget Full with your existing Visual Pinball installation. Linux and macOS remain experimental."
     ],
     "technical": [
       "The display uses cached startup status. A busy reader cannot extend an expired message or block the next frame.",
-      "Game selection checks the installed profile and paths before launch. Download cancellation also stops pending installation.",
+      "Game selection checks the installed profile and paths before launch. The playfield picker reads only the headers of local layout images.",
       "Windows Lite remains retired. Experimental macOS builds are ad hoc signed and have not been notarized by Apple."
     ]
   },
