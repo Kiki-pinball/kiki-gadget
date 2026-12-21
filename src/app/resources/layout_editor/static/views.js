@@ -260,17 +260,20 @@
       action(button.dataset.replay);
     });
   });
-  // A single failed device sample must not blank every lamp. Bound the
+  // Keep lamps and the switch matrix visible through a missed sample. Bound the
   // grace period even if the server keeps returning identical error JSON.
   var lastLiveAt = -Infinity;
-  function transientLampGap(frame, now) {
+  function transientDeviceGap(frame, now) {
     var prior = state.frame;
-    if (state.view !== 'lights') return false;
+    var matrix = state.view === 'matrix';
+    if (!matrix && state.view !== 'lights') return false;
     if (frame.connected) lastLiveAt = now;
-    return !frame.connected && frame.status === 'invalid state' &&
-      prior && prior.connected && prior.profile === frame.profile &&
-      prior.inventory && frame.inventory && prior.inventory.token &&
-      prior.inventory.token === frame.inventory.token && now - lastLiveAt < 300;
+    if (frame.connected || frame.status !== 'invalid state' || now - lastLiveAt >= 300 ||
+        !prior || !prior.connected || prior.profile !== frame.profile) return false;
+    var previous = matrix ? prior.switchControl : prior.inventory;
+    var next = matrix ? frame.switchControl : frame.inventory;
+    return previous && next && previous.token && previous.token === next.token &&
+      (!matrix || (previous.connected && previous.view === next.view && previous.gameId === next.gameId));
   }
   function poll() {
     if (busy || document.hidden) return;
@@ -282,7 +285,7 @@
       .then(function (text) {
         if (revision !== scopeRevision) return;
         var frame = JSON.parse(text);
-        if (transientLampGap(frame, performance.now()) || text === last) return;
+        if (transientDeviceGap(frame, performance.now()) || text === last) return;
         last = text; state.frame = frame;
         if (window.LayoutDiagnostics && window.LayoutDiagnostics.active() && !window.LayoutDiagnostics.playfield()) refresh();
         else app.renderAll();

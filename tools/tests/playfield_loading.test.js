@@ -120,3 +120,37 @@ test('brief invalid lamp sample recovers, sustained failures and new sessions sh
   assert.equal(await sample(600,true),true);
   assert.equal(await sample(700,false,'B'),false);
 });
+
+test('matrix keeps 84 switches through brief invalid samples and renders recovery and expiry', async () => {
+  const {app, world, el} = viewer();
+  world.LayoutDiagnostics = {active:()=>true, playfield:()=>false, refresh() {}, releaseAll() {}};
+  app.state.gameId = 'DUNGEONS_AND_DRAGONS_LE';
+  world.LayoutViews.mode('matrix');
+  async function sample(time, connected, token='1', status='invalid state', profile=app.state.gameId + '/1.11.0') {
+    world.time = time;
+    const rows = connected ? Array.from({length:84}, (_, i)=>({id:String(i+1), visible:time >= 200})) : [];
+    world.frame = {profile, connected, status:connected?'Running':status,
+      switchControl:{token, view:'matrix', gameId:app.state.gameId, connected, rows}};
+    world.poll();
+    await tick();
+    return app.state.frame.switchControl.rows;
+  }
+  const first = await sample(0,true);
+  assert.equal(first.length,84);
+  assert.equal((await sample(100,false)).length,84);
+  assert.equal(app.state.frame.switchControl.rows,first);
+  assert.match(el('view-status').textContent,/^Live/);
+  assert.equal((await sample(200,true))[0].visible,true);
+  await sample(300,true); // Identical live frames still refresh the deadline.
+  assert.equal((await sample(550,false)).length,84);
+  assert.equal((await sample(600,false)).length,0);
+  assert.equal(el('view-status').textContent,'invalid state');
+  await sample(700,true);
+  assert.equal((await sample(800,false,'2')).length,0);
+  await sample(900,true);
+  assert.equal((await sample(1000,false,'1','Disconnected')).length,0);
+  await sample(1100,true);
+  assert.equal((await sample(1200,false,'1','invalid state','OTHER/1.0')).length,0);
+  await sample(1300,true);
+  assert.equal((await sample(1400,false,'')).length,0);
+});
