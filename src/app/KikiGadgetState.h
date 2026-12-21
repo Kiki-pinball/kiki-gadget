@@ -8,6 +8,7 @@
 #include "../platform/windows/InputMonitor.h"
 #include "StartupLoad.h"
 #include "modules/game_library/workbench/LibraryRefresh.h"
+#include "modules/game_library/workbench/TableFolderSync.h"
 #include "SelectedGamePreparation.h"
 #include "GamePreparationStatus.h"
 #include "SetupReadiness.h"
@@ -126,7 +127,22 @@ struct ArtworkWorkResult {
 
 // Owned by the library worker until StartupLoad publishes it. No UI
 // objects or live application settings are accessed while scanning.
+struct InstalledRom {
+    std::wstring profile, directory, root;
+};
+
+struct LibraryProfiles {
+    std::vector<InstalledRom> installations;
+    std::wstring path;
+    std::shared_ptr<const kiki::native::MachineProfiles> catalog;
+    const kiki::native::MachineProfiles &forRuntime(const std::wstring &runtime) const {
+        static const kiki::native::MachineProfiles unknown;
+        return catalog && !path.empty() && path == runtime ? *catalog : unknown;
+    }
+};
+
 struct StartupLibrary {
+    LibraryProfiles profiles;
     bool achievementArtwork = false;
     kiki::native::workbench::Settings workbench;
     std::vector<kiki::native::TableEntry> tables;
@@ -219,7 +235,7 @@ struct AppState {
     StartupLoad<StartupLibrary> startupLibraryLoad; // Joins before log is destroyed.
     kiki::AsyncSnapshot<VpxStatusResult> vpxStatusRefresh;
     kiki::AsyncSnapshot<StartupLibrary> libraryRefresh;
-    kiki::AsyncSnapshot<native::TableFolderScan> tableFolderSync;
+    kiki::AsyncSnapshot<native::workbench::TableFolderSyncResult> tableFolderSync;
     native::progress_popup::Window tableFolderSyncProgress;
     kiki::AsyncSnapshot<std::wstring> storageMove;
     native::progress_popup::Window storageProgress;
@@ -281,6 +297,7 @@ struct AppState {
      * is read once and the map is emptied whenever a refresh starts or a
      * root is chosen, imported or renamed. See inspectRootForListing. */
     std::map<std::wstring, kiki::native::inspect::RootReport> inspectedRoots;
+    LibraryProfiles libraryProfiles;
     std::vector<kiki::native::game_readiness::State> gameReadiness;
     // Whether the selected table has a .directb2s beside it; paints the
     // Backglass button.
@@ -337,7 +354,7 @@ struct AppState {
     Microsoft::WRL::ComPtr<ID2D1BitmapBrush> headerIcon;
     std::vector<PageControl> pageControls;
     std::wstring tappedSwitch;
-    bool wasRunning = false;
+    bool wasRunning = false, pendingAudioStatus = false;
     bool toolkitVisible = false;
     /* "2nd Screen: On": the launchpad's toggle mirrors the Second Screen
      * window, and appears only while a running ROM publishes that screen. */

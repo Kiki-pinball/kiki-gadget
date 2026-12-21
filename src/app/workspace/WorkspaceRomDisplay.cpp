@@ -25,23 +25,24 @@ bool ensureRomBackbuffer(Context *context, HDC compatibleWith,
         context->romBackbufferSize.cx == width &&
         context->romBackbufferSize.cy == height)
         return true;
+    // Prepare the replacement before releasing the last usable surface.
+    HDC next = CreateCompatibleDC(compatibleWith);
+    if (!next) return false;
+    HBITMAP bitmap = CreateCompatibleBitmap(compatibleWith, width, height);
+    if (!bitmap) {
+        DeleteDC(next);
+        return false;
+    }
+    HGDIOBJ previous = SelectObject(next, bitmap);
+    if (!previous || previous == HGDI_ERROR) {
+        DeleteObject(bitmap);
+        DeleteDC(next);
+        return false;
+    }
     releaseRomBackbuffer(context);
-    context->romBackbuffer = CreateCompatibleDC(compatibleWith);
-    if (!context->romBackbuffer) return false;
-    context->romBackbufferBitmap =
-        CreateCompatibleBitmap(compatibleWith, width, height);
-    if (!context->romBackbufferBitmap) {
-        releaseRomBackbuffer(context);
-        return false;
-    }
-    context->romBackbufferDefaultBitmap = SelectObject(
-        context->romBackbuffer, context->romBackbufferBitmap);
-    if (!context->romBackbufferDefaultBitmap ||
-        context->romBackbufferDefaultBitmap == HGDI_ERROR) {
-        context->romBackbufferDefaultBitmap = nullptr;
-        releaseRomBackbuffer(context);
-        return false;
-    }
+    context->romBackbuffer = next;
+    context->romBackbufferBitmap = bitmap;
+    context->romBackbufferDefaultBitmap = previous;
     context->romBackbufferSize = {width, height};
     return true;
 }

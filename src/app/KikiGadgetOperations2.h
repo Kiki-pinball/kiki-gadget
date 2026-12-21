@@ -33,8 +33,8 @@ std::wstring gameSelectionIdentity(const kiki::native::TableEntry &table);
 kiki::native::workbench::GameSelection *gameSelection(
     AppState *state, const kiki::native::TableEntry &table, bool create);
 bool extractedRomMatchesTableProfile(
-    const kiki::native::TableEntry &table,
-    const kiki::native::inspect::RootReport &root, const std::wstring &runtimePath);
+    const kiki::native::TableEntry &table, const kiki::native::inspect::RootReport &root,
+    const PortablePaths &paths, const kiki::native::MachineProfiles &profiles);
 bool explainAndRejectMismatchedRom(
     AppState *state, const kiki::native::TableEntry &table,
     const kiki::native::inspect::RootReport &root);

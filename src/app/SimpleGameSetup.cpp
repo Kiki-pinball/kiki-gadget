@@ -134,10 +134,13 @@ void setupSelectedGame(AppState *state) {
         const auto *selection = gameSelection(state, *table, false);
         if (table->tableFiles.size() == 1 && !(selection && selection->manualTableSelection)) {
             if (!prepareInstalledTableChoice(state, *table, table->tableFiles.front())) return;
-            gameSelection(state, *table, true)->tableFile =
-                table->tableFiles.front();
-            kiki::native::workbench::saveSettings(
-                state->paths, state->workbench, nullptr);
+            auto previous = state->workbench.gameSelections;
+            gameSelection(state, *table, true)->tableFile = table->tableFiles.front();
+            std::wstring error;
+            if (!kiki::native::workbench::saveSettings(state->paths, state->workbench, &error)) {
+                state->workbench.gameSelections = std::move(previous);
+                appendStatus(state, L"Could not save the table selection. " + error);
+            }
             refreshSimpleSelection(state);
         } else {
             chooseTableFileForSelected(state);

@@ -21,7 +21,7 @@ void refreshRomAction(AppState *state) {
         EnableWindow(button, TRUE);
         return;
     }
-    if (!state->runtime->running() && kiki::native::system_retirement::pending()) {
+    if (state->runtime->stopPending() || (!state->runtime->running() && kiki::native::system_retirement::pending())) {
         SetWindowTextW(button, L"Stopping game...");
         EnableWindow(button, FALSE);
         return;

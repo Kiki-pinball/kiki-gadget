@@ -72,14 +72,20 @@ bool WasapiAudioSink::start(uint32_t sampleRate, uint32_t channels, PcmReader re
     }
 
     log_ = log;
-    running_.store(true);
-    thread_ = std::thread([this]() { run(); });
+    starting_.store(true);
+    try { thread_ = std::thread([this]() { run(); }); }
+    catch (...) {
+        stop();
+        if (error) *error = L"Cannot start the audio worker.";
+        return false;
+    }
     return true;
 }
 
 void WasapiAudioSink::stop() {
     if (stopEvent_) SetEvent(stopEvent_);
     if (thread_.joinable()) thread_.join();
+    starting_.store(false);
     running_.store(false);
     if (stopEvent_) CloseHandle(stopEvent_);
     stopEvent_ = nullptr;
@@ -164,6 +170,8 @@ void WasapiAudioSink::run() {
         goto done;
     }
     started = true;
+    running_.store(true);
+    starting_.store(false);
     if (log_) log_->write(L"[audio] WASAPI output started");
 
     {
@@ -208,6 +216,7 @@ done:
     release(enumerator);
     if (initialized) CoUninitialize();
     running_.store(false);
+    starting_.store(false);
 }
 
 }  // namespace kiki::native

@@ -39,6 +39,9 @@ public:
     }
     // Signal all cooperating owners before joining any one of them. This
     // avoids waiting on a worker that is itself queued behind another owner.
+    // Ask an in-flight operation to stop while retaining its final result.
+    // A late request can race a successful commit that the caller must see.
+    void requestCancel() { cancel_.store(true); }
     void cancel() {
         pending_ = {};
         ++requested_;

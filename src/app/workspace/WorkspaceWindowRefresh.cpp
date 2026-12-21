@@ -3,10 +3,26 @@
 
 namespace kiki::native::workspace {
 
+// Present only the window with new pixels. Waiting for WM_PAINT behind a
+// diagnostics request can starve both the game frame and its controls.
+static void present(Context *context, bool changed) {
+    const HWND window = context->window;
+    if (!window || !IsWindowVisible(window) || IsIconic(window)) return;
+    if (context->nextFrameRetry && GetTickCount64() < context->nextFrameRetry) return;
+    if (changed || context->nextFrameRetry) InvalidateRect(window, nullptr, FALSE);
+    if (GetUpdateRect(window, nullptr, FALSE)) UpdateWindow(window);
+}
+
+void Windows::presentPrimary() {
+    if (impl_) present(impl_->context(Kind::Rom), true);
+}
+
 void Windows::refresh(bool displayChanged) {
-    impl_->performance.refresh(impl_->settings ? impl_->settings->launchpadPalette : L"purple");
-    refreshLayoutViews(impl_.get());
-    if (!anyVisible() && !impl_->liveTopper) return;
+    if (!anyVisible() && !impl_->liveTopper) {
+        refreshLayoutViews(impl_.get());
+        impl_->performance.refresh(impl_->settings ? impl_->settings->launchpadPalette : L"purple");
+        return;
+    }
     auto *display = impl_->context(Kind::Rom);
     if (display->window && display->romControls && (!localRomActive(display) ||
         display->romControlsSession != impl_->runtime->sessionId()))
@@ -18,17 +34,6 @@ void Windows::refresh(bool displayChanged) {
             if (context.window && usesNativeFrame(context.kind))
                 InvalidateRect(context.window, nullptr, FALSE);
     }
-    // Runtime workers collect electrical and display-text observations even
-    // during native move/resize loops. UI refresh only consumes their caches;
-    // explicit causal bookmarks retain their synchronous drain when needed.
-    impl_->guestSystem.refresh();
-    impl_->insiderConnected.refresh();
-    impl_->ledReplay.refresh();
-    impl_->liveLog.refresh();
-    impl_->switchHistory.refresh();
-    if (const auto *switches = impl_->context(Kind::Switches); switches->window)
-        tool_chrome::setTextIfChanged(GetDlgItem(switches->window, IdSwitchHistory),
-            impl_->switchHistory.visible() ? L"History: On" : L"History: Off");
     const std::uint64_t runtimeSessionId =
         impl_->runtime ? impl_->runtime->sessionId() : 0;
     if (runtimeSessionId != impl_->lastRuntimeSessionId) {
@@ -48,7 +53,7 @@ void Windows::refresh(bool displayChanged) {
             context.pulsingSwitches.clear();
             if (context.playtestRunner)
                 context.playtestRunner->abandonBecauseSessionChanged();
-            context.checkpointNames.clear();
+            context.nextFrameRetry = 0;
             context.lastSecondarySequence = 0;
             if (context.window && context.kind == Kind::Playtests)
                 reloadPlaytests(&context);
@@ -56,6 +61,7 @@ void Windows::refresh(bool displayChanged) {
                 InvalidateRect(context.window, nullptr, FALSE);
         }
     }
+    present(display, displayChanged);
     const auto now = GetTickCount64();
     auto &topper = impl_->liveTopper;
     if (impl_->runtime && impl_->runtime->running() && impl_->runtime->hasFittedTopper() && impl_->paths) {
@@ -108,13 +114,27 @@ void Windows::refresh(bool displayChanged) {
         Context *rom = impl_->context(Kind::Rom);
         if (rom->window && IsWindowVisible(rom->window)) {
             impl_->secondDisplayAutoShown = true;
-            impl_->show(Kind::SecondDisplay);
+            impl_->showAutomatically(Kind::SecondDisplay);
         }
     }
+    auto *second = impl_->context(Kind::SecondDisplay);
+    if (second->window && IsWindowVisible(second->window) && !IsIconic(second->window)) {
+        bool changed = false;
+        if (!(topper && topper->dnd && impl_->liveTopperReady)) {
+            const auto frame = impl_->runtime ? impl_->runtime->secondaryDisplaySnapshot() : nullptr;
+            const auto sequence = frame ? frame->sequence : 0;
+            changed = second->lastSecondarySequence != sequence;
+            second->lastSecondarySequence = sequence;
+        }
+        present(second, changed);
+    }
     const remote::Snapshot remoteState = impl_->remoteSession
-        ? impl_->remoteSession->snapshot() : remote::Snapshot{};
-    const bool remoteChanged =
-        remoteState.sequence != impl_->lastRemoteSequence;
+        ? impl_->remoteSession->connectionState() : remote::Snapshot{};
+    const bool attachmentChanged = remoteState.connected != impl_->wasAttached ||
+        remoteState.sessionGeneration != impl_->lastAttachment;
+    impl_->wasAttached = remoteState.connected;
+    impl_->lastAttachment = remoteState.sessionGeneration;
+    const bool remoteChanged = attachmentChanged || remoteState.sequence != impl_->lastRemoteSequence;
     impl_->lastRemoteSequence = remoteState.sequence;
     const std::wstring palette = impl_->settings
         ? impl_->settings->launchpadPalette : L"purple";
@@ -131,14 +151,14 @@ void Windows::refresh(bool displayChanged) {
             }
             if (context.kind == Kind::Palette) {
                 setTextIfChanged(GetDlgItem(context.window, IdPaletteGame), impl_->gameTitle.c_str());
-                if (updatePaletteSession(&context)) layout(&context);
+                bool relayout = updatePaletteSession(&context);
                 const bool romRunning =
                     impl_->runtime && impl_->runtime->running();
                 HWND topperTest = GetDlgItem(context.window, IdPaletteTopper);
                 if (topperTest &&
                     (IsWindowVisible(topperTest) != FALSE) != romRunning) {
                     ShowWindow(topperTest, romRunning ? SW_SHOW : SW_HIDE);
-                    layout(&context);
+                    relayout = true;
                 }
                 HWND expression =
                     GetDlgItem(context.window, IdPaletteExpression);
@@ -147,7 +167,7 @@ void Windows::refresh(bool displayChanged) {
                         impl_->expressionLightingAvailable) {
                     ShowWindow(expression, impl_->expressionLightingAvailable
                                                ? SW_SHOW : SW_HIDE);
-                    layout(&context);
+                    relayout = true;
                 }
                 const bool twoScreens = impl_->secondScreenAvailable();
                 HWND secondScreen =
@@ -158,12 +178,13 @@ void Windows::refresh(bool displayChanged) {
                 if (secondScreen &&
                     (IsWindowVisible(secondScreen) != FALSE) != twoScreens) {
                     ShowWindow(secondScreen, twoScreens ? SW_SHOW : SW_HIDE);
-                    layout(&context);
+                    relayout = true;
                 }
                 const std::wstring clock = sessionClockText(impl_.get());
                 setTextIfChanged(GetDlgItem(context.window, IdPaletteClock),
                                  clock.c_str());
 
+                if (relayout) layout(&context);
             } else if (context.kind == Kind::Switches) {
                 HWND ownership = GetDlgItem(context.window, IdOwnership);
                 setTextIfChanged(ownership,
@@ -232,7 +253,7 @@ void Windows::refresh(bool displayChanged) {
                 }
             } else if (context.kind == Kind::Charts) {
                 const ULONGLONG now = GetTickCount64();
-                if (remoteChanged || now - context.lastChartPoll >= 200) {
+                if (attachmentChanged || now - context.lastChartPoll >= 200) {
                     context.lastChartPoll = now;
                     updateCharts(
                         &context, liveDeviceSnapshot(&context, remoteState));
@@ -241,26 +262,27 @@ void Windows::refresh(bool displayChanged) {
             } else if (context.kind == Kind::Playtests) {
                 servicePlaytest(&context);
                 refreshCheckpointControls(&context);
-            } else if (context.kind == Kind::SecondDisplay &&
-                       !(topper && topper->dnd && impl_->liveTopperReady)) {
-                const auto snapshot = impl_->runtime
-                    ? impl_->runtime->secondaryDisplaySnapshot() : nullptr;
-                const std::uint64_t sequence =
-                    snapshot ? snapshot->sequence : 0;
-                if (sequence != context.lastSecondarySequence) {
-                    context.lastSecondarySequence = sequence;
-                    InvalidateRect(context.window, nullptr, FALSE);
-                }
             }
-            const bool shouldPaint =
-                (context.kind == Kind::Rom && displayChanged) ||
-                (context.kind != Kind::Rom &&
-                 context.kind != Kind::Palette &&
-                 context.kind != Kind::Switches &&
-                 context.kind != Kind::Lights &&
-                 context.kind != Kind::SecondDisplay && remoteChanged);
-            if (shouldPaint) InvalidateRect(context.window, nullptr, FALSE);
+            // The per-view comparisons above already invalidate changed rows.
+            // Attachment changes also affect empty-state text with no rows.
+            if (context.kind == Kind::Lights || context.kind == Kind::Expression ||
+                context.kind == Kind::Topper || context.kind == Kind::Mechanisms ||
+                context.kind == Kind::Switches) {
+                if (attachmentChanged) InvalidateRect(context.window, nullptr, FALSE);
+                if (!IsIconic(context.window) && GetUpdateRect(context.window, nullptr, FALSE))
+                    UpdateWindow(context.window);
+            }
         }
+    refreshLayoutViews(impl_.get());
+    impl_->performance.refresh(impl_->settings ? impl_->settings->launchpadPalette : L"purple");
+    impl_->guestSystem.refresh();
+    impl_->insiderConnected.refresh();
+    impl_->ledReplay.refresh();
+    impl_->liveLog.refresh();
+    impl_->switchHistory.refresh();
+    if (const auto *switches = impl_->context(Kind::Switches); switches->window)
+        tool_chrome::setTextIfChanged(GetDlgItem(switches->window, IdSwitchHistory),
+            impl_->switchHistory.visible() ? L"History: On" : L"History: Off");
 }
 
 void Windows::releaseSwitches() {

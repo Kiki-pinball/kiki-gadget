@@ -134,7 +134,12 @@ target_include_directories(lite_workflow PUBLIC src PRIVATE "${CMAKE_CURRENT_BIN
 target_compile_options(lite_workflow PRIVATE -Wall -Wextra -Wpedantic)
 include(cmake/Desktop.cmake)
 if(BUILD_TESTING)
+  add_executable(lite_prepared_set_installation_test
+    "${import}/extraction/PreparedSetInstallationTest.cpp")
+  target_link_libraries(lite_prepared_set_installation_test PRIVATE kiki_prepare)
+  add_test(NAME lite_prepared_set_installation COMMAND lite_prepared_set_installation_test)
   add_executable(lite_game_status_test tests/GameStatusTest.cpp)
+  add_dependencies(lite_game_status_test lite_prepared_set_installation_test)
   target_include_directories(lite_game_status_test PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
   target_link_libraries(lite_game_status_test PRIVATE lite_workflow)
   add_test(NAME lite_game_status COMMAND lite_game_status_test)

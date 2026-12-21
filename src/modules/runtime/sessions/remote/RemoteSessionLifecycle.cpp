@@ -22,63 +22,96 @@ Snapshot connectionMetadata(const Snapshot &source) {
 }
 }
 
-Session::~Session() { stop(); }
+Session::~Session() {
+    stop();
+    {
+        std::lock_guard lock(snapshotMutex_);
+        closing_ = true;
+    }
+    workerReady_.notify_all();
+    if (thread_.joinable()) thread_.join();
+}
 
 bool Session::start(SessionLog *log, std::wstring *error,
                     std::uint16_t port,
                     FirstAnswerWait keepWaitingForFirstAnswer) {
-    if (running_.exchange(true)) return true;
-    log_ = log;
-    {
-        std::lock_guard lock(snapshotMutex_);
-        const auto generation = snapshot_.sessionGeneration + 1;
-        snapshot_ = {};
-        snapshot_.sessionGeneration = generation ? generation : 1;
-        snapshot_.status = L"Connecting to VPX at 127.0.0.1:" +
-                           std::to_wstring(port) + L"…";
+    std::lock_guard lock(snapshotMutex_);
+    if (running_) {
+        if (error) error->clear();
+        return true;
     }
-    try {
-        thread_ = std::thread(
-            [this, port, wait = std::move(keepWaitingForFirstAnswer)] {
-                run(port, wait);
-            });
-    } catch (...) {
-        running_ = false;
-        if (error) *error = L"Could not start the VPX attachment thread.";
+    if (closing_) {
+        if (error) *error = L"The VPX session is shutting down.";
         return false;
     }
+    const auto generation = snapshot_.sessionGeneration + 1;
+    snapshot_ = {};
+    snapshot_.sessionGeneration = generation ? generation : 1;
+    snapshot_.status = L"Connecting to VPX at 127.0.0.1:" + std::to_wstring(port) + L"...";
+    pendingConnection_ = Connection{++epoch_, port, std::move(keepWaitingForFirstAnswer), log};
+    running_ = true;
+    try {
+        if (!thread_.joinable()) thread_ = std::thread([this] { worker(); });
+    } catch (...) {
+        pendingConnection_.reset();
+        running_ = false;
+        snapshot_.status = L"Could not start the VPX attachment thread.";
+        if (error) *error = snapshot_.status;
+        return false;
+    }
+    workerReady_.notify_all();
     if (error) error->clear();
     return true;
 }
 
-void Session::stop() {
-    if (!running_.exchange(false)) {
-        if (thread_.joinable()) thread_.join();
-        return;
-    }
-    const SOCKET socket = static_cast<SOCKET>(socket_.exchange(
-        static_cast<std::uintptr_t>(INVALID_SOCKET)));
-    if (socket != INVALID_SOCKET) {
-        shutdown(socket, SD_BOTH);
-        closesocket(socket);
-    }
-    if (thread_.joinable()) thread_.join();
-    {
-        std::lock_guard responseLock(responseMutex_);
-        for (auto &[id, response] : responses_) {
-            (void)id;
-            response.ready = true;
-            response.ok = false;
-            response.error = L"The VPX control link closed.";
-        }
+void Session::cancelPendingLocked(const wchar_t *reason) {
+    diagnostics_.clear();
+    for (auto &entry : responses_) {
+        auto &response = entry.second;
+        if (response.ready) continue;
+        response.ready = true;
+        response.ok = false;
+        response.error = reason;
     }
     responseReady_.notify_all();
-    std::lock_guard lock(snapshotMutex_);
+}
+
+void Session::retireLocked(const wchar_t *reason) {
+    socket_ = noSocket;
     snapshot_.connected = false;
     snapshot_.ownsSwitchInput = false;
     snapshot_.capabilities.clear();
-    snapshot_.status = L"Not attached";
+    snapshot_.status = reason;
     ++snapshot_.sequence;
+    cancelPendingLocked(reason);
+}
+
+void Session::stop() {
+    {
+        std::lock_guard lock(snapshotMutex_);
+        ++epoch_;
+        running_ = false;
+        pendingConnection_.reset();
+        retireLocked(L"The VPX control link closed.");
+        snapshot_.status = L"Not attached";
+    }
+    // Wake both the idle worker and a retry delay. The old run can no longer
+    // publish, send or accept a reply, even if start() follows immediately.
+    workerReady_.notify_all();
+}
+
+void Session::worker() {
+    std::unique_lock lock(snapshotMutex_);
+    for (;;) {
+        workerReady_.wait(lock, [this] { return closing_ || pendingConnection_.has_value(); });
+        if (closing_) return;
+        auto connection = std::move(*pendingConnection_);
+        pendingConnection_.reset();
+        lock.unlock();
+        run(connection);
+        lock.lock();
+        if (current(connection)) running_ = false;
+    }
 }
 
 Snapshot Session::connectionState() const {
@@ -155,13 +188,14 @@ std::vector<DisplayTextSnapshot> Session::displayTextAfter(
     return result;
 }
 
-void Session::setStatus(const std::wstring &status, bool connected) {
-    std::lock_guard lock(snapshotMutex_);
-    snapshot_.status = status;
-    snapshot_.connected = connected;
-    if (!connected) snapshot_.ownsSwitchInput = false;
-    ++snapshot_.sequence;
-    if (log_) log_->write(L"[remote] " + status);
+void Session::setStatus(const Connection &connection, const std::wstring &status) {
+    {
+        std::lock_guard lock(snapshotMutex_);
+        if (!current(connection)) return;
+        snapshot_.status = status;
+        ++snapshot_.sequence;
+    }
+    if (connection.log) connection.log->write(L"[remote] " + status);
 }
 
 }  // namespace kiki::native::remote

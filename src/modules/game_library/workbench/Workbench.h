@@ -8,6 +8,7 @@
 #include "../../../platform/windows/PortableEnvironment.h"
 #include "../inspection/RootInspection.h"
 
+#include <atomic>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -228,20 +229,19 @@ struct DiscoveredGamePaths {
     std::wstring identity;
     std::vector<std::wstring> tableFiles;
     std::vector<std::wstring> extractedRomRoots;
+    std::wstring profileId;
 };
 
 // A manual controller choice belongs to one table file, not every version
 // grouped under the same game. Does not mutate the saved choice.
 std::wstring integrationOverrideForTable(const GameSelection *selection,
                                         const std::wstring &table);
-/* Used only by the manual "Sync table folders once". Re-points a saved
- * selection whose table file or ROM root no longer exists at the matching
- * file found under the game's current folder: the same-named candidate
- * first, else the only candidate. A manual integration choice bound to the
- * old table file follows it. Returns one log line per repair; the caller
- * persists the settings. */
+// Preview repairs on a copy for "Sync table folders once". Only a single
+// inspected root matching the saved game and release may replace a missing
+// ROM. Table file relocation is limited to a folder sync that changes folders.
 std::vector<std::wstring> repairGameSelectionPaths(
-    Settings *settings, const std::vector<DiscoveredGamePaths> &games);
+    Settings *settings, const std::vector<DiscoveredGamePaths> &games,
+    bool repairTableFiles = true, const std::atomic_bool *cancel = nullptr);
 
 /* Forgets a game's saved selection (table file, ROM root, and per-game
  * options) so removing it from the library genuinely resets it. */

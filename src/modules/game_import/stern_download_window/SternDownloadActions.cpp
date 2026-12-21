@@ -14,6 +14,7 @@
 #include "modules/runtime/host/RuntimeHost.h"
 #include "modules/updates/download/Download.h"
 #include "modules/updates/download/DownloadResume.h"
+#include "modules/updates/download/WindowsHttpRequest.h"
 #include "platform/windows/dialogs/ChoiceDialog.h"
 
 #include <shellapi.h>
@@ -33,6 +34,36 @@ bool ensureFolder(const std::wstring &folder, std::wstring *error) {
     *error = L"Kiki could not create the downloads folder " + folder + L": " +
              wide(failure.message());
     return false;
+}
+
+// Never promote a filename hit into an installer input. A publisher refresh
+// can add an image without pins, in which case only its own HEAD can fill them.
+std::shared_ptr<const VerifiedLocalDownload> checkLocalCopy(
+        const stern::SdImage &image, const std::wstring &path,
+        const CancelToken &cancel, std::wstring *error) {
+    if (plan::usesIndependentPackage(image))
+        return verifyLocalDownload(path, image.packageBytes, DownloadChecksum::Sha256,
+                                   image.packageSha256, *cancel, error);
+    if (image.secure || image.platform != L"spike2" || plan::usesRomSet(image)) {
+        *error = L"This release requires a fresh download.";
+        return {};
+    }
+    auto bytes = image.bytes;
+    auto digest = image.sha1Hex;
+    if (!bytes || digest.empty()) {
+        download_detail::ResourceInfo info;
+        if (cancel->load()) return {};
+        if (image.url.empty() || !download_detail::probeResource(image.url, &info, error) ||
+            (bytes && info.contentLength && bytes != info.contentLength) ||
+            (!digest.empty() && !info.sha1Hex.empty() &&
+             !download_detail::sameHexDigest(digest, info.sha1Hex))) {
+            *error = L"Cannot confirm this release with Stern. Retry when online.";
+            return {};
+        }
+        if (!bytes) bytes = info.contentLength;
+        if (digest.empty()) digest = info.sha1Hex;
+    }
+    return verifyLocalDownload(path, bytes, DownloadChecksum::Sha1, digest, *cancel, error);
 }
 
 // A fresh directory owns the entire transfer. There is no resume or
@@ -330,6 +361,9 @@ plan::PrimaryInputs State::primaryInputs() const {
         inputs.archiveBytes = plan::downloadBytesForTransfer(
             image, preferKikiDrive);
         inputs.copy = rowCopies[static_cast<std::size_t>(row)];
+        inputs.installedGame = inputs.copy.installed && context.onInstalledGame &&
+            context.updateGameId.empty() && context.matchingGameDirectory.empty() &&
+            !image.profileId.empty();
     }
     return inputs;
 }
@@ -348,6 +382,12 @@ void State::runPrimaryAction() {
     SternDownloadChoice choice = *selected;
     const auto image = *selected->image;
     choice.image = &image;
+    if (primary.action == plan::PrimaryAction::UseInstalledGame) {
+        auto reuse = context.onInstalledGame;
+        if (reuse && reuse(image.profileId)) PostMessageW(window, WM_CLOSE, 0, 0);
+        else setNotice({L"Finish current work, then select the installed game in the library.", true});
+        return;
+    }
     const auto account = tableAccount;
     const bool drive = preferKikiDrive;
     if (!confirmSternImage(choice) || account != tableAccount || drive != preferKikiDrive) return;
@@ -357,25 +397,28 @@ void State::runPrimaryAction() {
             startDownload(choice);
             return;
         case plan::PrimaryAction::InstallDownloadedCopy:
-            /* A completed download was verified when it finished;
-             * downloading again would only repeat the transfer. */
-            handOverArchive(image, plan::downloadDestinationForTransfer(context.libraryRoot, image, drive));
+            startDownload(choice, true);
             return;
+        case plan::PrimaryAction::UseInstalledGame:
         case plan::PrimaryAction::CancelDownload:
         case plan::PrimaryAction::None:
             return;
     }
 }
 
-void State::startDownload(const SternDownloadChoice &choice) {
+void State::startDownload(const SternDownloadChoice &choice, bool localCopy) {
     if (downloading) return;
     const auto accountName = tableAccount;
     const bool drive = preferKikiDrive;
     const stern::SdImage &image = *choice.image;
-    if (tableAccess && !plan::usesIndependentPackage(image) && tableStatus(choice) == drive_tables::TableStatus::Missing &&
+    if (localCopy && plan::usesRomSet(image)) {
+        setNotice({L"This ROM set requires a fresh download.", true});
+        return;
+    }
+    if (!localCopy && tableAccess && !plan::usesIndependentPackage(image) && tableStatus(choice) == drive_tables::TableStatus::Missing &&
         kiki::native::notice::show(window, L"No VPX table for this game is shared with your Google account. You can still download the ROM and use Run ROM with a supported Kiki profile. Playing in VPX requires a table.\r\n\r\nDownload the ROM?",
             L"ROM download without a table", MB_YESNO | MB_ICONINFORMATION) != IDYES) return;
-    if (!choice.supported() &&
+    if (!localCopy && !choice.supported() &&
         kiki::native::notice::show(window,
             (choice.displayName + L" v" + image.version +
              L" needs a matching Kiki runtime profile before you can play. Download anyway?").c_str(),
@@ -388,7 +431,7 @@ void State::startDownload(const SternDownloadChoice &choice) {
             context.libraryRoot, image,
             preferKikiDrive);
     std::wstring error;
-    if (!ensureFolder(plan::downloadsFolder(context.libraryRoot), &error)) {
+    if (!localCopy && !ensureFolder(plan::downloadsFolder(context.libraryRoot), &error)) {
         setNotice({error, true});
         return;
     }
@@ -397,16 +440,21 @@ void State::startDownload(const SternDownloadChoice &choice) {
     if (!transfer.unavailableReason.empty()) { setNotice({transfer.unavailableReason, true}); return; }
 
     downloading = true;
+    verifyingLocalCopy = localCopy;
     downloadingFileName = plan::downloadFileNameForTransfer(
         image, preferKikiDrive);
     downloadedBytes = primaryInputs().copy.partialBytes;
     transferRate.reset();
     refreshActions();
-    setStatus(L"Downloading " + downloadingFileName + L": connecting to " +
-              transfer.host + L"...");
-    if (context.reportStatus)
-        context.reportStatus(L"Downloading " + downloadingFileName + L" from " +
-                             transfer.sourceName + L".");
+    if (localCopy) {
+        setStatus(L"Verifying local copy of " + downloadingFileName + L"...");
+    } else {
+        setStatus(L"Downloading " + downloadingFileName + L": connecting to " +
+                  transfer.host + L"...");
+        if (context.reportStatus)
+            context.reportStatus(L"Downloading " + downloadingFileName + L" from " +
+                                 transfer.sourceName + L".");
+    }
     InvalidateRect(window, nullptr, FALSE);
 
     HWND target = window;
@@ -418,12 +466,25 @@ void State::startDownload(const SternDownloadChoice &choice) {
     const bool fromKikiDrive = transfer.fromKikiDrive;
     const auto imagePointer = std::make_shared<const stern::SdImage>(image);
     downloadCancel = workers.run([target, url, destination, expectedBytes,
-                                  expectedSha1, fromKikiDrive, imagePointer, accountName](
+                                  expectedSha1, fromKikiDrive, imagePointer, accountName, localCopy](
                                      const CancelToken &cancel) {
         auto result = std::make_unique<DownloadResult>();
         result->image = imagePointer;
         result->archive = destination;
         result->fromKikiDrive = fromKikiDrive;
+        result->accountName = accountName;
+        const auto finish = [&] {
+            result->cancelled = cancel->load();
+            if (result->ok && fromKikiDrive && !result->cancelled) {
+                const auto account = google_drive::Session(centralDataRoot()).account();
+                if (!account.signedIn || account.name != accountName) {
+                    result->ok = false;
+                    result->error = L"The signed-in account changed. Refresh the list and try again.";
+                }
+            }
+            postResult(target, kDownloadFinished, 0, std::move(result));
+        };
+        if (cancel->load()) { finish(); return; }
         bool legacySource = false;
         if (fromKikiDrive && !plan::usesIndependentPackage(*imagePointer)) {
             google_drive::Session session(centralDataRoot());
@@ -434,9 +495,9 @@ void State::startDownload(const SternDownloadChoice &choice) {
                 : files.allowsFile(imagePointer->driveFileId, imagePointer->bytes, imagePointer->sha1Hex);
             if (const auto *offer = files.romSet(imagePointer->gameId, imagePointer->version))
                 legacySource = offer->legacy;
-            if (!permitted) {
+            if (!permitted || !files.verified || session.account().name != accountName) {
                 result->error = L"This shared download is no longer available. Refresh the list.";
-                postResult(target, kDownloadFinished, 0, std::move(result));
+                finish();
                 return;
             }
         }
@@ -446,9 +507,16 @@ void State::startDownload(const SternDownloadChoice &choice) {
                     imagePointer->packageBytes, imagePointer->packageSha256) ||
                 !google_drive::systemGrants(session).allows(downloadSystem(*imagePointer))) {
                 result->error = L"This shared download is no longer available. Refresh the list.";
-                postResult(target, kDownloadFinished, 0, std::move(result));
+                finish();
                 return;
             }
+        }
+        if (cancel->load()) { finish(); return; }
+        if (localCopy) {
+            result->verifiedCopy = checkLocalCopy(*imagePointer, destination, cancel, &result->error);
+            result->ok = static_cast<bool>(result->verifiedCopy);
+            finish();
+            return;
         }
         plan::ProgressThrottle throttle;
         const auto progress = [&](std::uint64_t done) {
@@ -492,11 +560,10 @@ void State::startDownload(const SternDownloadChoice &choice) {
             case plan::TransferMethod::SternDirect:
                 result->ok = downloadResumableFile(url, destination, expectedBytes,
                                                    expectedSha1, &verified,
-                                                   &result->error, progress);
+                                                   &result->error, progress, {}, {}, cancel.get());
                 break;
         }
-        result->cancelled = !result->ok && cancel->load();
-        postResult(target, kDownloadFinished, 0, std::move(result));
+        finish();
     });
 }
 
@@ -506,6 +573,10 @@ void State::cancelDownload() {
     /* The worker notices at its next chunk; until then the button stays
      * off so a second click cannot start anything. */
     EnableWindow(GetDlgItem(window, IdPrimary), FALSE);
+    if (verifyingLocalCopy) {
+        setStatus(L"Cancelling verification. The local file will be kept.");
+        return;
+    }
     const auto *choice=selectedChoice();
     const bool package=choice && plan::isPackageTransfer(plan::transferMethod(*choice->image,
         plan::planTransfer(*choice->image,preferKikiDrive).fromKikiDrive));
@@ -526,6 +597,10 @@ void State::downloadProgressed(std::uint64_t bytes) {
 }
 
 void State::downloadFinished(std::unique_ptr<DownloadResult> result) {
+    // Cancel may have been clicked after the worker posted a successful result.
+    const bool cancelled = downloadCancel && downloadCancel->load();
+    const bool localCopy = verifyingLocalCopy;
+    verifyingLocalCopy = false;
     downloading = false;
     downloadCancel.reset();
     downloadingTotalBytes = 0;
@@ -550,23 +625,39 @@ void State::downloadFinished(std::unique_ptr<DownloadResult> result) {
     refreshDestination();
     const std::wstring fileName = plan::downloadFileNameForTransfer(
         *result->image, result->fromKikiDrive);
-    if (result->ok) {
+    if (cancelled || result->cancelled) {
+        if (localCopy || result->ok) {
+            setStatus(L"Cancelled.");
+            setNotice({L"The file was kept. Installation did not start.", false});
+        } else {
+            const bool package = plan::isPackageTransfer(plan::transferMethod(*result->image, result->fromKikiDrive));
+            setStatus(package ? L"Download cancelled." : L"Download paused.");
+            setNotice({package ? L"Retry the download when you are ready."
+                               : L"Resume the partial download when you are ready.", false});
+        }
+        return;
+    }
+    if (result->ok && result->fromKikiDrive &&
+        (!tableSignedIn || tableAccount != result->accountName || !allowsDownload(*result->image))) {
+        setStatus(L"");
+        setNotice({L"Access changed. Refresh the list and try again.", true});
+        return;
+    }
+    if (result->ok && (!localCopy || result->verifiedCopy)) {
         setStatus(L"Verified " + fileName + L".");
         if (context.reportStatus)
-            context.reportStatus(L"Downloaded and verified " + fileName + L".");
+            context.reportStatus((localCopy ? L"Verified local copy of " : L"Downloaded and verified ") +
+                                 fileName + L".");
         handOverArchive(*result->image, result->archive);
         return;
     }
-    if (result->cancelled) {
-        const bool package=plan::isPackageTransfer(plan::transferMethod(*result->image,result->fromKikiDrive));
-        setStatus(package ? L"Download cancelled." : L"Download paused.");
-        setNotice({package ? L"The incomplete package was removed. Download starts again when you are ready."
-            : L"The partial file is kept; Resume download continues where it stopped.",false});
+    setStatus(L"");
+    if (localCopy) {
+        setNotice({result->error + L" The local file was left unchanged.", true});
         return;
     }
-    setStatus(L"");
     std::wstring advice = plan::isPackageTransfer(plan::transferMethod(*result->image,result->fromKikiDrive))
-        ? L"  The incomplete package was removed; retry the download when you are ready."
+        ? L"  Refresh the list and try again."
         : L"  A partial file resumes where it stopped when you try again.";
     if (result->fromKikiDrive && !plan::usesRomSet(*result->image) &&
         !plan::usesDriveOnlyPackage(*result->image))

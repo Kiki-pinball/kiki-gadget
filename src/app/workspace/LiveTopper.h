@@ -120,21 +120,22 @@ struct LiveTopper {
         return scene.chest->update(levels,pose,double(now),visible) || loaded;
     }
 
-    RECT paint(HDC dc, RECT bounds) {
+    bool paint(HDC dc, RECT bounds, RECT &display) {
         if (dnd) {
-            paintRomFrame(dc, bounds, scene.chest->pixels(), scene.chest->width(), scene.chest->height());
-            return {};
+            display = {};
+            return paintRomFrame(dc, bounds, scene.chest->pixels(), scene.chest->width(), scene.chest->height());
         }
         const auto &frame = *scene.frame;
-        paintRomFrame(dc, bounds, frame.pixels.data(), frame.width, frame.height);
+        if (!paintRomFrame(dc, bounds, frame.pixels.data(), frame.width, frame.height)) return false;
         // Match the integer destination used by paintRomFrame for the live LCD.
         const double scale = std::min(double(bounds.right-bounds.left)/frame.width,
                                       double(bounds.bottom-bounds.top)/frame.height);
         const LONG w = LONG(frame.width*scale), h = LONG(frame.height*scale);
         const LONG x = bounds.left+(bounds.right-bounds.left-w)/2;
         const LONG y = bounds.top+(bounds.bottom-bounds.top-h)/2;
-        return {x+MulDiv(scene.x,w,frame.width), y+MulDiv(scene.y,h,frame.height),
+        display = {x+MulDiv(scene.x,w,frame.width), y+MulDiv(scene.y,h,frame.height),
                 x+MulDiv(scene.x+scene.width,w,frame.width), y+MulDiv(scene.y+scene.height,h,frame.height)};
+        return true;
     }
 };
 } // namespace kiki::native::workspace

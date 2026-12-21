@@ -98,6 +98,11 @@ bool RuntimeHost::start(const PortablePaths &paths,
                         const std::string &playerColor,
                         const RuntimeLaunchPreflight &preflight) {
     stop();
+    if (stopPending_) {
+        if (error) *error = L"Wait for the previous game to finish stopping.";
+        return false;
+    }
+    stopFailed_ = false;
     auto settings = requested;
     if (settings.sysrootPath == settings.gamePath)
         settings.sysrootPath = rom_set::systemPath(settings.gamePath);
@@ -381,6 +386,7 @@ bool RuntimeHost::start(const PortablePaths &paths,
         return false;
     }
     startDisplayAcquisition();
+    runEvidence_.startupCompleted = true;
     if (log_) {
         std::wstring message = L"[runtime] started";
         if (preflight.requestedAt && preflight.queuedAt >= preflight.requestedAt &&
@@ -436,14 +442,29 @@ void RuntimeHost::stop() {
         }
         checkpoints_.clear();
 
-        if (engine_->close() != KIKI_HOST_OK) return;
+        const auto closed = engine_->close();
+        if (closed != KIKI_HOST_OK) {
+            // The host still owns the session. Retain the lease, DLL and
+            // environment until a later UI tick can complete teardown.
+            if (!stopPending_ && log_) log_->write(L"[runtime] waiting for session teardown");
+            stopPending_ = true;
+            if (closed != KIKI_HOST_BUSY && !stopFailed_) {
+                stopFailed_ = true;
+                (void)writeRuntimeRunSummary(runEvidence_, failed, true);
+            }
+            return;
+        }
+        stopPending_ = false;
+        stopFailed_ = stopFailed_ || !engine_->shutdownError().empty();
         session_ = nullptr;
         runtime_ = nullptr;
         if (log_) log_->write(engine_->shutdownError().empty() ? std::wstring(L"[runtime] stopped")
             : L"[runtime] shutdown failed: " + std::filesystem::u8path(engine_->shutdownError()).wstring());
     }
-    if (log_ && !runEvidence_.directory.empty())
-        (void)archiveRuntimeSessionLog(log_->path(), runEvidence_.directory);
+    if (!runEvidence_.directory.empty() &&
+        !writeRuntimeRunSummary(runEvidence_, failed, stopFailed_) &&
+        log_)
+        log_->write(L"[runtime] run summary unavailable");
 
     engine_.reset();
     rom_launch::restoreRuntimeOptionsEnvironment(&runtimeOptionsEnvironment_);
@@ -485,6 +506,7 @@ void RuntimeHost::stop() {
 }
 
 bool RuntimeHost::running() const {
+    if (stopPending_) return false;
     if (system_) return system_->running();
     if (!session_) return false;
     kiki_host_status status{};

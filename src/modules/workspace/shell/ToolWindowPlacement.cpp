@@ -32,7 +32,7 @@ bool restore(HWND window, const PortablePaths &paths,
                  std::max(saved.height,
                           tool_chrome::scaled(window, defaults.minimumHeight)),
                  SWP_NOACTIVATE);
-    if (saved.maximized) ShowWindow(window, SW_MAXIMIZE);
+    if (saved.maximized && defaults.restoreMaximized) ShowWindow(window, SW_MAXIMIZE);
     return true;
 }
 

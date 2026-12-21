@@ -7,7 +7,12 @@
 #include <string>
 #include <string_view>
 
+namespace kiki::native::remote { struct Snapshot; }
+
 namespace kiki::native::remote::detail {
+
+bool applyServerMessage(const json::Value &message, Snapshot *snapshot,
+                        std::wstring *error);
 
 inline constexpr int kProtocolVersion = 3;
 inline constexpr std::size_t kMaximumLineBytes = 1024 * 1024;

@@ -70,7 +70,9 @@ struct Window::Impl {
     bool updatingLists = false;
     tool_chrome::ThemeBrushes brushes;
     HFONT fixedFont = nullptr;
+    advanced_session::Mode observedMode = advanced_session::Mode::None;
     std::uint64_t observedSessionId = 0;
+    ULONGLONG nextLocalPoll = 0;
     std::uint64_t topologyGeneration = 0;
     std::uint64_t readAddress = 0;
     std::vector<std::uint8_t> readBytes;

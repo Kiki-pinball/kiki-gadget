@@ -15,19 +15,23 @@ void paintWorkspaceWindow(Context *context) {
     HDC device = BeginPaint(window, &paint);
     RECT client{};
     GetClientRect(window, &client);
-    // The ROM window and the second-display window share the same double-
-    // buffered, whole-client paint path; only the frame source differs.
-    const bool buffered = ensureRomBackbuffer(context, device, client);
-    HDC target = buffered ? context->romBackbuffer : device;
-    const bool framePainted = context->kind == Kind::SecondDisplay
-        ? paintSecondDisplay(context, target, client)
-        : paintRom(context, target, client);
-    if (buffered)
-        BitBlt(device, 0, 0, client.right, client.bottom,
-               context->romBackbuffer, 0, 0, SRCCOPY);
+    // Never clear the live DC between frames. A failed allocation or copy
+    // leaves the last picture in place and retries on a later workspace tick.
+    const bool visible = client.right > 0 && client.bottom > 0;
+    FramePaint result = FramePaint::Failed;
+    bool presented = false;
+    if (visible && ensureRomBackbuffer(context, device, client)) {
+        HDC target = context->romBackbuffer;
+        result = context->kind == Kind::SecondDisplay
+            ? paintSecondDisplay(context, target, client)
+            : paintRom(context, target, client);
+        if (result != FramePaint::Failed)
+            presented = BitBlt(device, 0, 0, client.right, client.bottom,
+                               target, 0, 0, SRCCOPY) != FALSE;
+    }
     EndPaint(window, &paint);
-    // The draw-rate counter tracks the ROM window's primary display only.
-    if (framePainted && context->kind == Kind::Rom && context->owner->runtime)
+    context->nextFrameRetry = visible && !presented ? GetTickCount64() + 100 : 0;
+    if (presented && result == FramePaint::Ready && context->kind == Kind::Rom && context->owner->runtime)
         context->owner->runtime->noteDisplayPainted();
 }
 

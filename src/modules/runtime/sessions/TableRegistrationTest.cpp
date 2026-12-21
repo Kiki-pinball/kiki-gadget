@@ -84,5 +84,28 @@ int main() {
         check(!taken, "a closing preparation never hands its result on");
         check(discarded.size() == 2 && discarded.back() == "closing.json", "a result dropped at close gives its record up");
     }
+    for (const bool committed : {false, true}) {
+        Preparation preparation;
+        std::atomic<bool> atBoundary{false};
+        preparation.start([&](const std::atomic_bool &cancel) {
+            Result result;
+            atBoundary = true;
+            const auto timeout = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+            while (!cancel && std::chrono::steady_clock::now() < timeout)
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            if (!cancel) result.error = L"Timeout";
+            else if (!committed) result.error = L"Cancelled";
+            return result;
+        });
+        while (!atBoundary && preparation.busy()) std::this_thread::yield();
+        preparation.requestCancel();
+        std::unique_ptr<Result> outcome;
+        while (preparation.busy()) {
+            outcome = preparation.take();
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        check(outcome && outcome->error == (committed ? L"" : L"Cancelled"),
+              "cancel preserves the actual publication outcome");
+    }
     return failures ? 1 : 0;
 }

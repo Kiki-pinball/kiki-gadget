@@ -30,6 +30,7 @@ std::wstring elapsedText(std::uint64_t microseconds) {
 }  // namespace
 
 void Monitor::Impl::clearView() {
+    if (session) session->invalidateDiagnostic(remote::DiagnosticView::Insider);
     feed.clear();
     if (!window) return;
     ListView_DeleteAllItems(GetDlgItem(window, IdEvents));
@@ -138,11 +139,18 @@ void Monitor::Impl::showDetail(int index) const {
     SetWindowTextW(GetDlgItem(window, IdDetail), text.c_str());
 }
 
-void Monitor::Impl::refreshData() {
-    if (!window || !session) return;
+void Monitor::Impl::refreshData(bool force) {
+    if (!window || !session || (!force && IsIconic(window))) return;
     applyTheme();
-    const advanced_session::State state = session->state();
-    if (feed.observeSession(state.generation)) {
+    const auto state = session->diagnosticState(remote::DiagnosticView::Insider);
+    const bool modeChanged = state.mode != observedMode;
+    if (modeChanged) {
+        if (observedMode == advanced_session::Mode::AttachedVpx)
+            session->invalidateDiagnostic(remote::DiagnosticView::Insider);
+        observedMode = state.mode;
+        feed = {};
+    }
+    if (feed.observeSession(state.generation) || modeChanged) {
         ListView_DeleteAllItems(GetDlgItem(window, IdEvents));
         SetWindowTextW(GetDlgItem(window, IdDetail), L"");
     }
@@ -150,28 +158,43 @@ void Monitor::Impl::refreshData() {
         setStatus(L"Start a local ROM or attach to a managed VPX session to observe Insider Connected traffic.");
         return;
     }
-    if (!state.supports(advanced_session::InsiderConnectedEvents)) {
+    if (!state.supported) {
         setStatus(L"This session does not advertise the native Insider Connected event stream.");
         return;
     }
-    std::vector<RuntimeIcEvent> next;
-    std::uint64_t latest = feed.cursor();
-    std::uint64_t droppedBefore = 0;
-    std::wstring error;
-    if (!session->insiderConnectedEvents(
-            feed.cursor(), &next, &latest, &droppedBefore, &error)) {
-        setStatus(error);
-        return;
+    remote::DiagnosticData data;
+    const auto after = feed.cursor();
+    if (state.mode == advanced_session::Mode::AttachedVpx) {
+        auto poll = session->pollDiagnostic(remote::DiagnosticView::Insider,
+                                            state.generation, after, force);
+        if (poll.status == remote::DiagnosticPoll::Status::Unavailable)
+            setStatus(L"IC monitoring is unavailable on this VPX connection.");
+        else if (poll.status == remote::DiagnosticPoll::Status::Reset)
+            setStatus(L"Reading Insider Connected traffic from VPX...");
+        if (!poll.data) return;
+        data = std::move(*poll.data);
+        if (!data.error.empty()) {
+            setStatus(data.error);
+            return;
+        }
+    } else {
+        auto *local = session->localRuntime();
+        if (!local || local->sessionId() != state.generation) return;
+        if (!local->insiderConnectedEvents(after, &data.events, &data.latest,
+                                            &data.droppedBefore, &data.error)) {
+            setStatus(data.error);
+            return;
+        }
     }
-    if (feed.rolledOut(droppedBefore))
+    if (feed.rolledOut(data.droppedBefore))
         setStatus(L"Older IC traffic rolled out of the runtime's bounded buffer. New traffic remains available.");
-    else if (next.empty())
+    else if (data.events.empty())
         setStatus(L"Waiting for Insider Connected traffic. Account data remains local to this session.");
     else
-        setStatus(L"Added " + std::to_wstring(next.size()) +
+        setStatus(L"Added " + std::to_wstring(data.events.size()) +
                   L" request/response record(s). Select one to inspect its body.");
-    appendRows(next);
-    feed.advance(latest);
+    appendRows(data.events);
+    feed.advance(data.latest);
 }
 
 }  // namespace kiki::native::insider_connected

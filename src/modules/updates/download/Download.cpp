@@ -21,6 +21,16 @@
 
 namespace kiki::native {
 
+struct VerifiedLocalDownload {
+    HANDLE file = INVALID_HANDLE_VALUE;
+    VerifiedLocalDownload() = default;
+    VerifiedLocalDownload(const VerifiedLocalDownload &) = delete;
+    VerifiedLocalDownload &operator=(const VerifiedLocalDownload &) = delete;
+    ~VerifiedLocalDownload() {
+        if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
+    }
+};
+
 namespace {
 
 std::string lowercaseHex(const std::uint8_t *bytes, size_t count) {
@@ -34,29 +44,20 @@ std::string lowercaseHex(const std::uint8_t *bytes, size_t count) {
     return text;
 }
 
-/* Streams the whole file through CNG SHA-1. Multi-gigabyte images make an
- * in-memory hash impossible, so this mirrors sha256File's chunked shape. */
-bool hashSha1File(const std::wstring &path, std::string *hex,
-                  std::wstring *error, const std::atomic<bool> *tableCancel = nullptr) {
-    const DWORD share = tableCancel ? FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE : FILE_SHARE_READ;
-    HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, share,
-                              nullptr, OPEN_EXISTING,
-                              FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
-    if (file == INVALID_HANDLE_VALUE) {
-        download_detail::setError(
-            error, L"Cannot open the downloaded file for verification: " +
-                       windowsError(GetLastError()));
-        return false;
-    }
+// Stream large files from the same handle used to check their length.
+bool hashOpenFile(HANDLE file, DownloadChecksum kind, std::string *hex,
+                  std::wstring *error, const std::atomic<bool> *cancel) {
+    const bool sha256 = kind == DownloadChecksum::Sha256;
+    const ULONG digestSize = sha256 ? 32u : 20u;
     BCRYPT_ALG_HANDLE algorithm = nullptr;
     BCRYPT_HASH_HANDLE hash = nullptr;
     NTSTATUS status = BCryptOpenAlgorithmProvider(
-        &algorithm, BCRYPT_SHA1_ALGORITHM, nullptr, 0);
+        &algorithm, sha256 ? BCRYPT_SHA256_ALGORITHM : BCRYPT_SHA1_ALGORITHM, nullptr, 0);
     if (status >= 0)
         status = BCryptCreateHash(algorithm, &hash, nullptr, 0, nullptr, 0, 0);
     std::vector<std::uint8_t> buffer(1024 * 1024);
     bool readFailed = false;
-    while (status >= 0 && !(tableCancel && tableCancel->load())) {
+    while (status >= 0 && !(cancel && cancel->load())) {
         DWORD read = 0;
         if (!ReadFile(file, buffer.data(), static_cast<DWORD>(buffer.size()),
                       &read, nullptr)) {
@@ -66,14 +67,15 @@ bool hashSha1File(const std::wstring &path, std::string *hex,
         if (!read) break;
         status = BCryptHashData(hash, buffer.data(), read, 0);
     }
-    std::array<std::uint8_t, 20> digest{};
+    std::array<std::uint8_t, 32> digest{};
     if (status >= 0 && !readFailed)
-        status = BCryptFinishHash(hash, digest.data(),
-                                  static_cast<ULONG>(digest.size()), 0);
+        status = BCryptFinishHash(hash, digest.data(), digestSize, 0);
     if (hash) BCryptDestroyHash(hash);
     if (algorithm) BCryptCloseAlgorithmProvider(algorithm, 0);
-    CloseHandle(file);
-    if (tableCancel && tableCancel->load()) return false;
+    if (cancel && cancel->load()) {
+        download_detail::setError(error, L"File verification was cancelled.");
+        return false;
+    }
     if (readFailed) {
         download_detail::setError(
             error, L"Cannot read the downloaded file for verification.");
@@ -81,11 +83,28 @@ bool hashSha1File(const std::wstring &path, std::string *hex,
     }
     if (status < 0) {
         download_detail::setError(
-            error, L"Windows could not calculate the download's SHA-1.");
+            error, L"Windows could not calculate the download checksum.");
         return false;
     }
-    *hex = lowercaseHex(digest.data(), digest.size());
+    *hex = lowercaseHex(digest.data(), digestSize);
     return true;
+}
+
+bool hashSha1File(const std::wstring &path, std::string *hex, std::wstring *error,
+                  const std::atomic<bool> *cancel = nullptr, bool shareChanges = false) {
+    const DWORD share = shareChanges ? FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE : FILE_SHARE_READ;
+    HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, share,
+                              nullptr, OPEN_EXISTING,
+                              FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+    if (file == INVALID_HANDLE_VALUE) {
+        download_detail::setError(
+            error, L"Cannot open the downloaded file for verification: " +
+                       windowsError(GetLastError()));
+        return false;
+    }
+    const bool ok = hashOpenFile(file, DownloadChecksum::Sha1, hex, error, cancel);
+    CloseHandle(file);
+    return ok;
 }
 
 bool fileSize(HANDLE file, std::uint64_t *size) {
@@ -107,12 +126,47 @@ std::wstring bytesText(std::uint64_t bytes) {
 
 }  // namespace
 
+std::shared_ptr<const VerifiedLocalDownload> verifyLocalDownload(
+    const std::wstring &path, std::uint64_t expectedBytes, DownloadChecksum kind,
+    const std::string &expectedDigest, const std::atomic<bool> &cancel, std::wstring *error) {
+    if (error) error->clear();
+    if (cancel.load()) return {};
+    if (!expectedBytes || expectedDigest.size() != (kind == DownloadChecksum::Sha256 ? 64u : 40u) ||
+        expectedDigest.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos) {
+        download_detail::setError(error, L"Missing or invalid size or checksum for this release.");
+        return {};
+    }
+    auto copy = std::make_shared<VerifiedLocalDownload>();
+    copy->file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                             FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+    BY_HANDLE_FILE_INFORMATION info{};
+    std::uint64_t size = 0;
+    if (copy->file == INVALID_HANDLE_VALUE || GetFileType(copy->file) != FILE_TYPE_DISK ||
+        !GetFileInformationByHandle(copy->file, &info) ||
+        (info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) ||
+        !fileSize(copy->file, &size)) {
+        download_detail::setError(error, L"Cannot open the local download as a regular file for verification.");
+        return {};
+    }
+    if (size != expectedBytes) {
+        download_detail::setError(error, L"The local file size does not match this release. Move the file aside and reopen this list to download again.");
+        return {};
+    }
+    std::string digest;
+    if (!hashOpenFile(copy->file, kind, &digest, error, &cancel)) return {};
+    if (!download_detail::sameHexDigest(digest, expectedDigest)) {
+        download_detail::setError(error, L"The local file checksum does not match this release. Move the file aside and reopen this list to download again.");
+        return {};
+    }
+    return copy;
+}
+
 bool sha1File(const std::wstring &path, std::string *digest, std::wstring *error) {
     return hashSha1File(path, digest, error);
 }
 
 bool sha1TableFile(const std::wstring &path, std::string *digest, const std::atomic<bool> &cancel) {
-    return hashSha1File(path, digest, nullptr, &cancel);
+    return hashSha1File(path, digest, nullptr, &cancel, true);
 }
 
 bool downloadHttpsBytes(const std::wstring &url, std::uint64_t maximumBytes,
@@ -351,10 +405,15 @@ bool downloadResumableFile(const std::wstring &url,
                            std::wstring *error,
                            const DownloadProgress &progress,
                            const std::vector<std::wstring> &originHeaders,
-                           const DownloadResponseError &responseError) {
+                           const DownloadResponseError &responseError,
+                           const std::atomic<bool> *cancel) {
     using download_detail::ContentRange;
     using download_detail::ResumeDecision;
     if (result) *result = {};
+    if (cancel && cancel->load()) {
+        download_detail::setError(error, L"Download cancelled.");
+        return false;
+    }
     if (destination.empty()) {
         download_detail::setError(
             error, L"The download destination is empty.");
@@ -562,7 +621,7 @@ bool downloadResumableFile(const std::wstring &url,
         return false;
     }
     std::string digest;
-    if (!sha1File(partPath, &digest, error)) return false;
+    if (!hashSha1File(partPath, &digest, error, cancel)) return false;
     if (!download_detail::sameHexDigest(digest, reference)) {
         DeleteFileW(partPath.c_str());
         download_detail::setError(
@@ -570,6 +629,11 @@ bool downloadResumableFile(const std::wstring &url,
                        wide(digest) + L", expected " + wide(reference) +
                        L"). The partial file was removed; run the download "
                        L"again.");
+        return false;
+    }
+    // A complete .part may have skipped the network loop altogether.
+    if ((cancel && cancel->load()) || (progress && !progress(total))) {
+        download_detail::setError(error, L"Download cancelled. The partial file was kept.");
         return false;
     }
     if (!MoveFileExW(partPath.c_str(), destination.c_str(),

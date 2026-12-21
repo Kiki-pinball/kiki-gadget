@@ -27,6 +27,7 @@ namespace les = kiki::native::layout_editor_server;
 struct ToolView {
     std::string key;
     std::wstring model;
+    bool followRuntime = false;
     ULONGLONG lastSnapshot = 0;
     BrowserDiagnostics diagnostics;
     struct EncodedFrame { std::string token, json; };
@@ -86,6 +87,7 @@ std::wstring editorUrl(const ToolView &view) {
     return L"http://127.0.0.1:" + std::to_wstring(g_host->server->port()) +
         L"/?window=" + wide(view.key) + L"&view=" + wide(view.diagnostics.mode()) +
         (view.key == "tools" ? L"&popout=1" : L"&fixed=1") +
+        (view.followRuntime ? L"&follow=1" : L"") +
         (view.model.empty() ? L"" : L"&game=" + view.model);
 }
 void closed(ToolView &view) {
@@ -144,7 +146,9 @@ ToolView *openView(Context *context, const std::string &key, const std::string &
     // from the pop-out button reassigns ownership.
     if (!view->window->handle() || playfieldToolsOwned)
         view->ownedByPlayfieldTools = playfieldToolsOwned;
-    const bool preserve = view->window->handle() && view->model == model;
+    const bool follow = !playfieldToolsOwned && key != "editor" && key != "tools" && key != "replay";
+    const bool preserve = view->window->handle() && view->model == model && view->followRuntime == follow;
+    view->followRuntime = follow;
     view->model = model;
     view->diagnostics.view(context->owner,
         key == "tools" && preserve ? view->diagnostics.mode() : mode, utf8(model));

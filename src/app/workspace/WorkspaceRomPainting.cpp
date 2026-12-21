@@ -67,18 +67,23 @@ static void displayPlaceholder(Context *context, HDC dc, RECT client, bool secon
     DrawTextW(dc, label, -1, &client, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 }
 
-bool paintRom(Context *context, HDC device, const RECT &bounds) {
+static bool completeFrame(const DisplaySnapshot &frame) {
+    return frame.width && frame.height && frame.bgra.size() % 4 == 0 &&
+           frame.bgra.size() / 4 == std::uint64_t(frame.width) * frame.height;
+}
+
+FramePaint paintRom(Context *context, HDC device, const RECT &bounds) {
     FillRect(device, &bounds,
              reinterpret_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
     RECT client = bounds;
     client.bottom = std::max<LONG>(1, bounds.bottom - context->romControlsHeight);
     const auto frame = context->owner->runtime
         ? context->owner->runtime->displaySnapshot() : nullptr;
-    const bool hasFrame = frame && !frame->bgra.empty() &&
-                          frame->width && frame->height;
+    if (frame && !completeFrame(*frame)) return FramePaint::Failed;
+    const bool hasFrame = bool(frame);
     if (hasFrame) {
-        paintRomFrame(device, client, frame->bgra.data(),
-                      frame->width, frame->height);
+        if (!paintRomFrame(device, client, frame->bgra.data(),
+                           frame->width, frame->height)) return FramePaint::Failed;
     } else if ((context->owner->playtestGameStarting && context->owner->playtestGameStarting()) ||
                (context->owner->runtime && context->owner->runtime->running())) {
         paintLoadingBanner(device, client);
@@ -137,12 +142,12 @@ bool paintRom(Context *context, HDC device, const RECT &bounds) {
         }
         paintStartupBanner(device, display, context->owner->runtime->startupBanner());
     }
-    return hasFrame;
+    return hasFrame ? FramePaint::Ready : FramePaint::Placeholder;
 }
 
 // Presentation rotation belongs to this window. Preserve the original source
 // for other consumers, including VPX table surfaces.
-bool paintSecondDisplay(Context *context, HDC device, const RECT &bounds) {
+FramePaint paintSecondDisplay(Context *context, HDC device, const RECT &bounds) {
     RECT client = bounds;
     FillRect(device, &client,
              reinterpret_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
@@ -150,23 +155,27 @@ bool paintSecondDisplay(Context *context, HDC device, const RECT &bounds) {
         ? context->owner->runtime->secondaryDisplaySnapshot() : nullptr;
     const auto &topper = context->owner->liveTopper;
     if (!context->owner->bareScreen && topper && topper->ready() && context->owner->runtime && context->owner->runtime->running()) {
-        client = topper->paint(device, bounds);
-        if (topper->dnd || !frame) return true;
+        if (!topper->paint(device, bounds, client)) return FramePaint::Failed;
+        if (topper->dnd || !frame) return FramePaint::Ready;
         FillRect(device, &client, reinterpret_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
     }
-    const bool hasFrame = frame && !frame->bgra.empty() &&
-                          frame->width && frame->height;
+    if (frame && !completeFrame(*frame)) return FramePaint::Failed;
+    const bool hasFrame = bool(frame);
     if (hasFrame) {
         const unsigned rotation = secondDisplayRotation(context);
-        if (!rotation) paintRomFrame(device, client, frame->bgra.data(), frame->width, frame->height);
-        else {
+        if (!rotation) {
+            if (!paintRomFrame(device, client, frame->bgra.data(), frame->width, frame->height))
+                return FramePaint::Failed;
+        } else {
             if (context->rotatedSource != frame || context->appliedRotation != rotation) {
                 rotateRomFrame(frame->bgra, frame->width, frame->height, rotation, context->rotatedPixels);
                 context->rotatedSource = frame; context->appliedRotation = rotation;
             }
-            if (!context->rotatedPixels.empty()) paintRomFrame(device, client, context->rotatedPixels.data(),
-                rotation % 180 ? frame->height : frame->width,
-                rotation % 180 ? frame->width : frame->height);
+            if (context->rotatedPixels.empty() ||
+                !paintRomFrame(device, client, context->rotatedPixels.data(),
+                               rotation % 180 ? frame->height : frame->width,
+                               rotation % 180 ? frame->width : frame->height))
+                return FramePaint::Failed;
         }
     } else if ((context->owner->playtestGameStarting && context->owner->playtestGameStarting()) ||
                (context->owner->runtime && context->owner->runtime->running())) {
@@ -174,7 +183,7 @@ bool paintSecondDisplay(Context *context, HDC device, const RECT &bounds) {
     } else {
         displayPlaceholder(context, device, client, true);
     }
-    return hasFrame;
+    return hasFrame ? FramePaint::Ready : FramePaint::Placeholder;
 }
 
 }  // namespace kiki::native::workspace

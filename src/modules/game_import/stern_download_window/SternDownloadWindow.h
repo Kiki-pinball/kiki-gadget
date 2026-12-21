@@ -30,7 +30,8 @@ struct SternDownloadContext {
     /* Downloads land in <libraryRoot>\downloads; the app resolves the root. */
     std::wstring libraryRoot;
     // Identity-only library snapshot: game ID/directory and exact release.
-    std::vector<std::pair<std::wstring, std::wstring>> installedReleases;
+    std::vector<std::wstring> installedProfiles;
+    std::function<bool(const std::wstring &)> onInstalledGame;
     // Optional conversion request: show only this exact installed release.
     std::wstring matchingGameDirectory;
     std::wstring matchingVersion;

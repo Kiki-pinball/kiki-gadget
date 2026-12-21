@@ -68,8 +68,10 @@ void Windows::Impl::savePlacement(Context *context) {
 }
 
 void Windows::Impl::applyPlacement(Context *context, int defaultWidth,
-                                   int defaultHeight, int cascade) {
+                                   int defaultHeight, int cascade,
+                                   Presentation presentation) {
     tool_placement::Defaults defaults;
+    defaults.restoreMaximized = presentation == Presentation::Interactive;
     defaults.width = defaultWidth;
     defaults.height = defaultHeight;
     defaults.cascade = cascade;
@@ -93,7 +95,8 @@ void Windows::Impl::applyPlacement(Context *context, int defaultWidth,
     if (context->kind == Kind::Palette &&
         tool_placement::restore(context->window, *paths, L"global", windowKey(Kind::Palette),
                                 defaults, false, &context->pinPreferenceExplicit)) {
-        if (IsZoomed(context->window)) ShowWindow(context->window, SW_RESTORE);
+        if (defaults.restoreMaximized && IsZoomed(context->window))
+            ShowWindow(context->window, SW_RESTORE);
         sizePaletteAtAnchor(context->window, toolkit_layout::metrics(context->paletteCollapsed));
         return;
     }
@@ -128,7 +131,7 @@ void togglePaletteMode(Context *context) {
     owner->savePlacement(context);
 }
 
-HWND Windows::Impl::create(Kind kind) {
+HWND Windows::Impl::create(Kind kind, Presentation presentation) {
     Context *context = this->context(kind);
     if (context->window) return context->window;
     if (kind == Kind::Palette)
@@ -163,8 +166,9 @@ HWND Windows::Impl::create(Kind kind) {
     const int height = portrait ? 720 : kind == Kind::Palette ? toolkit_layout::metrics(context->paletteCollapsed).height :
         kind == Kind::Rom && settings ? settings->romHeight :
         kind == Kind::Playtests ? 620 : 440;
-    applyPlacement(context, width, height, static_cast<int>(kind));
+    applyPlacement(context, width, height, static_cast<int>(kind), presentation);
     syncPinnedUi(context);
+    if (presentation == Presentation::Deferred) return context->window;
     if (kind == Kind::Rom && settings &&
         (settings->romPresentation == L"fullscreen" ||
          settings->romPresentation == L"borderless-fullscreen")) {
@@ -240,6 +244,17 @@ void Windows::Impl::toggle(Kind kind) {
         ShowWindow(window, SW_SHOWNORMAL);
         SetForegroundWindow(window);
     }
+}
+
+// Automatic companions must leave keyboard focus with the player. Place and
+// pin a new window before its first show. Reuse a visible one without raising it.
+void Windows::Impl::showAutomatically(Kind kind, bool pinByDefault) {
+    HWND window = create(kind, Presentation::Deferred);
+    if (!window) return;
+    auto *tool = context(kind);
+    if (pinByDefault && !tool->pinPreferenceExplicit) setPinned(tool, true);
+    if (!IsWindowVisible(window) || IsIconic(window))
+        ShowWindow(window, SW_SHOWNOACTIVATE);
 }
 
 void Windows::Impl::show(Kind kind) {

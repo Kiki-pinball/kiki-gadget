@@ -1,6 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include "RuntimeHostDetail.h"
+#include "IcEventPage.h"
 
 #include "../launch/RomLaunch.h"
 #include "../loading/RuntimeInstallation.h"
@@ -170,13 +171,24 @@ bool RuntimeHost::insiderConnectedEvents(
     }
     std::array<kiki_ic_event_t, 32> observed{};
     std::size_t count = 0;
+    std::uint64_t head = 0, dropped = 0;
     const int32_t status = api_.readIcEvents(
         runtime_, afterSequence, observed.data(), observed.size(), &count,
-        latestSequence, droppedBeforeSequence);
-    if (status != KIKI_STATUS_OK) {
+        &head, &dropped);
+    const bool partial = status == KIKI_STATUS_BUFFER_TOO_SMALL;
+    if (status != KIKI_STATUS_OK && !partial) {
         if (error) *error = runtimeError(status);
         return false;
     }
+    // Consume at most one page per existing UI tick. A compatible runtime
+    // with a larger ring may fill the buffer and leave more for the next tick.
+    const auto cursor = ic_events::pageCursor(afterSequence, head, observed, count, partial);
+    if (!cursor) {
+        if (error) *error = L"The runtime returned an invalid Insider Connected event page.";
+        return false;
+    }
+    *latestSequence = *cursor;
+    *droppedBeforeSequence = dropped;
     events->reserve(count);
     for (std::size_t index = 0; index < count; ++index) {
         const auto &source = observed[index];

@@ -184,7 +184,7 @@ TransferPlan planTransfer(const stern::SdImage &image, bool preferKikiDrive);
 /* What already sits in the downloads folder for an image, measured by the
  * window on its own thread and cached per row. */
 struct LocalCopy {
-    bool downloaded = false;        // the verified ZIP exists
+    bool downloaded = false;        // a local file exists, pending verification on use
     std::uint64_t partialBytes = 0; // size of <destination>.part, 0 when none
     bool installed = false;         // matching game and release in the library
 };
@@ -252,6 +252,7 @@ enum class PrimaryAction {
     Download,
     ResumeDownload,
     InstallDownloadedCopy,
+    UseInstalledGame,
     CancelDownload,  // a download is running
 };
 
@@ -268,7 +269,7 @@ struct PrimaryInputs {
     std::uint64_t archiveBytes = 0;
     LocalCopy copy;
     FreeSpace free;
-    bool installedGame = false; // Recheck in the installer before reusing it.
+    bool installedGame = false; // Recheck against a fresh library snapshot before reuse.
 };
 
 PrimaryButton primaryButtonFor(const PrimaryInputs &inputs);

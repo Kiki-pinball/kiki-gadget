@@ -2,12 +2,65 @@
 #include "GameUpdates.h"
 #include "modules/game_import/stern_download/SternDownloadPlan.h"
 #include "../modules/game_import/stern_download_window/SternDownloadWindow.h"
-#include <set>
+#include "LibraryArtwork.h"
+#include <optional>
 
 namespace kiki::gadget_app {
 namespace {
 
 namespace stern_download_window = kiki::native::stern_download_window;
+
+// A downloaded archive and a runnable installation are different actions.
+// Prefer the selected folder if it identifies one unambiguous installation.
+std::optional<InstalledRom> findInstalledRom(AppState *state, const std::wstring &profile) {
+    const auto *selected = selectedSimpleTable(state);
+    std::optional<InstalledRom> only, current;
+    bool multiple = false, ambiguous = false;
+    for (const auto &entry : state->libraryProfiles.installations) {
+        if (profile.empty() || _wcsicmp(entry.profile.c_str(), profile.c_str()) != 0) continue;
+        if (only && (!samePath(only->directory, entry.directory) || !samePath(only->root, entry.root)))
+            multiple = true;
+        only = entry;
+        if (!selected || !samePath(selected->directory, entry.directory)) continue;
+        if (current && !samePath(current->root, entry.root)) ambiguous = true;
+        current = entry;
+    }
+    if (current && !ambiguous) return current;
+    return multiple ? std::nullopt : only;
+}
+
+bool finishInstalledRom(AppState *state, const std::wstring &profile) {
+    if (gameUpdateBusy(state) || state->libraryRefresh.busy() || state->closeDeadline) return false;
+    const auto before = findInstalledRom(state, profile);
+    if (!before) return false;
+    const auto *selected = selectedSimpleTable(state);
+    const auto previous = selected ? selected->directory : std::wstring{};
+    refreshSimpleTables(state, [state, before, previous] {
+        if (gameUpdateBusy(state) || state->closeDeadline) return;
+        const auto *current = selectedSimpleTable(state);
+        if (!previous.empty() && (!current || !samePath(current->directory, previous))) return;
+        const auto after = findInstalledRom(state, before->profile);
+        if (!after || !samePath(before->directory, after->directory) || !samePath(before->root, after->root) ||
+            state->libraryProfiles.path != state->probe.path || !selectTableDirectory(state, after->directory)) {
+            appendStatus(state, L"The installation changed. Select its game folder to check setup.");
+            return;
+        }
+        refreshSimpleSelection(state);
+        const auto *table = selectedSimpleTable(state);
+        const auto entry = state->inspectedRoots.find(libraryArtworkKey(after->root));
+        if (!table || !samePath(table->directory, after->directory) ||
+            entry == state->inspectedRoots.end() || table->integration != TableIntegration::Kiki) {
+            appendStatus(state, L"Check the selected game and its table integration before continuing.");
+            return;
+        }
+        if (!samePath(selectedRomRoot(state, *table), after->root)) {
+            offerImportedRomVersion(state, after->directory, entry->second);
+            return;
+        }
+        setupSelectedGame(state);
+    });
+    return true;
+}
 
 void showDownloadWindow(AppState *state, const std::wstring &directory = {}, const std::wstring &gameId = {}) {
     stern_download_window::SternDownloadContext context;
@@ -17,17 +70,10 @@ void showDownloadWindow(AppState *state, const std::wstring &directory = {}, con
     context.runtimeLibraryPath = state->probe.path;
     context.libraryRoot = kiki::native::stern_download::downloadRoot(storageParent(state, L"images"),
         state->setupSelections.selectedTablesDirectory, state->paths.cacheDirectory);
-    std::set<std::wstring> inspected;
-    for (const auto &table : state->tables) {
-        auto roots = table.extractedRomRoots;
-        roots.push_back(selectedRomRoot(state, table));
-        for (const auto &path : roots) {
-            if (path.empty() || !inspected.insert(path).second) continue;
-            const auto root = inspectRootForListing(state, path);
-            if (root.layoutStatus == "complete" && !root.identity.gameId.empty() && !root.identity.version.empty())
-                context.installedReleases.emplace_back(kiki::native::wide(root.identity.gameId),
-                    kiki::native::wide(root.identity.version));
-        }
+    if (directory.empty() && gameId.empty() && state->libraryProfiles.path == state->probe.path) {
+        for (const auto &entry : state->libraryProfiles.installations)
+            context.installedProfiles.push_back(entry.profile);
+        context.onInstalledGame = [state](const auto &profile) { return finishInstalledRom(state, profile); };
     }
     context.reportStatus = [state](const std::wstring &text) {
         appendStatus(state, text);

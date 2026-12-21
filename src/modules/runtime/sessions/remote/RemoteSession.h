@@ -2,6 +2,7 @@
 
 #include "../../../../platform/windows/PortableEnvironment.h"
 
+#include "RemoteDiagnostics.h"
 #include "../SwitchHistory.h"
 #include "../../host/RuntimeHostTypes.h"
 
@@ -11,10 +12,13 @@
 #include <functional>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <string>
 #include <thread>
 #include <vector>
+
+namespace kiki::native::json { class Value; }
 
 namespace kiki::native::remote {
 
@@ -91,6 +95,7 @@ public:
      * a manual attach to a VPX the user believes is already running. */
     using FirstAnswerWait = std::function<bool()>;
 
+    // The application log outlives this session, including final worker teardown.
     bool start(SessionLog *log, std::wstring *error = nullptr,
                std::uint16_t port = 47800,
                FirstAnswerWait keepWaitingForFirstAnswer = {});
@@ -113,32 +118,65 @@ public:
     bool runtimeRequest(std::string_view operation,
                         std::string_view parametersJson,
                         std::string *resultJson,
-                        std::wstring *error = nullptr);
+                        std::wstring *error = nullptr,
+                        std::uint64_t expectedGeneration = 0);
+    DiagnosticIdentity diagnosticIdentity(DiagnosticView view) const;
+    // A poll only collects or queues work. The caller owns the displayed rows.
+    DiagnosticPoll pollDiagnostic(DiagnosticView view, std::uint64_t generation,
+                                  std::uint64_t after = 0, bool force = false);
+    void invalidateDiagnostic(DiagnosticView view);
 
 private:
     friend struct RemoteSessionTestAccess;
-    void run(std::uint16_t port, FirstAnswerWait keepWaitingForFirstAnswer);
-    bool sendLine(const std::string &line, std::wstring *error);
-    bool handleRuntimeResponse(std::string_view line);
-    void setStatus(const std::wstring &status, bool connected = false);
+    struct Connection {
+        std::uint64_t epoch;
+        std::uint16_t port;
+        FirstAnswerWait keepWaiting;
+        SessionLog *log;
+    };
+    void worker();
+    void run(const Connection &connection);
+    bool current(const Connection &connection) const {
+        return epoch_.load() == connection.epoch;
+    }
+    void setStatus(const Connection &connection, const std::wstring &status);
+    bool acceptLine(const Connection &connection, std::string_view line);
+    DiagnosticIdentity diagnosticIdentityLocked(DiagnosticView view) const;
+    bool serviceDiagnostics(const Connection &connection);
+    void handleRuntimeResponse(const json::Value &message);
+    void cancelPendingLocked(const wchar_t *reason);
+    void retireLocked(const wchar_t *reason);
+    // A single nonblocking attempt. Tests exercise the same framing and
+    // cancellation paths with an in-memory stream.
+    static int sendBytes(std::uintptr_t socket, std::string_view bytes);
+    decltype(&sendBytes) writeBytes_ = &sendBytes;
+    detail::WriteResult tryWriteLocked(const std::string &line);
+    bool sendLocked(const std::string &line, std::wstring *error);
 
-    SessionLog *log_ = nullptr;
+    // Serializes publication, nonblocking writes, the observed generation,
+    // input ownership and retirement. Only the connection thread closes a
+    // socket. No select, reply wait, logging or join holds this mutex.
     mutable std::mutex snapshotMutex_;
     Snapshot snapshot_;
-    std::mutex sendMutex_;
+    static constexpr std::uintptr_t noSocket = ~std::uintptr_t{0};
+    std::uintptr_t socket_ = noSocket;
     std::thread thread_;
     std::atomic<bool> running_{false};
-    std::atomic<std::uintptr_t> socket_{static_cast<std::uintptr_t>(~0ULL)};
+    std::atomic<std::uint64_t> epoch_{0};
+    std::optional<Connection> pendingConnection_;
+    std::condition_variable workerReady_;
+    bool closing_ = false;
+
     struct PendingResponse {
         bool ready = false;
         bool ok = false;
         std::string result;
         std::wstring error;
     };
-    std::mutex responseMutex_;
     std::condition_variable responseReady_;
     std::map<std::uint64_t, PendingResponse> responses_;
-    std::atomic<std::uint64_t> nextRequestId_{1};
+    std::uint64_t nextRequestId_ = 1;
+    detail::Diagnostics diagnostics_;
 };
 
 }  // namespace kiki::native::remote

@@ -1,7 +1,7 @@
 #include "RomPlayer.h"
 #include "RomTools.h"
 #include "PlayerControls.h"
-#include <future>
+#include "PlayerStartup.h"
 #include "Preferences.h"
 #include "Staging.h"
 #include "Widgets.h"
@@ -308,7 +308,7 @@ public:
             showAlert(utf8(error));
     }
 #endif
-    bool load(const std::function<bool()> &start) {
+    bool load(const std::function<bool(const std::atomic_bool &)> &start) {
 #ifdef __linux__
         // Give WSLg a distinct taskbar group and avoid stacking the player
         // over the wizard at Xwayland's default origin.
@@ -318,14 +318,15 @@ public:
         position(x+std::max(0,(width-w())/2),y+std::max(0,(height-h())/2));
 #endif
         showWindow(*this);
-        // Keep paint and close events responsive while the runtime loads.
-        // Display waits for play() before accessing the runtime.
-        auto task = std::async(std::launch::async,start);
-        while (task.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready) {
-            if (!shown() || playerStopRequested()) { hide(); break; }
-            Fl::wait(.03);
-        }
-        return task.get();
+        // display_ and controls_ are bound only by play(), after startup.
+        return runPlayerStartup(start,[this] {
+            if (shown() && !playerStopRequested()) return false;
+            if (shown()) hide();
+            return true;
+        },[](bool closing) {
+            if (closing) Fl::check();
+            else Fl::wait(.016);
+        });
     }
     int play(RomTools &tools) {
         display_->tools = &tools;
@@ -445,8 +446,9 @@ int runPlayer(const fs::path &rom) {
 #endif
     RuntimeHost runtime;
     Player player(runtime,*game);
-    const bool loaded = player.load([&] {
+    const auto start = [&](const std::atomic_bool &cancel) {
 #ifdef _WIN32
+        (void)cancel;
         const auto result = CoInitializeEx(nullptr,COINIT_MULTITHREADED);
         ic::Identity identity;
         const bool ok = insider.prepare(launch,host.tables/"kiki",identity,error) &&
@@ -454,9 +456,15 @@ int runPlayer(const fs::path &rom) {
         if (SUCCEEDED(result)) CoUninitialize();
         return ok;
 #else
-        return runtime.start(launch,error);
+        return runtime.start(launch,error,&cancel);
 #endif
-    });
+    };
+    bool loaded = false;
+    try {
+        loaded = player.load(start);
+    } catch (const std::exception &) {
+        error = strings::runtimeFailed;
+    }
     if (!player.shown() || playerStopRequested()) return 0;
     if (!loaded) { player.hide(); return failure(error); }
 #ifdef _WIN32

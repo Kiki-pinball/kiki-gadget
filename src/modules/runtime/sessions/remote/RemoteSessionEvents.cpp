@@ -213,9 +213,17 @@ bool applyServerLine(std::string_view line, Snapshot *snapshot,
     }
     json::Value message;
     std::string parseError;
-    if (!json::parse(line, &message, &parseError,
-                     detail::kMaximumLineBytes) || !message.isObject() || !validNative(message)) {
+    if (!json::parse(line, &message, &parseError, detail::kMaximumLineBytes)) {
         if (error) *error = L"Invalid Kiki control frame: " + wide(parseError);
+        return false;
+    }
+    return detail::applyServerMessage(message, snapshot, error);
+}
+
+bool detail::applyServerMessage(const json::Value &message, Snapshot *snapshot,
+                                std::wstring *error) {
+    if (!snapshot || !message.isObject() || !validNative(message)) {
+        if (error) *error = L"Invalid Kiki control frame.";
         return false;
     }
     const std::wstring type = fieldString(message, "type");
@@ -234,6 +242,12 @@ bool applyServerLine(std::string_view line, Snapshot *snapshot,
             return false;
         }
         snapshot->connected = true;
+        // The first inventory can arrive in a later TCP read. Never attach
+        // the previous game's rows to a newly validated session.
+        snapshot->switches.clear();
+        snapshot->lamps.clear();
+        snapshot->drivers.clear();
+        snapshot->servos.clear();
         snapshot->switchHistory = {};
         snapshot->outputHistory.clear();
         snapshot->discardedOutputSequence = 0;

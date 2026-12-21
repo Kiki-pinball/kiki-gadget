@@ -1,6 +1,7 @@
 #pragma once
 
 #include "SternDownloadWindow.h"
+#include "modules/updates/download/Download.h"
 #include "core/AsyncSnapshot.h"
 #include "modules/launchpad/drive_tables/TableAvailability.h"
 #include "platform/windows/style/SemanticColors.h"
@@ -95,6 +96,8 @@ struct DownloadResult {
     std::shared_ptr<const stern::SdImage> image;  // snapshot survives account and catalog changes
     std::wstring archive;                   // the verified ZIP on success
     bool fromKikiDrive = false;
+    std::wstring accountName;
+    std::shared_ptr<const VerifiedLocalDownload> verifiedCopy; // keep the file stable through handoff
     std::wstring error;
 };
 
@@ -159,6 +162,7 @@ struct State {
     WorkerPool workers;
     CancelToken downloadCancel;
     bool downloading = false;
+    bool verifyingLocalCopy = false;
     std::wstring downloadingFileName;
     std::uint64_t downloadedBytes = 0;
     std::uint64_t downloadingTotalBytes = 0;
@@ -202,7 +206,7 @@ struct State {
     void sternManifestArrived(std::unique_ptr<SternManifestResult> result);
     stern_download::PrimaryInputs primaryInputs() const;
     void runPrimaryAction();
-    void startDownload(const SternDownloadChoice &choice);
+    void startDownload(const SternDownloadChoice &choice, bool localCopy = false);
     void cancelDownload();
     void downloadProgressed(std::uint64_t bytes);
     void downloadFinished(std::unique_ptr<DownloadResult> result);

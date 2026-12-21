@@ -146,9 +146,15 @@ void beginTableIntegrationScan(AppState *state) {
         auto path = selectedTableFile(state, table);
         if (path.empty() && table.tableFiles.size() == 1) path = table.tableFiles.front();
         if (path.empty()) {
-            // Entries without a VPX file are the existing Kiki ROM/authoring workspaces.
+            // A standalone ROM is still usable while a choice of VPX files
+            // is unresolved. This neither selects nor approves any table.
+            const auto *saved = gameSelection(state, table, false);
+            const bool hasRoot = (saved && !saved->romRoot.empty()) || table.extractedRomRoots.size() == 1;
+            const bool otherController = saved && !saved->integrationOverride.empty() &&
+                saved->integrationOverride != L"kiki";
+            const bool standalone = hasRoot && !otherController;
             table.integration = spike1 ? TableIntegration::Vpx :
-                table.tableFiles.empty() ? TableIntegration::Kiki : TableIntegration::Unknown;
+                (table.tableFiles.empty() || standalone) ? TableIntegration::Kiki : TableIntegration::Unknown;
             table.integrationTable.clear();
             table.pinMameRom = {};
             table.integrationDetail = L"Choose the VPX table to identify its integration.";

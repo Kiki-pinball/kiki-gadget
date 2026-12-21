@@ -1,5 +1,6 @@
 #include "DesktopSession.h"
 #include "RomPlayer.h"
+#include "PlayerStartup.h"
 #include "RomTools.h"
 #include <fstream>
 #include "Staging.h"
@@ -27,6 +28,21 @@ int main(int argc, char **argv) try {
     std::wstring reason;
     DesktopSession runtime;
     LaunchSettings launch;
+    std::atomic_bool cancelled{true};
+    reason = L"previous error";
+    check(!runtime.start(launch,reason,&cancelled) && !runtime.running() && reason.empty(),
+          "cancel before startup");
+    bool close = false, retired = false;
+    int polls = 0;
+    const bool played = ui::runPlayerStartup([&](const std::atomic_bool &stop) {
+        const auto cutoff = std::chrono::steady_clock::now()+2s;
+        while (!stop && std::chrono::steady_clock::now()<cutoff) std::this_thread::sleep_for(1ms);
+        retired = stop.load();
+        return true;  // Even a late successful load cannot resurrect a closed window.
+    },[&] { return close; },[&](bool) { if (++polls==2) close = true; });
+    check(!played && retired && polls>=2,"close while startup is pending");
+    check(!ui::runPlayerStartup([](const auto &) { return false; },
+          [] { return false; },[](bool) { std::this_thread::yield(); }),"startup failure");
     check(!runtime.start(launch,reason) && !runtime.running(),"missing runtime rejection");
     runtime.stop();
     for (unsigned i=0;i<4;++i) {

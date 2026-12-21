@@ -85,7 +85,7 @@
     return path ? path.split(/[\\/]/).pop() + (hash ? ' [' + hash.slice(0, 12) + ']' : '') : 'Choose runtime';
   }
   function refresh() {
-    if ((state.view === 'matrix' || state.view === 'devices') && app.loadRuntimeGame &&
+    if ((state.followRuntime || state.view === 'matrix' || state.view === 'devices') && app.loadRuntimeGame &&
         app.loadRuntimeGame((state.frame || {}).profile)) return;
     syncScope();
     var editor = state.view === 'editor';

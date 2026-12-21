@@ -48,6 +48,7 @@ struct Monitor::Impl {
     HFONT fixedFont = nullptr;
     bool pinPreferenceExplicit = false;
     Feed feed;
+    advanced_session::Mode observedMode = advanced_session::Mode::None;
 
     ~Impl();
     std::wstring palette() const;
@@ -65,7 +66,7 @@ struct Monitor::Impl {
     void exportCapture();
     void appendRows(const std::vector<RuntimeIcEvent> &next);
     void showDetail(int index) const;
-    void refreshData();
+    void refreshData(bool force = false);
     void showMonitor();
 };
 

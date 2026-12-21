@@ -37,18 +37,20 @@ bool prepareNodeLcdBank(AppState *state, const std::wstring &profile,
         return canContinue;
     };
     if (!capable) {
-        if (selected.path.empty()) appendStatus(state, L"Update Kiki to use all 3,325 Villain Vision images.");
+        // No explicit bank means no dependency on that optional display.
+        // An adjacent full bank on an older runtime is safe to leave unused.
+        if (!selected.error.empty() && selected.setting.empty()) return true;
         if (!canContinue) notice::show(state->window, selected.error.c_str(), L"TV settings need attention", MB_OK | MB_ICONWARNING);
         return useSelection();
     }
+    // Artwork must not gate import, Run ROM, or a table with no configured bank.
+    if (selected.action == bank::Action::Fetch && selected.error.empty()) return true;
     const bool cacheOnly = selected.action == bank::Action::Keep;
     if (state->nodeLcdSkipped.count(key) || (cacheOnly &&
         (state->nodeLcdSkipped.count(key + L"|cache") ||
          !bank::needsCache(state->paths.dataRoot, selected.path)))) return useSelection();
     const bool canDownload = state->sharedAccess && bank::driveFileId[0];
-    if (!canDownload && (selected.action == bank::Action::InspectOld ||
-                         (selected.action == bank::Action::Fetch && selected.error.empty())))
-        return useSelection();
+    if (!canDownload && selected.action == bank::Action::InspectOld) return useSelection();
     int picked = 1;
     if (state->nodeLcdSkipped.erase(key + L"|import")) picked = 2;
     else if (!cacheOnly && !canDownload && selected.action != bank::Action::InspectFull)

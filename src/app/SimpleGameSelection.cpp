@@ -16,6 +16,8 @@ std::unique_ptr<StartupLibrary> scanLibrary(
         result->achievementArtwork = kiki::native::artwork::installed(paths.dataRoot, kiki::native::artwork::achievements);
     }
     try {
+        if (cancel.load()) return result;
+        result->profiles = {{}, runtime, kiki::native::runtimeMachineProfiles(runtime)};
         std::vector<kiki::native::TableEntry> discovered;
         for (const auto &directory : result->workbench.tableDirectories) {
             if (cancel.load()) return result;
@@ -55,6 +57,28 @@ std::unique_ptr<StartupLibrary> scanLibrary(
                 artworkChanged = true;
             }
             item.artworkPath = libraryArtworkPath(table, savedSelection, item.artworkPath, result->artwork);
+            // Resolve installed releases during the background scan, never in
+            // the download window. Include inactive versions in the folder.
+            auto candidates = table.extractedRomRoots;
+            if (!rootPath.empty() && std::none_of(candidates.begin(), candidates.end(),
+                    [&](const auto &candidate) { return samePath(candidate, rootPath); }))
+                candidates.push_back(rootPath);
+            for (const auto &path : candidates) {
+                if (cancel.load()) return result;
+                if (path.empty()) continue;
+                const auto lookup = libraryArtworkKey(path);
+                auto it = result->roots.find(lookup);
+                if (it == result->roots.end())
+                    it = result->roots.emplace(lookup, kiki::native::inspect::inspectRoot(path)).first;
+                const auto &report = it->second;
+                const auto &catalog = result->profiles.forRuntime(runtime);
+                LaunchSettings launch;
+                if (report.kind == "native_system" || !settingsFromRoot(report, table, paths, &launch, catalog) ||
+                    launch.profileId.empty() || std::none_of(catalog.begin(), catalog.end(), [&](const auto &profile) {
+                        return _wcsicmp(profile.profileId.c_str(), launch.profileId.c_str()) == 0;
+                    })) continue;
+                result->profiles.installations.push_back({launch.profileId, table.directory, path});
+            }
             kiki::native::inspect::RootReport root;
             if (!rootPath.empty()) {
                 auto cached = result->roots.find(key);
@@ -63,8 +87,8 @@ std::unique_ptr<StartupLibrary> scanLibrary(
                 root = cached->second;
             }
             result->readiness.push_back(kiki::native::game_readiness::fromAvailableLaunchPaths(
-                !rootPath.empty() && kiki::native::rom_launch::extractedRootCanRun(root) &&
-                    extractedRomMatchesTableProfile(table, root, runtime),
+                !rootPath.empty() && extractedRomMatchesTableProfile(
+                    table, root, paths, result->profiles.forRuntime(runtime)),
                 !tableFile.empty(),
                 !kiki::native::managed_vpx::existingTableSidecar(tableFile).empty()));
             result->tables.push_back(std::move(table));
@@ -123,6 +147,7 @@ void finishStartupLibrary(AppState *state) {
     state->tables = std::move(result->tables);
     state->dashboardItems = std::move(result->items);
     state->gameReadiness = std::move(result->readiness);
+    state->libraryProfiles = std::move(result->profiles);
     state->inspectedRoots = std::move(result->roots);
     state->inferredRootArtwork = std::move(result->artwork);
     state->inferredArtworkLoaded = true;
@@ -474,6 +499,7 @@ void finishLibraryRefresh(AppState *state) {
         state->gameReadiness.push_back(result->readiness[index]);
     }
     state->dashboardItems = std::move(items);
+    state->libraryProfiles = std::move(result->profiles);
     state->inspectedRoots = std::move(result->roots);
     state->inferredRootArtwork = std::move(result->artwork);
     state->inferredArtworkLoaded = true;

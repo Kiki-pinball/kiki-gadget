@@ -55,15 +55,12 @@ bool prepareRuntimeRunEvidence(const std::wstring &directory,
     std::string info;
     info += "started_at_ms=" + std::to_string(startedAtMs) + "\n";
     info += "profile=" + utf8(canonicalProfileId) + "\n";
-    info += "game=" + utf8(settings.gamePath) + "\n";
-    info += "sysroot=" + utf8(settings.sysrootPath) + "\n";
-    info += "state=" + utf8(settings.statePath) + "\n";
-    info += "run_dir=" + utf8(directory) + "\n";
     info += "debug=" + std::to_string(settings.debugLogs ? 1 : 0) + "\n";
     info += "video_decode=" +
             std::to_string(settings.videoDecode ? 1 : 0) + "\n";
     if (!writeText(root / L"run_info.txt", info, error)) return false;
 
+    // The local runtime context is separate from the path-free run summary.
     std::string context;
     context += "debug=" + std::to_string(settings.debugLogs ? 1 : 0) + "\n";
     context += "profile_id=" + utf8(canonicalProfileId) + "\n";
@@ -77,17 +74,16 @@ bool prepareRuntimeRunEvidence(const std::wstring &directory,
                      std::to_string(startedAtMs) + "\n", error);
 }
 
-bool archiveRuntimeSessionLog(const std::wstring &sessionLogPath,
-                              const std::wstring &runDirectory) {
-    if (sessionLogPath.empty() || runDirectory.empty()) return false;
-    std::ifstream input(std::filesystem::path(sessionLogPath),
-                        std::ios::binary);
-    std::ofstream output(
-        std::filesystem::path(runDirectory) / L"kiki.log",
-        std::ios::binary | std::ios::trunc);
-    if (!input || !output) return false;
-    output << input.rdbuf();
-    return input.eof() && output.good();
+bool writeRuntimeRunSummary(const RuntimeRunEvidence &run,
+                            bool runtimeFailed, bool shutdownFailed) {
+    if (run.directory.empty()) return false;
+    // Keep this file local to one run. The application log spans games and
+    // may contain player names, library paths and unrelated status messages.
+    std::string summary = "started_at_ms=" + std::to_string(run.startedAtMs) + "\n";
+    summary += run.startupCompleted ? "startup=completed\n" : "startup=incomplete\n";
+    summary += runtimeFailed ? "runtime_failed=1\n" : "runtime_failed=0\n";
+    summary += shutdownFailed ? "shutdown_failed=1\n" : "shutdown_failed=0\n";
+    return writeText(std::filesystem::path(run.directory) / L"kiki.log", summary, nullptr);
 }
 
 }  // namespace kiki::native

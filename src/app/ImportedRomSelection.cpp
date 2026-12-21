@@ -15,6 +15,23 @@ bool selectionBusy(AppState *state) {
 void showSelectionError(AppState *state, const std::wstring &text) {
     kiki::native::notice::show(state->window, text.c_str(), L"ROM selection", MB_OK | MB_ICONINFORMATION);
 }
+
+bool saveRomSelection(AppState *state, const native::TableEntry &table,
+                      const std::wstring &path, const wchar_t *failure) {
+    const auto before = state->workbench;
+    gameSelection(state, table, true)->romRoot = path;
+    std::wstring error;
+    if (!native::workbench::saveSettings(state->paths, state->workbench, &error)) {
+        state->workbench = before;
+        std::wstring restoreError;
+        if (!native::workbench::saveSettings(state->paths, state->workbench, &restoreError))
+            error += L"\r\nThe previous settings could not be restored on disk. " + restoreError;
+        showSelectionError(state, std::wstring(failure) + L"\r\n\r\n" + error);
+        return false;
+    }
+    forgetInspectedRoots(state);
+    return true;
+}
 }
 
 bool chooseRomRootForTable(AppState *state, const kiki::native::TableEntry &table) {
@@ -54,47 +71,42 @@ bool chooseRomRootForTable(AppState *state, const kiki::native::TableEntry &tabl
         return false;
     }
     if (explainAndRejectMismatchedRom(state, *active, report)) return false;
-    const auto before = state->workbench;
-    gameSelection(state, *active, true)->romRoot = report.path;
-    std::wstring error;
-    if (!native::workbench::saveSettings(state->paths, state->workbench, &error)) {
-        state->workbench = before;
-        showSelectionError(state, L"The ROM selection could not be saved.\r\n\r\n" + error);
+    if (!saveRomSelection(state, *active, report.path, L"The ROM selection could not be saved."))
         return false;
-    }
-    forgetInspectedRoots(state);
     refreshSelectedTableReadiness(state);
     return true;
 }
 
-void offerImportedRomVersion(AppState *state, const std::wstring &tableDirectory,
+void offerImportedRomVersion(AppState *state, const std::wstring &requestedDirectory,
                              const kiki::native::inspect::RootReport &root) {
+    const auto tableDirectory = requestedDirectory;
     const auto *table = selectedSimpleTable(state);
     if (!table || !samePath(table->directory, tableDirectory) ||
         !kiki::native::rom_launch::extractedRootCanRun(root)) {
         showSelectionError(state, L"The imported files need review before they can be selected:\r\n\r\n" + root.path);
         return;
     }
+    // A refresh may already have discovered the new ROM. Only infer a previous
+    // choice from exactly two roots, one of which is the new installation.
+    const auto *saved = gameSelection(state, *table, false);
+    const auto &roots = table->extractedRomRoots;
+    if ((!saved || saved->romRoot.empty()) && table->integration == TableIntegration::Kiki &&
+        roots.size() == 2) {
+        const bool first = samePath(roots.front(), root.path);
+        const bool last = samePath(roots.back(), root.path);
+        if (first != last) {
+            const auto &prior = first ? roots.back() : roots.front();
+            if (!saveRomSelection(state, *table, prior,
+                    L"The ROM is installed, but the previous selection could not be saved.")) return;
+            refreshSimpleSelection(state);
+            table = selectedSimpleTable(state);
+            if (!table || !samePath(table->directory, tableDirectory)) return;
+        }
+    }
     if (explainAndRejectMismatchedRom(state, *table, root)) return;
     if (state->tableScriptRunning || selectionBusy(state)) {
         showSelectionError(state, L"The ROM is installed. Finish the current table inspection or running game before changing ROM versions.");
         return;
-    }
-    // A formerly implicit sole ROM must remain selected when another version arrives.
-    if (selectedRomRoot(state, *table).empty()) {
-        std::vector<std::wstring> previous;
-        for (const auto &candidate : table->extractedRomRoots)
-            if (!samePath(candidate, root.path)) previous.push_back(candidate);
-        if (previous.size() == 1) {
-            const auto before = state->workbench;
-            gameSelection(state, *table, true)->romRoot = previous.front();
-            std::wstring error;
-            if (!kiki::native::workbench::saveSettings(state->paths, state->workbench, &error)) {
-                state->workbench = before;
-                showSelectionError(state, L"The existing ROM selection could not be preserved: " + error);
-                return;
-            }
-        }
     }
     LaunchSettings launch;
     if (!settingsFromRoot(root, *table, state->paths, &launch,
@@ -152,29 +164,25 @@ void finishImportedRomSelection(AppState *state, const TableScriptResult &result
         showSelectionError(state, L"The ROM is installed. Close the running game before switching versions.");
         return;
     }
+    const auto identity = gameSelectionIdentity(*table);
+    const auto current = selectedRomRoot(state, *table);
     const auto content = kiki::native::library_onboarding::romSelectionSummary({
-        result.profile, result.romRoot, selectedRomRoot(state, *table), result.table,
+        result.profile, result.romRoot, current, result.table,
         result.scriptProfile, result.scriptPath});
     const int action = kiki::native::choice::show(state->window, L"ROM version installed",
         L"Use this ROM version now?", content,
         {{kUseRom, L"Use this ROM", L"Select " + result.profile + L" for Run ROM"},
          {kKeep, L"Keep current version", L"Leave this ROM installed for later"}}, kUseRom, dialogTheme(state));
     if (action != kUseRom || selectionBusy(state)) return;
-    const auto previousSettings = state->workbench;
-    auto selection = *gameSelection(state, *table, true);
-    std::wstring error;
-    selection.romRoot = result.romRoot;
-    *gameSelection(state, *table, true) = selection;
-    if (!kiki::native::workbench::saveSettings(state->paths, state->workbench, &error)) {
-        state->workbench = previousSettings;
-        std::wstring restoreError;
-        if (!kiki::native::workbench::saveSettings(state->paths, state->workbench, &restoreError)) error += L"\r\n" + restoreError;
-        refreshSimpleTables(state); selectTableDirectory(state, result.tableDirectory);
-        showSelectionError(state, L"The ROM selection could not be saved.\r\n\r\n" + error);
-    } else {
-        appendStatus(state, L"Selected " + result.profile + L" for Run ROM. Table scripts were left unchanged.");
-    }
-    forgetInspectedRoots(state);
+    // The choice dialog can dispatch a library refresh. Never use the old row.
+    table = selectedSimpleTable(state);
+    if (!table || !samePath(table->directory, result.tableDirectory) ||
+        gameSelectionIdentity(*table) != identity ||
+        !samePath(selectedTableFile(state, *table), selectedFile) ||
+        !samePath(selectedRomRoot(state, *table), current)) return;
+    if (!saveRomSelection(state, *table, result.romRoot,
+            L"The ROM is installed, but its selection could not be saved.")) return;
+    appendStatus(state, L"Selected " + result.profile + L" for Run ROM. Table scripts were left unchanged.");
     refreshSimpleSelection(state);
 }
 }

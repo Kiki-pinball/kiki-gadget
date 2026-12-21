@@ -22,7 +22,13 @@ void DesktopSession::stop() {
         delete device_;
         device_ = nullptr;
     }
-    if (engine_ && engine_->close() != KIKI_HOST_OK) return;
+    if (engine_) {
+        // The audio reader is drained. Retry a transient BUSY before
+        // releasing the saved-state lease. Other errors keep ownership.
+        auto closed = engine_->close();
+        if (closed == KIKI_HOST_BUSY) closed = engine_->close();
+        if (closed != KIKI_HOST_OK) return;
+    }
     runtime_ = nullptr;
     engine_.reset();
     if (lease_ >= 0) close(lease_);
@@ -67,13 +73,16 @@ bool DesktopSession::openAudio() {
     return true;
 }
 
-bool DesktopSession::start(const LaunchSettings &launch, std::wstring &error) {
+bool DesktopSession::start(const LaunchSettings &launch, std::wstring &error,
+                           const std::atomic_bool *cancel) {
     stop();
     const auto fail = [&](std::wstring text) {
         error = std::move(text);
         stop();
         return false;
     };
+    const auto cancelled = [cancel] { return cancel && cancel->load(); };
+    if (cancelled()) { error.clear(); return false; }
     const auto path = io::path(launch.runtimePath);
     if (!path.is_absolute()) return fail(strings::incompatibleRuntime);
     if (engine_) { error = strings::busyState; return false; }
@@ -83,6 +92,7 @@ bool DesktopSession::start(const LaunchSettings &launch, std::wstring &error) {
         api_.size != sizeof(api_) || api_.revision != 1)
         return fail(std::wstring(strings::incompatibleRuntime) + L" " + wide(reason));
 
+    if (cancelled()) return fail({});
     const auto profile = utf8(launch.profileId);
     const auto game = utf8(launch.gamePath);
     const auto root = utf8(launch.sysrootPath);
@@ -102,6 +112,7 @@ bool DesktopSession::start(const LaunchSettings &launch, std::wstring &error) {
         !machine.system_id || !card::supports(machine.system_id) ||
         !(machine.formats & (set ? KIKI_HOST_ROM_SET : KIKI_HOST_EXTRACTED)))
         return fail(strings::needProfile);
+    if (cancelled()) return fail({});
     std::error_code ec;
     std::filesystem::create_directories(state,ec);
     if (ec) return fail(strings::busyState);
@@ -117,15 +128,19 @@ bool DesktopSession::start(const LaunchSettings &launch, std::wstring &error) {
     options.sysroot_path = root.c_str();
     options.state_path = state.c_str();
     options.flags = launch.videoDecode ? KIKI_HOST_OPTION_VIDEO_DECODE : 0;
+    if (cancelled()) return fail({});
     auto status = engine_->open(options);
     runtime_ = engine_->session();
+    if (cancelled()) return fail({});
     if (!status) status = engine_->start();
     if (status != KIKI_STATUS_OK) {
         const auto *why = runtime_ ? api_.lastError(runtime_) : nullptr;
         if (!why || !*why) why = api_.statusString(status);
         return fail(why ? wide(why) : strings::runtimeFailed);
     }
+    if (cancelled()) return fail({});
     openAudio();
+    if (cancelled()) return fail({});
     return true;
 }
 

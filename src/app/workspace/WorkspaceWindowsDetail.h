@@ -77,7 +77,8 @@ struct Windows::Impl : DiagnosticsHost {
     std::wstring lastPalette;
     std::wstring runInVpxLabel;
     bool runInVpxEnabled = false;
-    std::uint64_t lastRemoteSequence = 0;
+    std::uint64_t lastRemoteSequence = 0, lastAttachment = 0;
+    bool wasAttached = false;
     std::uint64_t lastRuntimeSessionId = 0;
     bool lastGameStarting = false;
     ULONGLONG runtimeSessionStartedAt = 0;
@@ -98,6 +99,7 @@ struct Windows::Impl : DiagnosticsHost {
         HBITMAP romBackbufferBitmap = nullptr;
         HGDIOBJ romBackbufferDefaultBitmap = nullptr;
         SIZE romBackbufferSize{};
+        ULONGLONG nextFrameRetry = 0;
         std::wstring rotationScope;
         unsigned secondRotation = 0, appliedRotation = 0;
         std::shared_ptr<const DisplaySnapshot> rotatedSource;
@@ -187,9 +189,11 @@ struct Windows::Impl : DiagnosticsHost {
     void syncPinnedUi(Context *context);
     void setPinned(Context *context, bool pinned, bool persist = true);
     void savePlacement(Context *context);
+    enum class Presentation { Interactive, Deferred };
     void applyPlacement(Context *context, int defaultWidth,
-                        int defaultHeight, int cascade);
-    HWND create(Kind kind);
+                        int defaultHeight, int cascade, Presentation presentation);
+    HWND create(Kind kind, Presentation presentation = Presentation::Interactive);
+    void showAutomatically(Kind kind, bool pinByDefault = false);
     void toggle(Kind kind);
     void show(Kind kind);
 };

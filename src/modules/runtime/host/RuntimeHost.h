@@ -67,6 +67,7 @@ public:
     bool start(uint32_t sampleRate, uint32_t channels, PcmReader reader, SessionLog *log, std::wstring *error);
     void stop();
     bool running() const { return running_.load(); }
+    bool starting() const { return starting_.load(); }
 
 private:
     void run();
@@ -76,7 +77,7 @@ private:
     SessionLog *log_ = nullptr;
     HANDLE stopEvent_ = nullptr;
     std::thread thread_;
-    std::atomic<bool> running_{false};
+    std::atomic<bool> running_{false}, starting_{false};
 };
 
 class RuntimeHost {
@@ -106,6 +107,10 @@ public:
     bool qrScanAvailable() const { return runtime_ && api_.queueQrScan; }
     void stop();
     bool running() const;
+    bool stopPending() const { return stopPending_; }
+    bool stopFailed() const { return stopFailed_; }
+    bool audioStarting() const { return audio_.starting(); }
+    bool audioReady() const { return audio_.running(); }
     // True while this host runs an external system session.
     bool hostsSystem() const { return system_ != nullptr; }
     // Presentation/provider selection only; the observer refreshes this cache.
@@ -263,6 +268,7 @@ private:
     bool diagnosticsWritten_ = false;
     HANDLE stateLease_ = INVALID_HANDLE_VALUE;
     WasapiAudioSink audio_;
+    bool stopPending_ = false, stopFailed_ = false;
     SessionLog *log_ = nullptr;
     mutable std::mutex displayMutex_;
     std::shared_ptr<const DisplaySnapshot> display_;

@@ -56,6 +56,37 @@ include("${CMAKE_CURRENT_LIST_DIR}/cmake/GoogleClient.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/cmake/Performance.cmake")
 
 if(BUILD_TESTING)
+  # Use the production archive readers, publish and rollback code. Select
+  # only the objects the synthetic installation fixture actually references.
+  add_library(prepared_set_test_support STATIC
+    ${KIKI_ROM_SET_INSTALL_OBJECTS} ${KIKI_ROOT_INSPECTION_OBJECTS}
+    ${KIKI_PACKAGE_OBJECTS} ${KIKI_PLATFORM_SUPPORT_OBJECTS}
+    ${KIKI_CARD_PROVIDER_OBJECTS} ${KIKI_RAW_EXTRACTION_OBJECTS}
+    ${KIKI_EXT_OBJECTS} ${KIKI_FAT_OBJECTS} ${KIKI_IMAGE_OBJECTS}
+    ${KIKI_STERN_RELEASE_OBJECTS} ${KIKI_STERN_GAME_CODE_OBJECTS}
+    ${KIKI_SIGNED_UPDATE_OBJECTS} ${KIKI_DOWNLOAD_OBJECTS})
+  set_target_properties(prepared_set_test_support PROPERTIES LINKER_LANGUAGE CXX)
+  add_executable(prepared_set_installation_test
+    "${KIKI_GADGET_SOURCE_DIR}/modules/game_import/extraction/PreparedSetInstallationTest.cpp")
+  target_include_directories(prepared_set_installation_test PRIVATE
+    "${KIKI_GADGET_SOURCE_DIR}" "${KIKI_RUNTIME_INCLUDE_DIR}")
+  target_compile_features(prepared_set_installation_test PRIVATE cxx_std_17)
+  target_link_options(prepared_set_installation_test PRIVATE -static -static-libgcc -static-libstdc++)
+  target_link_libraries(prepared_set_installation_test PRIVATE prepared_set_test_support
+    bcrypt crypt32 winhttp shell32 ole32 uuid version)
+  add_test(NAME prepared_set_installation COMMAND prepared_set_installation_test)
+
+  add_executable(remote_diagnostics_test
+    "${KIKI_GADGET_SOURCE_DIR}/modules/runtime/sessions/remote/RemoteDiagnosticsTest.cpp"
+    "${KIKI_GADGET_EDITION_SOURCE}"
+    ${KIKI_REMOTE_SESSION_OBJECTS} ${KIKI_PLATFORM_SUPPORT_OBJECTS} ${KIKI_JSON_OBJECTS})
+  target_include_directories(remote_diagnostics_test PRIVATE
+    "${KIKI_GADGET_SOURCE_DIR}" "${KIKI_RUNTIME_INCLUDE_DIR}")
+  target_compile_features(remote_diagnostics_test PRIVATE cxx_std_17)
+  target_link_options(remote_diagnostics_test PRIVATE -static -static-libgcc -static-libstdc++)
+  target_link_libraries(remote_diagnostics_test PRIVATE ws2_32 shell32 ole32 uuid)
+  add_test(NAME remote_diagnostics COMMAND remote_diagnostics_test)
+  set_tests_properties(remote_diagnostics PROPERTIES TIMEOUT 30)
   add_executable(table_registration_test "${KIKI_GADGET_SOURCE_DIR}/modules/runtime/sessions/TableRegistrationTest.cpp")
   target_compile_features(table_registration_test PRIVATE cxx_std_17)
   target_include_directories(table_registration_test PRIVATE "${KIKI_GADGET_SOURCE_DIR}")
@@ -114,6 +145,14 @@ if(BUILD_TESTING)
   target_compile_features(legacy_settings_test PRIVATE cxx_std_17)
   target_link_options(legacy_settings_test PRIVATE -static -static-libgcc -static-libstdc++)
   add_test(NAME legacy_settings COMMAND legacy_settings_test)
+  set(sync_dir "${KIKI_GADGET_SOURCE_DIR}/modules/game_library/workbench")
+  add_executable(table_folder_sync_test
+    "${sync_dir}/TableFolderSyncTest.cpp" "${sync_dir}/WorkbenchSelectionRepair.cpp"
+    $<TARGET_OBJECTS:kiki_rom_set_fixture_names>)
+  target_include_directories(table_folder_sync_test PRIVATE "${KIKI_GADGET_SOURCE_DIR}" "${KIKI_RUNTIME_INCLUDE_DIR}")
+  target_compile_features(table_folder_sync_test PRIVATE cxx_std_17)
+  target_link_options(table_folder_sync_test PRIVATE -static -static-libgcc -static-libstdc++)
+  add_test(NAME table_folder_sync COMMAND table_folder_sync_test)
   set(policy "${KIKI_GADGET_SOURCE_DIR}/modules/updates/policy")
   add_executable(release_version_test "${policy}/ReleaseVersionTest.cpp" "${policy}/ReleaseVersionGuard.cpp")
   target_include_directories(release_version_test PRIVATE "${KIKI_GADGET_SOURCE_DIR}")
@@ -162,6 +201,24 @@ if(BUILD_TESTING)
     kiki_configure_publisher_key(github_rehearsal_test)
     add_test(NAME github_rehearsal COMMAND github_rehearsal_test)
   endif()
+
+  add_executable(download_cache_test
+    "${KIKI_GADGET_SOURCE_DIR}/modules/updates/download/DownloadCacheTest.cpp"
+    "${KIKI_GADGET_EDITION_SOURCE}" ${KIKI_DOWNLOAD_OBJECTS} ${KIKI_SIGNED_UPDATE_OBJECTS}
+    ${KIKI_JSON_OBJECTS} ${KIKI_PLATFORM_SUPPORT_OBJECTS})
+  if(KIKI_GITHUB_REHEARSAL)
+    target_sources(download_cache_test PRIVATE
+      "${KIKI_GADGET_SOURCE_DIR}/modules/updates/sources/PipelineBuild.cpp"
+      "${KIKI_GADGET_SOURCE_DIR}/modules/updates/sources/PublicGadgetRelease.cpp"
+      ${KIKI_ZIP_OBJECTS} ${KIKI_PACKAGE_OBJECTS})
+    target_compile_definitions(download_cache_test PRIVATE KIKI_GADGET_VERSIONED=1)
+  endif()
+  target_include_directories(download_cache_test PRIVATE "${KIKI_GADGET_SOURCE_DIR}")
+  target_compile_features(download_cache_test PRIVATE cxx_std_17)
+  target_link_options(download_cache_test PRIVATE -static -static-libgcc -static-libstdc++)
+  target_link_libraries(download_cache_test PRIVATE bcrypt crypt32 winhttp shell32 ole32 version)
+  kiki_configure_publisher_key(download_cache_test)
+  add_test(NAME download_cache COMMAND download_cache_test)
   add_executable(edition_package_test
     "${KIKI_GADGET_SOURCE_DIR}/modules/updates/sources/EditionPackageTest.cpp"
     "${KIKI_GADGET_SOURCE_DIR}/modules/updates/sources/EditionPackage.cpp")

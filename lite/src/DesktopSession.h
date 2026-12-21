@@ -17,7 +17,8 @@ public:
     DesktopSession(const DesktopSession &) = delete;
     DesktopSession &operator=(const DesktopSession &) = delete;
     ~DesktopSession();
-    bool start(const native::LaunchSettings &launch, std::wstring &error);
+    bool start(const native::LaunchSettings &launch, std::wstring &error,
+               const std::atomic_bool *cancel = nullptr);
     void stop();
     bool running() const;
     std::wstring stateText(bool *failed) const;

@@ -53,23 +53,27 @@ void Window::Impl::readSelection() {
     }
     std::vector<std::uint8_t> bytes;
     std::wstring error;
-    if (!session->readGuestMemory(
+    if (!session->forObservation(observedMode, observedSessionId).readGuestMemory(
             address, static_cast<std::size_t>(length), &bytes, &error)) {
-        setStatus(error);
+        setStatus(error.empty() ? L"The guest session changed. Refresh the memory map." : error);
         return;
     }
     readAddress = address;
     readBytes = std::move(bytes);
     SetWindowTextW(GetDlgItem(window, IdBytes),
                    guest_memory::formatHexBytes(readBytes).c_str());
-    EnableWindow(GetDlgItem(window, IdApply), TRUE);
+    EnableWindow(GetDlgItem(window, IdApply), topologyGeneration != 0);
+    if (!topologyGeneration) {
+        setStatus(L"Memory read. Read the range again after the memory map is available to enable editing.");
+        return;
+    }
     setStatus(L"Memory read. Edit the hexadecimal bytes, then Apply. The guest is checked again before the write.");
 }
 
 void Window::Impl::applyEdit() {
     std::uint64_t address = 0;
     if (!parseUnsigned(controlText(GetDlgItem(window, IdAddress)), &address) ||
-        address != readAddress || readBytes.empty()) {
+        address != readAddress || readBytes.empty() || !topologyGeneration) {
         setStatus(L"The address changed after the read. Read this range again before applying an edit.");
         return;
     }
@@ -86,7 +90,22 @@ void Window::Impl::applyEdit() {
     }
     const bool overrideProtection = SendMessageW(
         GetDlgItem(window, IdAllowProtected), BM_GETCHECK, 0, 0) == BST_CHECKED;
-    const advanced_session::State state = session->state();
+    const auto state = session->state();
+    const auto topology = topologyGeneration;
+    const auto original = readBytes;
+    // Confirmation dialogs pump messages. A new session or map may replace
+    // the displayed data while the user is considering a previous request.
+    const auto stillCurrent = [&] {
+        const auto active = session->identity();
+        if (state.mode != advanced_session::Mode::None &&
+            active.mode == state.mode && active.generation == state.generation &&
+            observedMode == state.mode && observedSessionId == state.generation &&
+            topologyGeneration == topology && readAddress == address && readBytes == original)
+            return true;
+        setStatus(L"The guest session or memory map changed. Read the range again.");
+        return false;
+    };
+    if (!stillCurrent()) return;
     if (state.mode == advanced_session::Mode::AttachedVpx &&
         !remoteMemoryWritesEnabled) {
         if (!state.supports(advanced_session::GuestMemoryWrite)) {
@@ -99,9 +118,10 @@ void Window::Impl::applyEdit() {
                 L"Enable memory editing",
                 MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
             return;
+        if (!stillCurrent()) return;
         std::wstring enableError;
-        if (!session->enableGuestMemoryWrites(&enableError)) {
-            setStatus(enableError);
+        if (!session->forObservation(state.mode, state.generation).enableGuestMemoryWrites(&enableError)) {
+            setStatus(enableError.empty() ? L"The VPX connection changed. Read the range again." : enableError);
             return;
         }
         remoteMemoryWritesEnabled = true;
@@ -114,8 +134,9 @@ void Window::Impl::applyEdit() {
         return;
     std::uint64_t observedGeneration = 0;
     std::wstring error;
-    if (!session->compareAndWriteGuestMemory(
-            address, readBytes, replacement, topologyGeneration,
+    if (!stillCurrent()) return;
+    if (!session->forObservation(state.mode, state.generation).compareAndWriteGuestMemory(
+            address, original, replacement, topology,
             overrideProtection, &observedGeneration, &error)) {
         setStatus(error);
         return;
@@ -134,7 +155,7 @@ void Window::Impl::undoLastEdit() {
     if (!entry) return;
     std::uint64_t observedGeneration = 0;
     std::wstring error;
-    if (!session->compareAndWriteGuestMemory(
+    if (!session->forObservation(observedMode, observedSessionId).compareAndWriteGuestMemory(
             entry->address, entry->after, entry->before,
             entry->topologyGeneration, entry->usedProtectionOverride,
             &observedGeneration, &error)) {

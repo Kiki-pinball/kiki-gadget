@@ -55,7 +55,7 @@ void syncToolkitToggle(AppState *state) {
     state->toolkitVisible = visible;
     HWND button = GetDlgItem(state->window, IdSimplePalette);
     SetWindowTextW(button, visible ? L"Hide Toolkit" : L"Toolkit");
-    InvalidateRect(button, nullptr, TRUE);
+    InvalidateRect(button, nullptr, FALSE);
 }
 
 /* Run ROM owns one dock slot. A loaded topper can change its action
@@ -75,11 +75,8 @@ void syncSecondScreenToggle(AppState *state) {
     state->secondScreenAction = action;
     SetWindowTextW(button, action);
     SetWindowLongPtrW(button, GWLP_USERDATA, on ? 1 : 0);
-    InvalidateRect(button, nullptr, TRUE);
-    if (availabilityChanged) {
-        layoutControls(state);
-        showLaunchpad(state);
-    }
+    InvalidateRect(button, nullptr, FALSE);
+    if (availabilityChanged) showLaunchpad(state); // Also lays out the changed controls.
 }
 
 
@@ -102,7 +99,7 @@ bool cancelSystemStart(AppState *state) {
 }
 
 void startSystemRuntime(AppState *state, const std::wstring &title, const std::wstring &tableFile) {
-    if (!state || state->runtime->running() || state->romStart.busy() ||
+    if (!state || state->runtime->stopPending() || state->runtime->running() || state->romStart.busy() ||
         state->vpxSaveSnapshot.busy() || state->vpxLaunchPreparation.busy()) return;
     if (refuseLaunchForSystemGame(state)) return;
     const auto plugin = std::filesystem::path(findVpxExecutable(state)).parent_path() / L"plugins/kiki";
@@ -139,7 +136,7 @@ void startSystemRuntime(AppState *state, const std::wstring &title, const std::w
 }
 
 void startRuntime(AppState *state, ULONGLONG requestedAt) {
-    if (!state || state->runtime->running() || (state->romStart.busy() || (state->vpxSaveSnapshot.busy() || state->vpxLaunchPreparation.busy()))) return;
+    if (!state || state->runtime->stopPending() || state->runtime->running() || (state->romStart.busy() || (state->vpxSaveSnapshot.busy() || state->vpxLaunchPreparation.busy()))) return;
     // The same gate as every launch, also when a deferred setup step calls back here.
     if (refuseLaunchForSystemGame(state)) return;
     readSettingsFromControls(state);
@@ -268,7 +265,11 @@ void finishRuntimeStart(AppState *state) {
     usePollTimerInterval(state, 16);
     setRunningUi(state, true);
     // Mark the freshly loaded snapshot, not the previous player's cached data.
-    appendStatus(state, L"Runtime started. Audio and display polling are active.");
+    state->pendingAudioStatus = !result->systemModule && state->runtime->audioStarting();
+    if (result->systemModule || state->pendingAudioStatus)
+        appendStatus(state, L"Runtime started.");
+    else appendStatus(state, state->runtime->audioReady()
+        ? L"Runtime started. Audio is active." : L"Runtime started without audio.");
     // Some machines look broken while they boot; say so before the
     // player wonders whether the ROM failed.
     if (!result->systemModule) notifyGameLaunch(state, state->settings.profileId);
@@ -291,16 +292,25 @@ void stopRuntime(AppState *state) {
         state->runtime->setSwitch(state->tappedSwitch, false, &ignored);
         state->tappedSwitch.clear();
     }
+    state->pendingAudioStatus = false;
     state->runtime->stop();
     state->wasRunning = false;
     state->workspaceWindows.closeAll();
     usePollTimerIntervalAppropriateForVisibleWork(state);
     // A machine stopping in the background keeps the poll fast until it is done.
-    if (kiki::native::system_retirement::pending()) usePollTimerInterval(state, 50);
+    if (state->runtime->stopPending() || kiki::native::system_retirement::pending())
+        usePollTimerInterval(state, 50);
     syncToolkitToggle(state);
     syncSecondScreenToggle(state);
     setRunningUi(state, false);
-    appendStatus(state, L"Runtime stopped.");
+    if (state->runtime->stopPending()) {
+        state->systemStopping = true;
+        refreshRomAction(state);
+        appendStatus(state, L"Waiting for the game to finish stopping.");
+    } else if (state->runtime->stopFailed()) {
+        state->teardownFailed = true;
+        appendStatus(state, L"The game did not shut down cleanly. Check the runtime log.");
+    } else if (!kiki::native::system_retirement::pending()) appendStatus(state, L"Runtime stopped.");
 }
 
 void tapSwitch(AppState *state) {

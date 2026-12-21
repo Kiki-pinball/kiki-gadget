@@ -61,7 +61,6 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wParam,
             state->createControls();
             state->layout();
             SetTimer(window, kRefreshTimer, kRefreshMilliseconds, nullptr);
-            state->refreshData(true);
             return 0;
         }
         case WM_NCCALCSIZE:
@@ -205,6 +204,8 @@ void Window::show() {
     }
     if (!impl_->window) return;
     impl_->applyTheme();
+    if (!IsWindowVisible(impl_->window) && impl_->session)
+        impl_->session->invalidateDiagnostic(remote::DiagnosticView::Guest);
     impl_->refreshData(true);
     ShowWindow(impl_->window,
                IsIconic(impl_->window) ? SW_RESTORE : SW_SHOW);

@@ -584,7 +584,7 @@ RowNotice rowNotice(const SternDownloadChoice &choice,
         notice.warning = true;
     }
     if (copy.downloaded) {
-        add(L"Already downloaded and verified. Kiki will use this copy.");
+        add(L"A local copy is available. Kiki will verify it before installation.");
     } else if (!enoughFreeSpace(
                    downloadBytesForTransfer(*choice.image, transfer.fromKikiDrive), free)) {
         const std::uint64_t bytes = downloadBytesForTransfer(
@@ -615,7 +615,7 @@ RowNotice rowNotice(const SternDownloadChoice &choice,
 PrimaryButton primaryButtonFor(const PrimaryInputs &inputs) {
     PrimaryButton button;
     if (!inputs.downloading && inputs.choicesReady && inputs.rowSelected && inputs.installedGame)
-        return {PrimaryAction::InstallDownloadedCopy,L"Finish table setup",true};
+        return {PrimaryAction::UseInstalledGame, L"Finish table setup", true};
     if (inputs.downloading) {
         button.action = PrimaryAction::CancelDownload;
         button.label = L"Cancel download";

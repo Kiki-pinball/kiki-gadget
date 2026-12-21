@@ -11,6 +11,7 @@
   var bundleRequest = 0;
   var state = {
     view: "editor", frame: null, saving: false,
+    followRuntime: new URLSearchParams(window.location.search).get('follow') === '1',
     gameId: new URLSearchParams(window.location.search).get('game') ||
       (new URLSearchParams(window.location.search).get('profile') || '').split('/')[0],
     session: null, payload: null, overlay: 0, working: [], baseline: '',
@@ -464,6 +465,11 @@
       window.history.replaceState(null, '', url.toString());
       return Promise.resolve();
     }
+    if (state.followRuntime && state.session && gameId &&
+        !state.session.bundles.some(function (item) { return item.game_id === gameId; })) {
+      announce('No playfield is available for ' + gameId + ' yet.', '');
+      return Promise.resolve();
+    }
     return request('/api/bundle?game=' + encodeURIComponent(gameId))
       .then(function (payload) {
         if (requestId !== bundleRequest || state.gameId !== gameId) return;
@@ -533,14 +539,18 @@
   }
 
   function loadRuntimeGame(profile) {
-    if (state.gameId || !state.session || !profile) return false;
+    if (!state.session || !profile || state.saving || dirty() ||
+        state.view === 'editor' || state.view === 'replay') return false;
+    if (!state.followRuntime && (state.gameId || (state.view !== 'matrix' && state.view !== 'devices'))) return false;
     var game = profile.split('/')[0];
+    if (game.toUpperCase() === (state.gameId || '').toUpperCase()) return false;
     if (!/^[A-Za-z0-9_.-]{1,96}$/.test(game)) return false;
     var chooser = element('game');
     if (!Array.from(chooser.options).some(function (option) { return option.value === game; })) {
       var option = document.createElement('option'); option.value = game; option.textContent = game + ' (no playfield)';
       chooser.appendChild(option);
     }
+    if (window.LayoutDiagnostics) window.LayoutDiagnostics.releaseAll();
     chooser.value = game;
     loadBundle(game);
     return true;

@@ -94,7 +94,7 @@ LRESULT CALLBACK windowProcedure(HWND window, UINT message, WPARAM wParam,
             switch (LOWORD(wParam)) {
                 case IdPin: state->togglePinned(); return 0;
                 case IdClose: PostMessageW(window, WM_CLOSE, 0, 0); return 0;
-                case IdRefresh: state->refreshData(); return 0;
+                case IdRefresh: state->refreshData(true); return 0;
                 case IdClear: state->clearView(); return 0;
                 case IdExport: state->exportCapture(); return 0;
             }
@@ -179,7 +179,9 @@ void Monitor::Impl::showMonitor() {
         tool_chrome::syncAlwaysOnTopMenuItem(window);
     }
     applyTheme();
-    refreshData();
+    if (!IsWindowVisible(window) && session)
+        session->invalidateDiagnostic(remote::DiagnosticView::Insider);
+    refreshData(true);
     ShowWindow(window, IsIconic(window) ? SW_RESTORE : SW_SHOW);
     /* The parent is explicitly double-buffered; repaint after showing so the
      * complete monitor and its children are present immediately. */

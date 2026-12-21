@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
-function viewer() {
+function viewer(query = '?view=lights&game=AEROSMITH_LE') {
   const elements = new Map(), images = [], requests = [];
   function el(id) {
     if (!elements.has(id)) elements.set(id, {
@@ -19,7 +19,7 @@ function viewer() {
   }
   const world = {
     URL, URLSearchParams, history: {replaceState() {}},
-    location: new URL('http://localhost/?view=lights&game=AEROSMITH_LE'),
+    location: new URL('http://localhost/' + query),
     document: {readyState:'loading', addEventListener() {}, querySelectorAll:()=>[],
       querySelector:el, createElement:el, getElementById:el},
     performance: {now:()=>world.time}, time:0,
@@ -188,4 +188,36 @@ test('replay keeps advancing through live device errors', async () => {
     await tick();
     assert.equal(app.state.frame.replay.offset,time);
   }
+});
+
+test('dedicated live views follow a new game and release held controls', () => {
+  const {world, app, el, requests} = viewer('?view=matrix&game=FIRST_LE&fixed=1&follow=1');
+  app.state.session = {bundles:[]};
+  el('game').options = [];
+  let released = 0;
+  world.LayoutDiagnostics = {active:()=>true, playfield:()=>false, refresh() {}, releaseAll() { released++; }};
+  assert.equal(app.loadRuntimeGame('FIRST_LE/1.0'), false);
+  assert.equal(app.loadRuntimeGame('SECOND_PRO/2.0'), true);
+  assert.equal(app.state.gameId, 'SECOND_PRO');
+  assert.equal(released, 1);
+  assert.equal(requests.length, 0);
+  assert.equal(app.loadRuntimeGame('SECOND_PRO/2.1'), false);
+  for (const view of ['editor','replay']) {
+    app.state.view = view;
+    assert.equal(app.loadRuntimeGame('THIRD/1'), false);
+  }
+  app.state.view = 'lights';
+  assert.equal(app.loadRuntimeGame('THIRD/1'), true);
+  assert.match(el('banner').textContent, /No playfield.*THIRD/);
+  assert.equal(requests.length, 0);
+  app.state.followRuntime = false;
+  assert.equal(app.loadRuntimeGame('FIRST_LE/1'), false);
+  assert.equal(app.state.gameId, 'THIRD');
+});
+
+test('an explicitly selected diagnostic model stays pinned', () => {
+  const {app} = viewer('?view=devices&game=PLAYER_CHOICE&fixed=1');
+  app.state.session = {bundles:[]};
+  assert.equal(app.loadRuntimeGame('OTHER/1.0'), false);
+  assert.equal(app.state.gameId, 'PLAYER_CHOICE');
 });

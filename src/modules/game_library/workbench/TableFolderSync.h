@@ -5,6 +5,8 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <tuple>
+#include <utility>
 
 namespace kiki::native::workbench {
 
@@ -12,6 +14,13 @@ struct TableFolderSyncPlan {
     Settings settings;
     size_t reconnected = 0, added = 0, unchanged = 0;
     std::vector<std::wstring> ambiguous;
+    std::vector<std::pair<std::wstring, std::wstring>> folderChanges;
+    std::vector<std::wstring> repairs;
+
+    bool hasChanges() const { return !folderChanges.empty() || !repairs.empty(); }
+    bool sameChanges(const TableFolderSyncPlan &other) const {
+        return folderChanges == other.folderChanges && repairs == other.repairs;
+    }
 };
 
 inline bool sameSyncPath(const std::wstring &left, const std::wstring &right) {
@@ -39,14 +48,28 @@ inline void reconnectPath(std::wstring &path, const std::wstring &from,
     path = replacement.wstring();
 }
 
+inline void reconnectPreferences(Settings &settings, const std::wstring &from, const std::wstring &to) {
+    for (auto &preference : settings.dashboardPreferences) {
+        reconnectPath(preference.directory, from, to);
+        reconnectPath(preference.artworkPath, from, to);
+    }
+    for (auto &preference : settings.companionFolderPreferences)
+        reconnectPath(preference.directory, from, to);
+}
+
 // An explicit one-time relocation also works after a copy, while the old
 // directory still exists. Duplicate folder names are never guessed or merged.
 inline TableFolderSyncPlan planTableFolderSync(
     const Settings &settings, const std::vector<TableEntry> &tables,
-    const std::wstring &selectedRoot = {}) {
+    const std::wstring &selectedRoot = {}, const std::atomic_bool *cancel = nullptr) {
     TableFolderSyncPlan plan;
     plan.settings = settings;
+    std::vector<DiscoveredGamePaths> games;
+    const auto identity = [](const TableEntry &table) -> const std::wstring & {
+        return table.profileId.empty() ? table.title : table.profileId;
+    };
     for (const auto &table : tables) {
+        if (cancel && cancel->load()) return {};
         std::vector<std::wstring> matches;
         const bool movedFlatRoot = !selectedRoot.empty() && !settings.tablesRoot.empty() &&
             sameSyncPath(table.directory, selectedRoot);
@@ -64,11 +87,19 @@ inline TableFolderSyncPlan planTableFolderSync(
             plan.ambiguous.push_back(table.directory);
             continue;
         }
+        // A registered folder can have a moved ROM even when no folder moved.
+        // Different folders can also share a profile, hence the second check.
+        if (!matches.empty() && !identity(table).empty() &&
+            std::count_if(tables.begin(), tables.end(), [&](const auto &entry) {
+                return _wcsicmp(identity(entry).c_str(), identity(table).c_str()) == 0;
+            }) == 1)
+            games.push_back({identity(table), table.tableFiles, table.extractedRomRoots, table.profileId});
         if (alreadyRegistered) { ++plan.unchanged; continue; }
         if (matches.empty()) {
+            plan.folderChanges.emplace_back(L"", table.directory);
             plan.settings.tableDirectories.push_back(table.directory);
             GameSelection selection;
-            selection.identity = table.profileId.empty() ? table.title : table.profileId;
+            selection.identity = identity(table);
             if (table.tableFiles.size() == 1) selection.tableFile = table.tableFiles.front();
             if (!findGameSelection(plan.settings, selection.identity))
                 plan.settings.gameSelections.push_back(std::move(selection));
@@ -76,6 +107,7 @@ inline TableFolderSyncPlan planTableFolderSync(
             continue;
         }
         const auto &from = matches.front();
+        plan.folderChanges.emplace_back(from, table.directory);
         for (auto &directory : plan.settings.tableDirectories)
             if (sameSyncPath(directory, from)) directory = table.directory;
         for (auto &selection : plan.settings.gameSelections) {
@@ -88,17 +120,57 @@ inline TableFolderSyncPlan planTableFolderSync(
             if (selection.tableFile != previousTable) selection.ignoredNewerTable.clear();
             if (selection.tableFile != previousTable &&
                 _wcsicmp(selection.identity.c_str(), syncFolderName(from).c_str()) == 0)
-                selection.identity = table.profileId.empty() ? table.title : table.profileId;
+                selection.identity = identity(table);
         }
-        for (auto &preference : plan.settings.dashboardPreferences) {
-            reconnectPath(preference.directory, from, table.directory);
-            reconnectPath(preference.artworkPath, from, table.directory);
-        }
-        for (auto &preference : plan.settings.companionFolderPreferences)
-            reconnectPath(preference.directory, from, table.directory);
+        reconnectPreferences(plan.settings, from, table.directory);
         ++plan.reconnected;
     }
+    plan.repairs = repairGameSelectionPaths(&plan.settings, games, !plan.folderChanges.empty(), cancel);
     return plan;
 }
+
+// The worker inspects the filesystem both before and after confirmation.
+// Only the paths it reviewed can be applied. Other preferences may have
+// changed while the owner window was disabled and must stay current.
+inline bool sameSyncInputs(const Settings &a, const Settings &b) {
+    if (a.tablesRoot != b.tablesRoot || a.tableDirectories != b.tableDirectories ||
+        a.gameSelections.size() != b.gameSelections.size()) return false;
+    const auto key = [](const GameSelection &s) {
+        return std::tie(s.identity, s.tableFile, s.romRoot, s.manualTableSelection,
+                        s.integrationOverrideFile, s.integrationOverride, s.detectedFile);
+    };
+    for (size_t i = 0; i < a.gameSelections.size(); ++i)
+        if (key(a.gameSelections[i]) != key(b.gameSelections[i])) return false;
+    return true;
+}
+
+struct TableFolderSyncResult {
+    Settings snapshot;
+    TableFolderSyncPlan plan;
+    std::wstring error;
+    size_t count = 0;
+    bool confirmed = false, changed = false;
+
+    bool applyTo(Settings &live) const {
+        if (!confirmed || changed || !error.empty() || !sameSyncInputs(snapshot, live) ||
+            plan.settings.gameSelections.size() < live.gameSelections.size()) return false;
+        live.tableDirectories = plan.settings.tableDirectories;
+        for (const auto &[from, to] : plan.folderChanges)
+            if (!from.empty()) reconnectPreferences(live, from, to);
+        for (size_t i = 0; i < live.gameSelections.size(); ++i) {
+            const auto &source = plan.settings.gameSelections[i];
+            auto &item = live.gameSelections[i];
+            if (item.tableFile != source.tableFile) item.ignoredNewerTable.clear();
+            item.identity = source.identity;
+            item.tableFile = source.tableFile;
+            item.romRoot = source.romRoot;
+            item.integrationOverrideFile = source.integrationOverrideFile;
+            item.detectedFile = source.detectedFile;
+        }
+        const auto &rows = plan.settings.gameSelections;
+        live.gameSelections.insert(live.gameSelections.end(), rows.begin()+live.gameSelections.size(), rows.end());
+        return true;
+    }
+};
 
 } // namespace kiki::native::workbench

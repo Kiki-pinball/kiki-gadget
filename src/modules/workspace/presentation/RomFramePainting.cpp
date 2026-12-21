@@ -18,17 +18,17 @@ void rotateRomFrame(const std::vector<unsigned char> &source, unsigned width,
     }
 }
 
-void paintRomFrame(HDC device, const RECT &client, const void *bgra,
+bool paintRomFrame(HDC device, const RECT &client, const void *bgra,
                    unsigned width, unsigned height) {
     const LONG clientWidth = client.right - client.left;
     const LONG clientHeight = client.bottom - client.top;
     if (!bgra || !width || !height || clientWidth <= 0 || clientHeight <= 0)
-        return;
+        return false;
     const double scale = std::min(static_cast<double>(clientWidth) / width,
                                   static_cast<double>(clientHeight) / height);
     const int targetWidth = static_cast<int>(width * scale);
     const int targetHeight = static_cast<int>(height * scale);
-    if (!targetWidth || !targetHeight) return;
+    if (!targetWidth || !targetHeight) return false;
 
     BITMAPINFO info{};
     info.bmiHeader.biSize = sizeof(info.bmiHeader);
@@ -40,11 +40,12 @@ void paintRomFrame(HDC device, const RECT &client, const void *bgra,
     // The default BLACKONWHITE mode ANDs discarded pixels when shrinking,
     // introducing black speckles into otherwise colored ROM frames.
     const int previousMode = SetStretchBltMode(device, COLORONCOLOR);
-    StretchDIBits(device, client.left + (clientWidth - targetWidth) / 2,
+    const int lines = StretchDIBits(device, client.left + (clientWidth - targetWidth) / 2,
                   client.top + (clientHeight - targetHeight) / 2,
                   targetWidth, targetHeight, 0, 0, width, height, bgra, &info,
                   DIB_RGB_COLORS, SRCCOPY);
     if (previousMode) SetStretchBltMode(device, previousMode);
+    return lines != 0 && lines != static_cast<int>(GDI_ERROR);
 }
 
 }  // namespace kiki::native::workspace

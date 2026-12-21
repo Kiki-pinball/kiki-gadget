@@ -837,8 +837,8 @@ void refreshTableReadiness(AppState *state) {
         state->gameReadiness.push_back(
             kiki::native::game_readiness::forIntegration(table.integration,
                 !rootPath.empty() &&
-                    kiki::native::rom_launch::extractedRootCanRun(root) &&
-                    extractedRomMatchesTableProfile(table, root, state->probe.path),
+                    extractedRomMatchesTableProfile(table, root, state->paths,
+                        state->libraryProfiles.forRuntime(state->probe.path)),
                 !selectedTableFile(state, table).empty(),
                 !kiki::native::managed_vpx::existingTableSidecar(selectedTableFile(state, table)).empty(),
                 (table.integration == TableIntegration::PinFusion ||
@@ -860,8 +860,8 @@ void refreshSelectedTableReadiness(AppState *state) {
     state->gameReadiness[static_cast<size_t>(selected)] =
         kiki::native::game_readiness::forIntegration(table.integration,
             !rootPath.empty() &&
-                kiki::native::rom_launch::extractedRootCanRun(root) &&
-                extractedRomMatchesTableProfile(table, root, state->probe.path),
+                extractedRomMatchesTableProfile(table, root, state->paths,
+                    state->libraryProfiles.forRuntime(state->probe.path)),
             !selectedTableFile(state, table).empty(),
             !kiki::native::managed_vpx::existingTableSidecar(selectedTableFile(state, table)).empty(),
             (table.integration == TableIntegration::PinFusion ||

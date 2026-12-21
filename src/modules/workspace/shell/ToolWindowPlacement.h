@@ -33,6 +33,8 @@ struct Defaults {
     int minimumHeight = 280;
     /* Cascade step so windows opened for the first time do not stack. */
     int cascade = 0;
+    // SW_MAXIMIZE also shows and activates a hidden window.
+    bool restoreMaximized = true;
 };
 
 /* Restores the saved placement when it still lands on a monitor. Returns

@@ -4,6 +4,7 @@
 #include "../modules/game_import/archive/rom_set/RomSet.h"
 #include "../modules/game_import/extraction/RomSetStage.h"
 #include "../modules/game_import/stern_download_window/SternDownloadWindow.h"
+#include "../modules/game_library/discovery/GameDiscovery.h"
 #include "../modules/game_library/paths/NearbyFolder.h"
 #include "../modules/runtime/host/RuntimeHost.h"
 #include "modules/game_library/node_lcd_bank/NodeLcdBank.h"
@@ -73,8 +74,12 @@ void completeImportSuccess(AppState *state,
             L"Game could not be added", MB_OK | MB_ICONWARNING);
         return;
     }
+    const auto libraryDirectory = registerStandalone && tableDirectory.empty()
+        ? root.path : tableDirectory;
+    if (libraryDirectory.empty()) return;
+
+    const auto before = state->workbench;
     if (registerStandalone) {
-        const auto libraryDirectory = tableDirectory.empty() ? root.path : tableDirectory;
         std::error_code folderError;
         fs::create_directories(libraryDirectory, folderError);
         if (folderError) {
@@ -82,49 +87,70 @@ void completeImportSuccess(AppState *state,
                 L", but its table folder could not be created: " + libraryDirectory);
             return;
         }
-        kiki::native::TableEntry imported;
-        imported.directory = libraryDirectory;
-        gameSelection(state, imported, true)->romRoot = root.path;
-        registerTableDirectory(state, libraryDirectory);
-        if (!requestedDashboardName.empty())
-            kiki::launchpad::dashboard::setDisplayName(
-                &state->workbench.dashboardPreferences, libraryDirectory,
-                requestedDashboardName);
-        kiki::native::workbench::saveSettings(
-            state->paths, state->workbench, nullptr);
-        refreshSimpleTables(state, [state, root, libraryDirectory] {
-            if (!selectTableDirectory(state, libraryDirectory)) return;
-            if (const auto *imported = selectedSimpleTable(state)) {
-                gameSelection(state, *imported, true)->romRoot = root.path;
-                kiki::native::workbench::saveSettings(state->paths, state->workbench, nullptr);
-                forgetInspectedRoots(state);
-                refreshSimpleSelection(state);
-                if (root.kind != "native_system") highlightVpxNextStep(state);
-            }
-        });
-        selectTableDirectory(state, libraryDirectory);
-        kiki::native::notice::show(
+        // Use the same profile or title as the library scan for the selection key.
+        std::vector<native::TableEntry> entries;
+        try {
+            entries = native::discoverRegisteredTables({libraryDirectory});
+        } catch (const std::exception &error) {
+            state->log.write(L"Game discovery failed: " + native::wide(error.what()));
+        }
+        if (entries.size() != 1 || gameSelectionIdentity(entries.front()).empty()) {
+            native::notice::show(state->window,
+                (L"The library entry could not be identified. The installed files remain at\r\n" + root.path).c_str(),
+                L"Game could not be added", MB_OK | MB_ICONWARNING);
+            return;
+        }
+        gameSelection(state, entries.front(), true)->romRoot = root.path;
+    } else {
+        // A rescan will see both installations. Preserve the old implicit choice
+        // even when the new ROM is rejected or the user declines the switch.
+        const auto prior = std::find_if(state->tables.begin(), state->tables.end(),
+            [&](const auto &table) { return samePath(table.directory, libraryDirectory); });
+        if (prior != state->tables.end() && prior->extractedRomRoots.size() == 1) {
+            const auto *saved = gameSelection(state, *prior, false);
+            const auto current = selectedRomRoot(state, *prior);
+            if ((!saved || saved->romRoot.empty()) && !current.empty() && !samePath(current, root.path))
+                gameSelection(state, *prior, true)->romRoot = current;
+        }
+    }
+
+    // registerTableDirectory saves immediately. Stage the directory, display
+    // name and selection together, including imports into a registered folder.
+    native::workbench::addTableDirectory(&state->workbench, libraryDirectory);
+    if (!requestedDashboardName.empty())
+        kiki::launchpad::dashboard::setDisplayName(
+            &state->workbench.dashboardPreferences, libraryDirectory,
+            requestedDashboardName);
+    std::wstring error;
+    if (!native::workbench::saveSettings(state->paths, state->workbench, &error)) {
+        state->workbench = before;
+        // The settings writer may already have persisted some of the fields.
+        std::wstring restoreError;
+        if (!native::workbench::saveSettings(state->paths, state->workbench, &restoreError))
+            error += L"\r\nThe previous settings could not be restored on disk. " + restoreError;
+        state->log.write(L"Game registration could not be saved: " + error);
+        native::notice::show(state->window,
+            (L"The library changes could not be saved.\r\n" + error +
+             L"\r\n\r\nThe installed files remain at\r\n" + root.path).c_str(),
+            L"Game registration failed", MB_OK | MB_ICONWARNING);
+        return;
+    }
+    refreshSimpleTables(state, [state, libraryDirectory, root, registerStandalone] {
+        if (!selectTableDirectory(state, libraryDirectory)) return;
+        if (!registerStandalone) {
+            offerImportedRomVersion(state, libraryDirectory, root);
+            highlightVpxNextStep(state);
+            return;
+        }
+        if (root.kind != "native_system") highlightVpxNextStep(state);
+        native::notice::show(
             state->window,
             root.kind == "native_system"
                 ? L"The game and its native engine were verified and added to your dashboard. Choose Run ROM to open its displays and toolkit. No VPX table is needed."
-                : L"The game was added to your dashboard. Run ROM is ready now. Next, choose Install a VPX table on the game card to download or select its playfield.",
-            L"Imported game is ready", MB_OK | MB_ICONINFORMATION);
-        return;
-    }
-    if (tableDirectory.empty()) return;
-    registerTableDirectory(state, tableDirectory);
-    if (!requestedDashboardName.empty())
-        kiki::launchpad::dashboard::setDisplayName(
-            &state->workbench.dashboardPreferences, tableDirectory,
-            requestedDashboardName);
-    kiki::native::workbench::saveSettings(state->paths, state->workbench,
-                                           nullptr);
-    refreshSimpleTables(state, [state, tableDirectory, root] {
-        if (!selectTableDirectory(state, tableDirectory)) return;
-        offerImportedRomVersion(state, tableDirectory, root);
-        highlightVpxNextStep(state);
+                : L"The game was added to your dashboard. Choose Install a VPX table on the game card to download or select its playfield.",
+            L"Game added", MB_OK | MB_ICONINFORMATION);
     });
-    selectTableDirectory(state, tableDirectory);
+    selectTableDirectory(state, libraryDirectory);
 }
 
 namespace {
@@ -375,9 +401,10 @@ static void applyImportWithCard(AppState *state, bool skipConfirmation, std::sha
                     }
                 }
             }
-            result->cancelled = cancel->load() ||
+            // Once publication succeeds, a late Cancel cannot undo the install.
+            result->cancelled = !result->ok && (cancel->load() ||
                 result->error.find(L"cancel") != std::wstring::npos ||
-                result->error.find(L"Cancel") != std::wstring::npos;
+                result->error.find(L"Cancel") != std::wstring::npos);
             if (!PostMessageW(window, kExtractionFinishedMessage, 0,
                               reinterpret_cast<LPARAM>(result.get())))
                 return;

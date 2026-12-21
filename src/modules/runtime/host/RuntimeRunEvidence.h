@@ -10,6 +10,7 @@ namespace kiki::native {
 struct RuntimeRunEvidence {
     std::wstring directory;
     std::int64_t startedAtMs = 0;
+    bool startupCompleted = false;
 };
 
 bool prepareRuntimeRunEvidence(const std::wstring &directory,
@@ -19,7 +20,7 @@ bool prepareRuntimeRunEvidence(const std::wstring &directory,
                                std::int64_t startedAtMs,
                                std::wstring *error = nullptr);
 
-bool archiveRuntimeSessionLog(const std::wstring &sessionLogPath,
-                              const std::wstring &runDirectory);
+bool writeRuntimeRunSummary(const RuntimeRunEvidence &run,
+                            bool runtimeFailed, bool shutdownFailed);
 
 }  // namespace kiki::native

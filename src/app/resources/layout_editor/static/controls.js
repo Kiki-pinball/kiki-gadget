@@ -200,6 +200,8 @@
       event.target.value = state.payload.game_id;
       return;
     }
+    if (window.LayoutDiagnostics) window.LayoutDiagnostics.releaseAll();
+    state.followRuntime = false;
     app.loadBundle(event.target.value);
   });
   element('combine').addEventListener('change', function (event) {

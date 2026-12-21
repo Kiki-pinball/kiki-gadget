@@ -86,6 +86,7 @@ public:
     bool secondScreenVisible() const;
     const wchar_t *secondScreenAction() const;
     void toggleSecondScreen();
+    void presentPrimary();
     void refresh(bool displayChanged = false);
     void releaseSwitches();
     void handleSwitchBinding(const std::wstring &binding);

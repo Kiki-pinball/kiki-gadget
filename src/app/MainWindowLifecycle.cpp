@@ -192,6 +192,9 @@ void serviceMainWindowTimer(AppState *state, WPARAM wParam) {
     if (wParam == kPollTimer) {
         if (state->storageMove.busy()) { finishStorageMove(state); return; }
         finishRuntimeStart(state);
+        // Service the player's display before library, account and update work.
+        if (state->runtime->running() && state->runtime->pollPrimaryDisplay())
+            state->workspaceWindows.presentPrimary();
         if (state->dashboardArtwork.service()) {
             InvalidateRect(GetDlgItem(window, IdSimpleTableList), nullptr, FALSE);
             InvalidateRect(GetDlgItem(window, IdSimpleAddGameCard), nullptr, FALSE);
@@ -214,7 +217,17 @@ void serviceMainWindowTimer(AppState *state, WPARAM wParam) {
         serviceTableLoading(state);
         // Machines stopping in the background: show it, run a launch queued
         // behind them, and close once they are done or the close deadline passed.
-        if (const bool stopping = kiki::native::system_retirement::pending() != 0; stopping != state->systemStopping) {
+        if (state->runtime->stopPending()) {
+            state->runtime->stop();
+            if (state->runtime->stopFailed() && !state->teardownFailed) {
+                state->teardownFailed = true;
+                appendStatus(state, L"The game did not shut down cleanly. Check the runtime log.");
+            } else if (!state->runtime->stopPending() && !state->runtime->stopFailed()) {
+                appendStatus(state, L"Runtime stopped.");
+            }
+        }
+        const bool stopping = state->runtime->stopPending() || kiki::native::system_retirement::pending() != 0;
+        if (stopping != state->systemStopping) {
             state->systemStopping = stopping;
             refreshRomAction(state);
             if (!stopping && state->closeAfterSystemStop) {
@@ -234,22 +247,19 @@ void serviceMainWindowTimer(AppState *state, WPARAM wParam) {
             vps_ui::completePlay(*state);
             finishManagedVpxSession(state);
         }
-        bool displayChanged = false;
-        if (state->runtime->running()) {
-            displayChanged = state->runtime->pollPrimaryDisplay();
-        } else if (state->wasRunning) {
+        if (state->wasRunning && !state->runtime->running()) {
             const std::wstring runtimeState = state->runtime->stateText();
             appendStatus(state, L"Runtime ended: " + runtimeState);
-            state->runtime->stop();
-            state->wasRunning = false;
-            state->workspaceWindows.closeAll();
-            syncToolkitToggle(state);
-            syncSecondScreenToggle(state);
-            setRunningUi(state, false);
+            stopRuntime(state);
+        }
+        if (state->pendingAudioStatus && !state->runtime->audioStarting()) {
+            state->pendingAudioStatus = false;
+            if (state->wasRunning) appendStatus(state, state->runtime->audioReady()
+                ? L"Audio is active." : L"Audio is unavailable. The game can continue.");
         }
         serviceRomLoading(state);
         if (state->workspaceWindows.anyVisible()) {
-            state->workspaceWindows.refresh(displayChanged);
+            state->workspaceWindows.refresh();
             syncSecondScreenToggle(state);
         }
         // Closing the Toolkit itself can hide the last workspace window.
@@ -406,7 +416,7 @@ void closeMainWindow(AppState *state) {
     stopRuntime(state);
     // A game still shutting down finishes first. The window stays up with the
     // stopping state and closes after it, or the watchdog ends the process.
-    if (kiki::native::system_retirement::pending()) {
+    if (state->runtime->stopPending() || kiki::native::system_retirement::pending()) {
         if (!state->closeAfterSystemStop) {
             state->closeAfterSystemStop = true;
             appendStatus(state, L"Gadget closes as soon as the game has stopped.");

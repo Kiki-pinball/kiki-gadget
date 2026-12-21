@@ -122,7 +122,8 @@ void Window::Impl::populateThreads(std::vector<RuntimeGuestThread> next) {
 void Window::Impl::populateRegions(std::vector<RuntimeGuestMemoryRegion> next,
                                    std::uint64_t generation) {
     if (topologyGeneration == generation && regions.size() == next.size()) return;
-    const bool changed = topologyGeneration && topologyGeneration != generation;
+    const bool changed = (topologyGeneration || !readBytes.empty()) &&
+                         topologyGeneration != generation;
     topologyGeneration = generation;
     regions = std::move(next);
     HWND list = GetDlgItem(window, IdRegions);
@@ -160,34 +161,55 @@ void Window::Impl::populateRegions(std::vector<RuntimeGuestMemoryRegion> next,
 }
 
 void Window::Impl::refreshData(bool forceRegions) {
-    if (!window || !session) return;
-    const advanced_session::State state = session->state();
-    const std::uint64_t sessionId = state.generation;
-    if (sessionId != observedSessionId) {
+    if (!window || !session || (!forceRegions && IsIconic(window))) return;
+    const auto state = session->diagnosticState(remote::DiagnosticView::Guest);
+    if (state.mode != observedMode || state.generation != observedSessionId) {
+        if (observedMode == advanced_session::Mode::AttachedVpx)
+            session->invalidateDiagnostic(remote::DiagnosticView::Guest);
         clearSessionState();
-        observedSessionId = sessionId;
-        undoJournal.resetWhenSessionChanges(sessionId);
+        observedMode = state.mode;
+        observedSessionId = state.generation;
+        undoJournal.resetWhenSessionChanges(observedSessionId);
+        nextLocalPoll = 0;
     }
     if (state.mode == advanced_session::Mode::None) {
         setStatus(L"Start a local ROM or attach to a managed VPX session, then return here to inspect its guest process.");
         return;
     }
-    if (!state.supports(advanced_session::GuestSystem)) {
+    if (!state.supported) {
         setStatus(L"This session does not advertise Guest System inspection. Install the latest matched runtime and plugin.");
         return;
     }
-    std::wstring error;
-    std::vector<RuntimeGuestThread> nextThreads;
-    if (session->guestThreads(&nextThreads, &error)) populateThreads(std::move(nextThreads));
-    std::vector<RuntimeGuestMemoryRegion> nextRegions;
-    std::uint64_t generation = 0;
-    if (!session->guestMemoryRegions(&nextRegions, &generation, &error)) {
-        setStatus(error);
-        return;
+
+    remote::DiagnosticData data;
+    if (state.mode == advanced_session::Mode::AttachedVpx) {
+        auto poll = session->pollDiagnostic(remote::DiagnosticView::Guest,
+                                            state.generation, 0, forceRegions);
+        if (poll.status == remote::DiagnosticPoll::Status::Unavailable)
+            setStatus(L"Guest System inspection is unavailable on this VPX connection.");
+        else if (poll.status == remote::DiagnosticPoll::Status::Reset)
+            setStatus(L"Reading the VPX guest threads and memory map...");
+        if (!poll.data) return;
+        data = std::move(*poll.data);
+    } else {
+        // Both the workspace and this panel have timers. Local reads stay on
+        // the owning UI thread and must never fall through to a remote RPC.
+        const auto now = GetTickCount64();
+        if (!forceRegions && now < nextLocalPoll) return;
+        auto *local = session->localRuntime();
+        if (!local || local->sessionId() != state.generation) return;
+        nextLocalPoll = now + kRefreshMilliseconds;
+        data.threadsReady = local->guestThreads(&data.threads, &data.error);
+        std::wstring mapError;
+        data.regionsReady = local->guestMemoryRegions(&data.regions, &data.topology, &mapError);
+        if (!data.regionsReady) data.error = mapError.empty() ? L"The guest memory map is unavailable." : mapError;
     }
-    if (forceRegions || generation != topologyGeneration)
-        populateRegions(std::move(nextRegions), generation);
-    if (readBytes.empty())
+    if (data.threadsReady) populateThreads(std::move(data.threads));
+    const bool mapChanged = data.regionsReady && (topologyGeneration || !readBytes.empty()) &&
+                            topologyGeneration != data.topology;
+    if (data.regionsReady) populateRegions(std::move(data.regions), data.topology);
+    if (!data.error.empty()) setStatus(data.error);
+    else if (!mapChanged && readBytes.empty())
         setStatus(L"Choose a memory region, select a bounded range, and read it. Edits are compare-checked before they are applied.");
 }
 

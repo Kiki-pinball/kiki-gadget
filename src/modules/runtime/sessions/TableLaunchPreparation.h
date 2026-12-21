@@ -53,6 +53,7 @@ public:
     std::unique_ptr<Result> take() { return work_.take(); }
     void close() { closing_ = true; work_.cancel(); }
     // Abandons the running work: it sees the cancel flag and its result is never taken.
+    void requestCancel() { work_.requestCancel(); }
     void cancel() { work_.cancel(); }
     void stop() { work_.stop(); }
 };

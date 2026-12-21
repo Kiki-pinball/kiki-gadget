@@ -76,8 +76,7 @@ download_browser::Layout bandsFor(HWND window) {
     return {window, scaled(window, filterTop + 116), kProgressBarHeight, true};
 }
 
-/* What sits in the downloads folder for an image: the verified ZIP, or a
- * .part from an interrupted transfer. */
+// Presence only. Recheck the file on a worker when the user asks to install it.
 LocalCopy measureLocalCopy(const std::wstring &destination) {
     LocalCopy copy;
     copy.downloaded = regularFile(destination);
@@ -390,15 +389,11 @@ void State::refreshRows() {
             else
                 rowCopies.push_back(measureLocalCopy(stern_download::downloadDestinationForTransfer(
                     context.libraryRoot, *choice.image, preferKikiDrive)));
-            const auto same = [](const auto &a, const auto &b) {
-                return CompareStringOrdinal(a.c_str(), -1, b.c_str(), -1, TRUE) == CSTR_EQUAL;
-            };
-            rowCopies.back().installed = std::any_of(context.installedReleases.begin(), context.installedReleases.end(),
-                [&](const auto &release) {
-                    return release.second == choice.image->version &&
-                        (same(release.first, choice.image->gameId) ||
-                         same(release.first, stern_download::imageGameDirectory(*choice.image)));
-                });
+            rowCopies.back().installed = !choice.image->profileId.empty() &&
+                std::any_of(context.installedProfiles.begin(), context.installedProfiles.end(),
+                    [&](const auto &profile) {
+                        return _wcsicmp(profile.c_str(), choice.image->profileId.c_str()) == 0;
+                    });
         }
         if (rows.empty() && !context.updateGameId.empty())
             placeholder = L"No releases match this game and the current filters.";
@@ -452,12 +447,14 @@ void State::refreshActions() const {
     const stern_download::PrimaryButton primary =
         stern_download::primaryButtonFor(primaryInputs());
     HWND primaryButton = GetDlgItem(window, IdPrimary);
-    const auto label = !context.matchingGameDirectory.empty() &&
+    auto label = !context.matchingGameDirectory.empty() &&
         primary.action == stern_download::PrimaryAction::InstallDownloadedCopy
         ? std::wstring(L"Convert with this image") : primary.label;
+    if (downloading && verifyingLocalCopy) label = L"Cancel verification";
     if (tool_chrome::setTextIfChanged(primaryButton, label.c_str()))
         InvalidateRect(primaryButton, nullptr, FALSE);
-    EnableWindow(primaryButton, primary.enabled && !checkingStern);
+    EnableWindow(primaryButton, primary.enabled && !checkingStern &&
+                 !(downloadCancel && downloadCancel->load()));
     /* The list stays visible during a transfer so the row and its badges
      * remain in view, but nothing else can be picked until it ends. */
     EnableWindow(GetDlgItem(window, IdList), !downloading);

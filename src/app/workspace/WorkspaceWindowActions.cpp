@@ -42,10 +42,13 @@ void Windows::setGameScope(const std::wstring &scope,
         refreshTopperRuntimeControls(impl_->context(Kind::Topper));
         return;
     }
-    if (impl_->scope != nextScope || impl_->runtimeIdentity != runtimeIdentity)
-        releaseBrowserSwitches(impl_.get());
-    if (impl_->scope != nextScope)
+    const bool sourceChanged = impl_->scope != nextScope || impl_->runtimeIdentity != runtimeIdentity ||
+        impl_->tableDirectory != tableDirectory || previous.profileId != gameSettings.profileId;
+    if (sourceChanged) {
+        // Release using the old scope, even when the table name did not change.
+        releaseSwitches();
         impl_->context(Kind::Switches)->switchBindings.clear();
+    }
     impl_->scope = nextScope;
     impl_->gameTitle = nextTitle;
     impl_->tableDirectory = tableDirectory;
@@ -92,19 +95,12 @@ void Windows::showRom() {
 
 void Windows::showPalette() {
     if (impl_->settings && !impl_->settings->autoOpenToolkit) return;
-    HWND window = impl_->create(Kind::Palette);
-    if (window) { ShowWindow(window, SW_SHOWNORMAL); SetForegroundWindow(window); }
+    impl_->showAutomatically(Kind::Palette);
 }
 
 void Windows::showPinnedPaletteForVpxSession() {
     if (impl_->settings && !impl_->settings->autoOpenToolkit) return;
-    auto *palette = impl_->context(Kind::Palette);
-    HWND window = impl_->create(Kind::Palette);
-    if (!window) return;
-    if (!palette->pinPreferenceExplicit)
-        impl_->setPinned(palette, true);
-    ShowWindow(window, SW_SHOWNORMAL);
-    SetForegroundWindow(window);
+    impl_->showAutomatically(Kind::Palette, /*pinByDefault=*/true);
 }
 
 void Windows::togglePalette() {

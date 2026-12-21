@@ -179,7 +179,7 @@ kiki::native::workbench::GameSelection *gameSelection(
 
 static kiki::native::rom_association::Compatibility romCompatibility(
     const kiki::native::TableEntry &table, const kiki::native::inspect::RootReport &root,
-    const std::wstring &runtimePath) {
+    const kiki::native::MachineProfiles &profiles) {
     using namespace kiki::native;
     const auto direct = rom_association::compareTableProfileWithExtractedRom(
         table.profileId, root.identity.gameId, root.identity.version);
@@ -187,23 +187,33 @@ static kiki::native::rom_association::Compatibility romCompatibility(
         return direct;
     const auto id = rom_launch::resolveCanonicalRuntimeProfileId(
         wide(root.identity.gameId) + L"/" + wide(root.identity.version),
-        wide(root.identity.titleDirectory), *runtimeMachineProfiles(runtimePath));
+        wide(root.identity.titleDirectory), profiles);
     return rom_association::compareTableProfileWithExtractedRom(
         table.profileId, utf8(id.substr(0, id.find(L'/'))), root.identity.version);
 }
 
 bool extractedRomMatchesTableProfile(
-    const kiki::native::TableEntry &table,
-    const kiki::native::inspect::RootReport &root, const std::wstring &runtimePath) {
-    return kiki::native::rom_association::canAssociateWithoutWarning(
-        romCompatibility(table, root, runtimePath));
+    const kiki::native::TableEntry &table, const kiki::native::inspect::RootReport &root,
+    const PortablePaths &paths, const kiki::native::MachineProfiles &profiles) {
+    using namespace kiki::native;
+    if (!rom_association::canAssociateWithoutWarning(romCompatibility(table, root, profiles)))
+        return false;
+    // A missing/offline catalog is inconclusive. Independent systems verify
+    // their own packages. Neither decision controls the table's VPX route.
+    if (profiles.empty() || root.kind == "native_system") return rom_launch::extractedRootCanRun(root);
+    LaunchSettings launch;
+    if (!settingsFromRoot(root, table, paths, &launch, profiles)) return false;
+    return std::any_of(profiles.begin(), profiles.end(), [&](const auto &entry) {
+        return _wcsicmp(entry.profileId.c_str(), launch.profileId.c_str()) == 0;
+    });
 }
 
 bool explainAndRejectMismatchedRom(
     AppState *state, const kiki::native::TableEntry &table,
     const kiki::native::inspect::RootReport &root) {
     using kiki::native::rom_association::Compatibility;
-    const Compatibility compatibility = romCompatibility(table, root, state->probe.path);
+    const Compatibility compatibility = romCompatibility(
+        table, root, *kiki::native::runtimeMachineProfiles(state->probe.path));
     if (kiki::native::rom_association::canAssociateWithoutWarning(
             compatibility))
         return false;

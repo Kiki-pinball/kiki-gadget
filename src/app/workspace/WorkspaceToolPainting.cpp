@@ -13,8 +13,10 @@ void paintTool(Context *context, HDC device, const RECT &client) {
         paintSwitchToolWell(context, device, client);
         return;
     }
+    // The lamp rows already belong to this paint. Only attachment status
+    // is needed for the empty state, never another copy of every device.
     const remote::Snapshot remoteState = context->owner->remoteSession
-        ? context->owner->remoteSession->snapshot() : remote::Snapshot{};
+        ? context->owner->remoteSession->connectionState() : remote::Snapshot{};
     if (context->kind == Kind::Lights || context->kind == Kind::Topper ||
         context->kind == Kind::Expression) {
         paintLights(context, device, client, remoteState);
@@ -30,7 +32,8 @@ void paintTool(Context *context, HDC device, const RECT &client) {
     }
     if (context->kind == Kind::Devices || context->kind == Kind::Playtests)
         return;
-    paintRemoteSummary(context, device, client, remoteState);
+    paintRemoteSummary(context, device, client, context->owner->remoteSession
+        ? context->owner->remoteSession->snapshot() : remote::Snapshot{});
 }
 
 }  // namespace kiki::native::workspace

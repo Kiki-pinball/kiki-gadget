@@ -160,18 +160,25 @@ bool verifyAndPublish(const std::wstring &staged, Result &game,
                                        &receipt, &size, error) || size != rom_set::kReceiptBytes)
             return fail(L"The member receipt is missing or damaged. Download this ROM set again.");
     }
+    TemporaryImage system;
+    std::wstring destination;
+    if (game.vpmu) {
+        if (progress && !progress({98, L"Preparing VPMU system files", wide(game.setName)}))
+            return fail(L"ROM set installation was cancelled.");
+        auto path = staged + rom_set::vpmuSuffix;
+        if (!writeVpmuSystem(staged, path, librarySource, error)) return false;
+        system.path.swap(path);
+        if (!rom_set::verifyRomSet(system.path, error)) return false;
+        destination = game.setPath + rom_set::vpmuSuffix;
+    }
+    // Last chance to cancel. Once publication starts, finish the pair or
+    // remove only the companion we published if the main file cannot move.
     if (progress && !progress({99, L"Finishing installation", wide(game.setName)}))
         return fail(L"ROM set installation was cancelled.");
-    TemporaryImage system;
     if (game.vpmu) {
-        const auto path = staged + rom_set::vpmuSuffix;
-        if (!writeVpmuSystem(staged, path, librarySource, error)) return false;
-        system.path = path;
-        if (!rom_set::verifyRomSet(path, error)) return false;
-        const auto destination = game.setPath + rom_set::vpmuSuffix;
-        if (!io::publishNew(io::path(path), io::path(destination)))
+        if (!io::publishNew(io::path(system.path), io::path(destination)))
             return fail(L"Cannot install the VPMU system files. Check for an existing " + destination);
-        system.path = destination;
+        system.path.swap(destination);
     }
     if (!io::publishNew(io::path(staged), io::path(game.setPath)))
         return fail(L"Cannot publish the ROM set. The destination may already exist.");

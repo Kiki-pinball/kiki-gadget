@@ -147,8 +147,9 @@ void populateSwitchMatrix(Context *context,
                           const std::vector<RuntimeSwitchState> &states);
 void refreshSwitchMatrix(Context *context);
 
-bool paintRom(Context *context, HDC device, const RECT &client);
-bool paintSecondDisplay(Context *context, HDC device, const RECT &client);
+enum class FramePaint { Failed, Placeholder, Ready };
+FramePaint paintRom(Context *context, HDC device, const RECT &client);
+FramePaint paintSecondDisplay(Context *context, HDC device, const RECT &client);
 unsigned secondDisplayRotation(Context *context);
 void showSecondDisplayRotationMenu(Context *context, POINT position);
 void paintSimplePlayfieldOverlay(Context *context, HDC device,
