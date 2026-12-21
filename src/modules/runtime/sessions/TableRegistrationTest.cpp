@@ -15,6 +15,9 @@ static void check(bool condition, const char *name) {
 }
 
 int main() {
+    Result prepared;
+    prepared.record = "managed.json";
+    check(!prepared.toolkit, "a prepared launch cannot assume the game provides a control server");
     check(classify(false, false) == Registration::Unregistered, "no registration is ordinary");
     check(classify(false, true) == Registration::Unregistered, "validity without registration is ignored");
     check(classify(true, true) == Registration::Valid, "valid registration");

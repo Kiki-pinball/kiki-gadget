@@ -30,7 +30,9 @@ struct Result {
     std::filesystem::path record;
     std::wstring error;
     unsigned long long elapsedMs = 0;
-    bool toolkit = true;
+    // A prepared host must opt into the control protocol. Ordinary launches
+    // have no record and keep their managed loopback connection.
+    bool toolkit = false;
     std::string registrationRevision;
     // Set with record; owns its cleanup.
     std::shared_ptr<LaunchRecord> owner;
