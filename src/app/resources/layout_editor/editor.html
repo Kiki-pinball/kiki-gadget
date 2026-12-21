@@ -237,6 +237,13 @@
   </div>
 </div>
 
+<dialog id="drawing-progress" aria-labelledby="drawing-title" aria-describedby="drawing-stage">
+  <div class="drawing-spinner" aria-hidden="true"></div>
+  <h2 id="drawing-title">Preparing playfield schematic</h2>
+  <strong id="drawing-game"></strong>
+  <p id="drawing-stage" role="status" aria-live="polite"></p>
+  <form method="dialog"><button type="submit">Continue in background</button></form>
+</dialog>
 <script src="/static/canvas.js"></script>
 <script src="/static/editor.js"></script>
 <script src="/static/panels.js"></script>

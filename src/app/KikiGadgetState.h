@@ -116,6 +116,7 @@ struct ArchiveImportHints {
 };
 
 struct ArtworkWorkResult {
+    bool venom = false;
     bool ok = false;
     unsigned percent = 0;
     std::wstring message;
@@ -340,6 +341,7 @@ struct AppState {
     /* "2nd Screen: On": the launchpad's toggle mirrors the Second Screen
      * window, and appears only while a running ROM publishes that screen. */
     bool secondScreenAvailable = false;
+    std::wstring secondScreenAction;
     bool secondScreenOn = false;
     std::thread vpxSetupWorker;
     std::atomic_bool vpxSetupRunning{false};

@@ -11,6 +11,7 @@
 #include "../sessions/SwitchHistory.h"
 
 #include "RuntimeFrames.h"
+#include "DndTopperMotor.h"
 
 #include <array>
 #include <atomic>
@@ -124,6 +125,8 @@ public:
     std::wstring stateText(bool *failed = nullptr) const;
     std::wstring runtimePath() const { return runtimePath_; }
     std::wstring profileId() const { return profileId_; }
+    int chestEndpoint() const { return chestEndpoint_.load(); }
+    bool hasFittedTopper() const { return topperFitted_; }
     bool setSwitch(const std::wstring &manualId, bool closed,
                    std::wstring *error);
     bool motionFeedback(uint32_t axis, double position, bool sensor, std::wstring *error);
@@ -150,6 +153,13 @@ public:
     std::shared_ptr<const RuntimeObservedDeviceSnapshot> observedDeviceStates() const;
     void serviceOutputChanges();
     bool outputLevelsAvailable() const;
+    // Same indexed output levels used by the plugin. No runtime calls from paint.
+    bool copyLampLevels(std::array<std::uint8_t, 1024> &levels) const {
+        std::lock_guard lock(outputChangeMutex_);
+        if (!outputLevelsValid_ || outputAcquisitionFailed_) return false;
+        levels = lampValues_;
+        return true;
+    }
     std::uint64_t outputChangeCursor() const;
     std::vector<RuntimeOutputChange> outputChangesAfter(
         std::uint64_t sequence) const;
@@ -235,7 +245,12 @@ private:
     std::unique_ptr<engine::Engine> engine_;
     using PauseCall = decltype(&kiki_host_set_paused);
     PauseCall pauseCall_ = nullptr;
-    bool paused_ = false;
+    std::atomic<bool> paused_{false};
+    DndTopperMotor chest_;
+    std::atomic<int> chestEndpoint_{-1};
+    bool chestEnabled_ = false;
+    int chestApplied_ = -2;
+    void serviceChest();
     RuntimeApi api_{};
     kiki_host_session *session_ = nullptr;
     RuntimeDevice *runtime_ = nullptr; // Session used by optional diagnostics.
@@ -255,6 +270,7 @@ private:
     std::shared_ptr<const DisplaySnapshot> secondaryDisplay_;
     std::vector<uint8_t> rawSecondaryDisplay_;
     std::array<std::uint8_t, 1024> lampValues_{};
+    bool topperFitted_ = false;
     std::array<std::uint8_t, 1024> giValues_{};
     std::uint64_t outputLevelsSequence_ = UINT64_MAX;
     std::uint32_t outputActiveFades_ = 0;

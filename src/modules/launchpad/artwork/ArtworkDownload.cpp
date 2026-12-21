@@ -1,5 +1,6 @@
 #include "ArtworkDownload.h"
 #include "modules/updates/download/Download.h"
+#include "modules/updates/download/WindowsHttpRequest.h"
 #include "modules/download_accounts/GoogleDriveFiles.h"
 #include "platform/windows/CentralDataRoot.h"
 #include "modules/game_import/archive/zip/Zip.h"
@@ -7,6 +8,8 @@
 #include "platform/windows/PortableEnvironment.h"
 #include <map>
 #include <set>
+#include <objidl.h>
+#include <gdiplus.h>
 
 namespace kiki::native::artwork {
 namespace fs = std::filesystem;
@@ -48,6 +51,103 @@ void renameArtworkDirectory(const fs::path &from, const fs::path &to,
         Sleep(50);
     }
 }
+}
+
+// Download the original public product photos on demand. The release contains
+// only placement data and pins. Never merge a partial result into a local pack.
+bool prepareTopper(const fs::path &data, PublicTopper game, std::wstring *error,
+                   const Progress &progress) {
+    struct Photo { const wchar_t *file, *url; uint64_t bytes; const char *hash; };
+    // flipnoutpinball.com/product-page/dungeons-dragons-pinball-interactive-topper-accessory
+    static constexpr Photo poses[] = {
+        {L"closed-original.jpg", L"https://static.wixstatic.com/media/2f5381_07c0c3c841c645f0aa874cf0bbc678d1~mv2.jpg",
+         17480552, "69fe85b9d6e61019152a52b5f4837d313c159a6ddab2961e51ca0ad700320b57"},
+        {L"treasure-original.jpg", L"https://static.wixstatic.com/media/2f5381_7742b92ceab54f1fa1c81aad2b698d37~mv2.jpg",
+         17970910, "0c06f5d8d87f72b92a827ebfe332667331dd71c37aca7fd825dd361b13631980"},
+        {L"mimic-original.jpg", L"https://static.wixstatic.com/media/2f5381_8982f9b885694958ac05691039115b47~mv2.jpg",
+         17984528, "f8a6f538bda08f4b3932061f5fba2ea139334654975dee8d5d39190d17248165"}
+    };
+    static constexpr Photo venom = {L"Venom04.jpg",
+        L"https://shop.sternpinball.com/cdn/shop/files/Venom04.jpg?v=1742138159",
+        224721, "7d03ac57c557205deaf1576cdb92de9bd9821d79cf552180f2a0931c8c982c3a"};
+    const bool dnd = game == PublicTopper::Dungeons;
+    const auto assets = data / L"assets";
+    const auto dest = assets / (dnd ? dnd_topper.id : L"venom_topper");
+    if (!data.is_absolute() || !ordinaryParents(dest))
+        return fail(error, L"The artwork folder is unavailable or redirected.");
+    fs::create_directories(assets);
+    Lock lock;
+    lock.file = CreateFileW((dest.wstring() + L".lock").c_str(), GENERIC_WRITE, 0,
+                            nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (lock.file == INVALID_HANDLE_VALUE) return fail(error, L"Another Gadget is installing this artwork.");
+    std::error_code ec;
+    if (fs::exists(dest, ec)) {
+        if (dnd ? installed(data, dnd_topper) : fs::is_regular_file(dest / L"frame.png", ec)) return true;
+        if (!fs::is_empty(dest, ec) || ec)
+            return fail(error, L"The existing topper folder is incomplete. Move it aside and retry.");
+    }
+    const auto stage = assets / (L"photos-" + std::to_wstring(GetCurrentProcessId()) +
+                                  L"-" + std::to_wstring(GetTickCount64()));
+    if (!fs::create_directory(stage, ec)) return fail(error, L"Cannot stage the topper artwork.");
+    Staging cleanup{stage};
+    const auto folder = dnd ? stage / L"DUNGEONS_AND_DRAGONS_LE/topper-presentation" : stage;
+    fs::create_directories(folder);
+    const unsigned count = dnd ? 3 : 1;
+    for (unsigned i = 0; i < count; ++i) {
+        const auto &photo = dnd ? poses[i] : venom;
+        if (!dnd) {
+            // Like the avatar picker, only an explicit photo request can read
+            // this fixed Stern URL. No redirects, cookies or account headers.
+            if (progress && !progress(L"Downloading the Venom photo from Stern", 5)) return false;
+            download_detail::HttpExchange request;
+            request.allowSternHosts = true;
+            request.followRedirects = false;
+            request.manageCookiesManually = true;
+            download_detail::InternetHandle session, connection, handle;
+            download_detail::HttpResponse response;
+            if (!download_detail::exchange(venom.url, request, &session, &connection,
+                                           &handle, &response, error)) return false;
+            std::string bytes, digest;
+            if (response.status != 200 ||
+                !download_detail::readBody(handle.value, venom.bytes, &bytes, error) ||
+                bytes.size() != venom.bytes || !update::sha256Bytes(bytes, &digest) || digest != venom.hash)
+                return fail(error, L"Stern's Venom photo could not be verified. Existing artwork was preserved.");
+            std::ofstream file(folder / venom.file, std::ios::binary);
+            file.write(bytes.data(), bytes.size());
+            file.close();
+            if (!file) return fail(error, L"Cannot save the Venom photo.");
+            continue;
+        }
+        if (!downloadVerifiedFile(photo.url, (folder / photo.file).wstring(), photo.bytes, photo.hash,
+            error, [&](uint64_t bytes) {
+                return !progress || progress(L"Downloading topper photo " + std::to_wstring(i + 1) +
+                    L" of " + std::to_wstring(count), unsigned((90 * i + 90 * bytes / photo.bytes) / count));
+            })) return false;
+    }
+    if (progress && !progress(L"Preparing the live topper", 95)) return false;
+    if (dnd) {
+        std::ofstream marker(stage / L".complete", std::ios::binary);
+        marker << dnd_topper.revision << '\n';
+        marker.close();
+        Pack staged = dnd_topper;
+        const auto name = stage.filename().wstring();
+        staged.id = name.c_str();
+        if (!marker || !installed(data, staged)) return fail(error, L"Topper inventory verification failed.");
+    } else {
+        // Stern's square product photo includes the cabinet below the topper.
+        // Crop locally at original resolution. The LCD is relative to this crop.
+        Gdiplus::Bitmap source((stage / venom.file).c_str());
+        std::unique_ptr<Gdiplus::Bitmap> frame(source.Clone(90, 259, 810, 308, PixelFormat24bppRGB));
+        constexpr CLSID png{0x557cf406,0x1a04,0x11d3,{0x9a,0x73,0,0,0xf8,0x1e,0xf3,0x2e}};
+        if (!frame || frame->Save((stage / L"frame.png").c_str(), &png, nullptr) != Gdiplus::Ok)
+            return fail(error, L"Could not prepare the Venom topper frame.");
+    }
+    if (progress && !progress(L"Saving the topper", 99)) return false;
+    if (fs::is_directory(dest, ec) && fs::is_empty(dest, ec)) fs::remove(dest, ec);
+    renameArtworkDirectory(stage, dest, ec);
+    if (ec) return fail(error, L"Could not save the topper. Existing artwork was preserved.");
+    cleanup.directory.clear();
+    return true;
 }
 
 bool install(const fs::path &data, const Pack &pack, const fs::path &archive,

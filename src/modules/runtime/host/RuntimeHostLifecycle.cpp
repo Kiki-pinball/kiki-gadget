@@ -334,6 +334,12 @@ bool RuntimeHost::start(const PortablePaths &paths,
     if (rom_launch::runtimeOptionEnabled(runtimeOptions, rom_launch::RuntimeOption::InsiderConnected))
         options.flags |= KIKI_HOST_OPTION_ONLINE;
     options.topper = rom_launch::runtimeOptionEnabled(runtimeOptions, rom_launch::RuntimeOption::Topper) ? 2 : 1;
+    topperFitted_ = options.topper == 2;
+    chestEnabled_ = DndTopperMotor::supported(profileId_, topperFitted_);
+    chest_ = {};
+    chest_.last = GetTickCount64();
+    chestEndpoint_ = -1;
+    chestApplied_ = -2;
     const auto loadAt = GetTickCount64();
     auto status = engine_->open(options);
     runtime_ = session_ = engine_->session();
@@ -403,8 +409,10 @@ bool RuntimeHost::setPaused(bool paused) {
 
 void RuntimeHost::stop() {
     pauseCall_ = nullptr;
-    paused_ = false;
     stopOutputAcquisition();
+    paused_ = false;
+    chestEnabled_ = topperFitted_ = false;
+    chestEndpoint_ = -1;
     observedRunning_ = false;
     stopDisplayAcquisition();
     runRomRequestedAt_ = 0;

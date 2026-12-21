@@ -1,5 +1,6 @@
 #include "KikiGadgetOperations.h"
 #include "modules/launchpad/artwork/ArtworkDownload.h"
+#include "modules/launchpad/backglass/TopperInstall.h"
 #include "modules/launchpad/artwork/InsiderArtworkDownload.h"
 #include <optional>
 #include "../modules/game_library/paths/NearbyFolder.h"
@@ -19,14 +20,15 @@ void startArtwork(AppState *state, kiki::native::artwork::Pack pack,
                   const std::wstring &title, const std::wstring &archive,
                   std::function<void()> continuation, bool background,
                   std::optional<kiki::native::insider_artwork::Request> direct = {},
-                  HWND owner = nullptr) {
+                  HWND owner = nullptr,
+                  std::optional<kiki::native::artwork::PublicTopper> photos = {}) {
     using namespace kiki::native;
     if (state->artworkRunning.load()) {
         appendStatus(state, L"An artwork download is already running. Try again when it finishes.");
         return;
     }
     state->artworkBackground = background;
-    state->downloadingDndTopper = std::wstring_view(pack.id) == artwork::dnd_topper.id;
+    state->downloadingDndTopper = pack.id && std::wstring_view(pack.id) == artwork::dnd_topper.id;
     if (state->artworkWorker.joinable()) state->artworkWorker.join();
     state->artworkCancel.store(false);
     state->artworkRunning.store(true);
@@ -43,7 +45,7 @@ void startArtwork(AppState *state, kiki::native::artwork::Pack pack,
         return;
     }
     const auto data = state->paths.dataRoot;
-    state->artworkWorker = std::thread([state, pack, archive, direct, data]() {
+    state->artworkWorker = std::thread([state, pack, archive, direct, data, photos]() {
         auto result = std::make_unique<ArtworkWorkResult>();
         auto last = GetTickCount64();
         std::wstring phase;
@@ -61,7 +63,10 @@ void startArtwork(AppState *state, kiki::native::artwork::Pack pack,
         };
         result->insider = direct.has_value();
         try {
-            if (direct) {
+            if (photos) {
+                result->venom = *photos == artwork::PublicTopper::Venom;
+                result->ok = artwork::prepareTopper(data, *photos, &result->message, progress);
+            } else if (direct) {
                 const auto outcome = insider_artwork::download(data, *direct, progress);
                 result->ok = outcome.complete();
                 result->saved = outcome.saved;
@@ -133,6 +138,40 @@ void requestSternAvatars(AppState *state, HWND owner, std::function<void()> refr
         insider_artwork::Request{insider_artwork::Kind::Avatars, {}}, owner);
 }
 
+void requestVenomTopperArtwork(AppState *state) {
+    using namespace kiki::native;
+    const auto *table = selectedSimpleTable(state);
+    if (!table) return;
+    const auto file = selectedTableFile(state, *table);
+    const bool folder = companion_files::folderNamesPreferred(file, tableCompanionMode(state, file));
+    const auto frame = std::filesystem::path(state->paths.dataRoot) / L"assets/venom_topper/frame.png";
+    auto apply = [state, file, folder, frame]() {
+        std::wstring error;
+        if (!file.empty() && regularFile(file) && !backglass::topperImageInstalled(file)) {
+            const auto target = backglass::topperImagePathFor(file, L".png", folder);
+            if (regularFile(target) || !state->managedVpxLease.tableIni.empty()) {
+                appendStatus(state, L"Venom is ready for Run ROM. Existing files and active VPX sessions were left alone.");
+                return;
+            }
+            if (!backglass::installTopperImage(frame.wstring(), file,
+                    "[Plugin.Kiki]\nTopperScreenRect=358,110,95,146\nTopperScreenRotation=90\n",
+                    nullptr, &error, folder)) {
+                notice::show(state->window, error.c_str(), L"Venom topper was not linked", MB_OK | MB_ICONWARNING);
+                return;
+            }
+        }
+        appendStatus(state, L"Venom topper artwork is ready for Run ROM.");
+        refreshSelectedTopperState(state);
+    };
+    if (regularFile(frame.wstring())) { apply(); return; }
+    if (choice::showConfirmation(state->window, L"Venom topper", L"Prepare the live Venom topper?",
+        L"Gadget downloads one photo from Stern and prepares the screen frame on this PC. Existing table images are kept.",
+        {choice::fileAction(1, ui_style::setup::Mark::Download, L"Download from Stern", L"Save for offline play")},
+        L"Not now", dialogTheme(state)) != 1) return;
+    startArtwork(state, {}, L"Venom topper", {}, std::move(apply), false, {}, nullptr,
+                 artwork::PublicTopper::Venom);
+}
+
 void requestDndTopperArtwork(AppState *state, bool background) {
     using namespace kiki::native;
     state->artworkInstalled.dndTopper = artwork::installed(state->paths.dataRoot, artwork::dnd_topper);
@@ -148,26 +187,24 @@ void requestDndTopperArtwork(AppState *state, bool background) {
     state->dndTopperDownloadPending = false;
     std::wstring archive;
     if (background && !state->sharedAccess) return;
+    std::optional<artwork::PublicTopper> photos;
     if (!background) {
-        int pick = 2;
-        if (state->sharedAccess) {
-            pick = choice::show(state->window, L"D&D topper artwork",
-                L"Download the topper photos once",
-                std::to_wstring((artwork::dnd_topper.bytes + 1048575) / 1048576) +
-                    L" MB from Google Drive, saved for offline use and future Gadget updates.",
-                {choice::fileAction(1, ui_style::setup::Mark::Download, L"Download", L"Install the D&D topper photos"),
-                 choice::fileAction(2, ui_style::setup::Mark::Archive, L"Import downloaded ZIP", L"Use a pack copied from another computer"),
-                 choice::fileAction(3, ui_style::setup::Mark::Later, L"Not now", L"Keep your choice and download later")},
-                1, dialogTheme(state));
-        }
-        if (pick != 1 && pick != 2) return;
+        const int pick = choice::show(state->window, L"D&D topper artwork",
+            L"Download the topper photos once",
+            L"Three photos from Flip N Out Pinball (51 MB), saved for offline play.",
+            {choice::fileAction(1, ui_style::setup::Mark::Download, L"Download photos", L"No sign-in needed"),
+             choice::fileAction(2, ui_style::setup::Mark::Archive, L"Import downloaded ZIP", L"Use a pack copied from another computer"),
+             choice::fileAction(3, ui_style::setup::Mark::Later, L"Not now", L"Keep your choice and download later")},
+            1, dialogTheme(state));
+        if (pick == 1) photos = artwork::PublicTopper::Dungeons;
+        else if (pick != 2) return;
         if (pick == 2) {
             archive = choosePath(state->window, false, L"Choose the D&D topper artwork ZIP",
                 {nearby::shellDownloadsFolder(), L"Artwork packs", L"*.zip"});
             if (archive.empty()) return;
         }
     }
-    startArtwork(state, artwork::dnd_topper, L"D&D topper artwork", archive, {}, background);
+    startArtwork(state, artwork::dnd_topper, L"D&D topper artwork", archive, {}, background, {}, nullptr, photos);
 }
 
 void finishArtwork(AppState *state, std::unique_ptr<ArtworkWorkResult> result) {
@@ -213,7 +250,7 @@ void finishArtwork(AppState *state, std::unique_ptr<ArtworkWorkResult> result) {
             state->artworkInstalled.dndTopper = kiki::native::artwork::installed(
                 state->paths.dataRoot, kiki::native::artwork::dnd_topper);
             appendStatus(state, L"D&D topper photos are ready for the next launch.");
-        } else {
+        } else if (!result->venom) {
             ++state->insiderArtworkRevision;
             refreshArtworkInstalledState(state);
             showLaunchpad(state);
@@ -225,7 +262,8 @@ void finishArtwork(AppState *state, std::unique_ptr<ArtworkWorkResult> result) {
         if (state->artworkBackground) {
             appendStatus(state, L"D&D topper download failed. Your topper choice is saved; open Topper to retry. " + result->message);
         } else kiki::native::notice::show(state->window,
-            (result->message + L"\r\n\r\nYou can retry or import the matching ZIP.").c_str(),
+            (result->message + (result->venom ? L"\r\n\r\nOpen Topper to retry." :
+                L"\r\n\r\nYou can retry or import the matching ZIP.")).c_str(),
             L"Artwork was not installed", MB_OK | MB_ICONWARNING);
     }
     if (state->dndTopperDownloadPending) {

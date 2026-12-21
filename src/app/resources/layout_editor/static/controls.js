@@ -141,6 +141,7 @@
   }
 
   document.addEventListener('keydown', function (event) {
+    if (document.getElementById('drawing-progress').open) return;
     if (state.view !== 'editor') return;
     if (/^(INPUT|SELECT|TEXTAREA)$/.test(event.target.tagName)) return;
     var mod = event.ctrlKey || event.metaKey;

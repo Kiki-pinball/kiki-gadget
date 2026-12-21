@@ -4,6 +4,9 @@
 
 namespace kiki::native::artwork {
 using Progress = std::function<bool(const std::wstring &, unsigned)>;
+enum class PublicTopper { Dungeons, Venom };
+bool prepareTopper(const std::filesystem::path &data, PublicTopper game,
+                   std::wstring *error, const Progress &progress);
 #ifdef KIKI_LATEST_FOLDER_URL
 inline constexpr wchar_t folderUrl[] = KIKI_LATEST_FOLDER_URL;
 #else

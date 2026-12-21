@@ -13,6 +13,7 @@ void requestSternAvatars(AppState *state, HWND owner, std::function<void()> refr
 void logStartupStage(AppState *state, const wchar_t *stage);
 void refreshArtworkInstalledState(AppState *state);
 void requestDndTopperArtwork(AppState *state, bool background);
+void requestVenomTopperArtwork(AppState *state);
 void downloadEnabledTopperArtwork(AppState *state);
 void finishArtwork(AppState *state, std::unique_ptr<ArtworkWorkResult> result);
 

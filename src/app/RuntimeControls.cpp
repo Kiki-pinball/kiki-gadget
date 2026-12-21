@@ -58,22 +58,22 @@ void syncToolkitToggle(AppState *state) {
     InvalidateRect(button, nullptr, TRUE);
 }
 
-/* "2nd Screen: On" mirrors the Second Screen window, which exists only while
- * a running ROM publishes a second physical screen. The toggle joins the
- * launchpad's dock row when that screen appears and leaves with it, so the
- * row is re-laid out on that change and the label on every change. */
+/* Run ROM owns one dock slot. A loaded topper can change its action
+ * without changing window visibility, e.g. Venom's screen-only mode. */
 void syncSecondScreenToggle(AppState *state) {
     if (!state) return;
     const bool available = state->workspaceWindows.secondScreenAvailable();
     const bool on = available && state->workspaceWindows.secondScreenVisible();
+    const auto action = available ? state->workspaceWindows.secondScreenAction() : L"2nd Screen: Off";
     if (available == state->secondScreenAvailable &&
-        on == state->secondScreenOn)
+        on == state->secondScreenOn && action == state->secondScreenAction)
         return;
     const bool availabilityChanged = available != state->secondScreenAvailable;
     state->secondScreenAvailable = available;
     state->secondScreenOn = on;
     HWND button = GetDlgItem(state->window, IdSimpleSecondScreen);
-    SetWindowTextW(button, on ? L"2nd Screen: On" : L"2nd Screen: Off");
+    state->secondScreenAction = action;
+    SetWindowTextW(button, action);
     SetWindowLongPtrW(button, GWLP_USERDATA, on ? 1 : 0);
     InvalidateRect(button, nullptr, TRUE);
     if (availabilityChanged) {

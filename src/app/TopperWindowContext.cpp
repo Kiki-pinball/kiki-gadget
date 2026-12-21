@@ -4,6 +4,7 @@
 
 #include "../modules/launchpad/backglass/BackglassWindow.h"
 #include "../modules/launchpad/backglass/TopperInstall.h"
+#include "modules/launchpad/artwork/DndTopperArtwork.h"
 
 namespace kiki::gadget_app {
 
@@ -117,6 +118,14 @@ void showSelectedGameTopper(AppState *state) {
         refreshSelectedTopperState(state);
     };
     if (context.tablePath.empty()) {
+        const auto profile = selectedTableProfileId(state, *table);
+        if (selectedRomReady(state) && (kiki::native::artwork::needsDndTopperPhotos(profile) ||
+                                        kiki::native::artwork::venomTopper(profile))) {
+            // ROM-only games have no VPX sidecar or media collection to manage.
+            if (state->selectedTopperOn) showGameRuntimeOptionsWindow(state);
+            else activateSelectedKikiTopper(state);
+            return;
+        }
         kiki::native::notice::show(
             state->window,
             L"Choose this game's .vpx table first; a topper is installed "

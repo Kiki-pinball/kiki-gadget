@@ -56,7 +56,8 @@ public:
     void setGameScope(const std::wstring &scope, const std::wstring &title,
                       const std::wstring &tableDirectory = {},
                       const std::wstring &runtimeIdentity = {},
-                      const LaunchSettings &gameSettings = {});
+                      const LaunchSettings &gameSettings = {},
+                      const std::wstring &tableFile = {});
     void setRuntime(RuntimeHost *runtime);
     std::wstring actOnPlayer(ic_player_window::PlayerAction action, const std::string &uuid);
     void setAvatarDownload(ic_player_window::AvatarDownload download);
@@ -83,8 +84,7 @@ public:
     // True while a running ROM publishes a second physical screen.
     bool secondScreenAvailable() const;
     bool secondScreenVisible() const;
-    // The Second Screen window follows the Toolkit press rule: show, bring to
-    // the front, or hide only when it is already in front.
+    const wchar_t *secondScreenAction() const;
     void toggleSecondScreen();
     void refresh(bool displayChanged = false);
     void releaseSwitches();

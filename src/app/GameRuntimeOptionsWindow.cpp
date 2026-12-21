@@ -4,6 +4,7 @@
 #include "KikiGadgetOperations.h"
 #include "GameRuntimeChoices.h"
 #include "modules/launchpad/backglass/TopperInstall.h"
+#include "modules/launchpad/artwork/DndTopperArtwork.h"
 #include "modules/runtime/launch/RomLaunch.h"
 #include "modules/workspace/shell/DialogChrome.h"
 #include "modules/workspace/tooling/PlayfieldBundleResources.h"
@@ -217,7 +218,13 @@ bool saveGameRuntimeOptions(HWND window, GameRuntimeOptionsContext *context) {
             kiki::native::workbench::findGameSelection(state->workbench,
                                                        context->identity));
     state->workspaceWindows.refresh();
-    downloadEnabledTopperArtwork(state);
+    const auto profile = selectedTableProfileId(state, *table);
+    if (context->topperSource == L"kiki" && (tableFile.empty() || !state->sharedAccess) &&
+        kiki::native::artwork::venomTopper(profile))
+        requestVenomTopperArtwork(state);
+    else if (context->topperSource == L"kiki" && kiki::native::artwork::needsDndTopperPhotos(profile))
+        requestDndTopperArtwork(state, false);
+    else downloadEnabledTopperArtwork(state);
     refreshSelectedTopperState(state);
     return true;
 }
@@ -352,6 +359,8 @@ void showGameRuntimeOptionsWindow(AppState *state) {
         kiki::native::backglass::topperImageInstalled(tableFile) &&
         !kiki::native::backglass::staticTopperImageInstalled(tableFile);
     const std::wstring profile = selectedTableProfileId(state, *table);
+    if ((tableFile.empty() || !state->sharedAccess) && kiki::native::artwork::venomTopper(profile))
+        context->topperLedAvailable = true;
     if (!context->topperLedAvailable && !profile.empty()) {
         const kiki::native::playfield_bundles::OverlayProvider provider(
             &kiki::native::playfield_bundles::applicationProvider(),

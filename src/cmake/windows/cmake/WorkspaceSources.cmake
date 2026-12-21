@@ -30,6 +30,7 @@ set(KIKI_WORKSPACE_WINDOW_SOURCES
   ../../app/workspace/WorkspaceRemoteSummaryPainting.cpp
   ../../app/workspace/WorkspaceRomDisplay.cpp
   ../../app/workspace/WorkspaceRomPainting.cpp
+  ../../app/workspace/DndPhotoScene.cpp
   ../../modules/workspace/presentation/RomFramePainting.cpp
   ../../app/workspace/WorkspaceSwitchActions.cpp
   ../../app/workspace/WorkspaceSwitchCommands.cpp

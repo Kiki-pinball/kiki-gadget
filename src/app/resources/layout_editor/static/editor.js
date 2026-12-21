@@ -329,14 +329,40 @@
     return out;
   }
 
+  var progress = element('drawing-progress');
+  function closeProgress() {
+    if (progress.open) progress.close();
+  }
+  function drawingError(payload, message) {
+    closeProgress();
+    var retry = element('retry-drawing');
+    retry.title = message;
+    retry.onclick = function () {
+      if (state.payload !== payload) return;
+      retry.hidden = true;
+      announce('');
+      var overlay = payload.overlays[state.overlay];
+      if (overlay.manual_drawing && !overlay.artwork) prepareDrawing(payload);
+      else showImage(payload, state.overlay);
+    };
+    retry.hidden = false;
+    announce(message, 'error');
+  }
   function showImage(payload, index) {
     var image = new Image();
     image.onload = function () {
       if (state.payload !== payload || state.overlay !== index) return;
+      closeProgress();
       // The grid already has the exact aspect ratio. Keep pan, zoom and selection.
       surface.image = image;
       surface.aspect = image.width / image.height;
       renderAll();
+    };
+    image.onerror = function () {
+      if (state.payload !== payload || state.overlay !== index) return;
+      var overlay = payload.overlays[index];
+      if (overlay.manual_drawing && !window.lite) overlay.artwork = false;
+      drawingError(payload, 'The playfield image could not be displayed. Retry drawing to load it again.');
     };
     image.src = (window.lite && window.lite.images && window.lite.images[index]) || '/api/artwork?game=' +
       encodeURIComponent(payload.game_id) + '&overlay=' + index;
@@ -344,14 +370,21 @@
 
   function prepareDrawing(payload) {
     // WebKit Lite consumes the local cache without a loopback server.
-    if (window.lite || payload.drawingPending || state.payload !== payload) return;
+    if (window.lite || state.payload !== payload) return;
+    element('drawing-game').textContent = payload.game_id.replace(/_/g, ' ');
+    var stage = element('drawing-stage');
+    stage.textContent = 'Getting the service manual and creating the schematic on this PC. The first visit may take a minute.';
+    if (!progress.open) progress.showModal();
+    if (payload.drawingPending) return;
     var retry = element('retry-drawing');
     retry.hidden = true;
     payload.drawingPending = true;
     var query = '?game=' + encodeURIComponent(payload.game_id);
     request('/api/diagram' + query, {method: 'POST', headers: {'X-Kiki-Diagram': '1'}})
       .then(function () {
-        if (state.payload === payload) return request('/api/bundle' + query);
+        if (state.payload !== payload) return;
+        stage.textContent = 'Checking the saved schematic…';
+        return request('/api/bundle' + query);
       })
       .then(function (updated) {
         if (state.payload !== payload || !updated) return;
@@ -360,20 +393,22 @@
           var next = updated.overlays[i];
           if (next && next.image === overlay.image && next.artwork) overlay.artwork = true;
         });
+        if (!payload.overlays[state.overlay].manual_drawing) return;
         if (!payload.overlays[state.overlay].artwork)
           throw new Error('Drawing unavailable for this layout.');
+        stage.textContent = 'Opening the schematic…';
         showImage(payload, state.overlay);
       })
       .catch(function (error) {
-        if (state.payload !== payload || payload.overlays[state.overlay].artwork) return;
-        retry.title = error.message;
-        retry.onclick = function () { prepareDrawing(payload); };
-        retry.hidden = false;
+        if (state.payload !== payload || !payload.overlays[state.overlay].manual_drawing ||
+            payload.overlays[state.overlay].artwork) return;
+        drawingError(payload, error.message);
       })
       .finally(function () { payload.drawingPending = false; });
   }
 
   function loadOverlay(index) {
+    closeProgress();
     element('retry-drawing').hidden = true;
     state.overlay = index;
     state.selected = null;
@@ -410,6 +445,7 @@
     var requestId = ++bundleRequest;
     var before = JSON.stringify(state.working);
     if (!refreshSaved) {
+      closeProgress();
       element('retry-drawing').hidden = true;
       state.gameId = gameId;
       state.payload = null; state.selected = null; state.working = []; state.baseline = '';

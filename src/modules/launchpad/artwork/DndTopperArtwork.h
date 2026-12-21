@@ -4,6 +4,11 @@
 
 namespace kiki::native::artwork {
 
+inline bool venomTopper(std::wstring_view profile) {
+    const auto model = profile.substr(0, profile.find(L'/'));
+    return model == L"VENOM_LE" || model == L"VENOM_PRO";
+}
+
 inline bool needsDndTopperPhotos(std::wstring_view profile) {
     return profile.substr(0, profile.find(L'/')) == L"DUNGEONS_AND_DRAGONS_LE";
 }

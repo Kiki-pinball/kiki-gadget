@@ -26,8 +26,41 @@ namespace kiki::native {
 
 using namespace detail;
 
+// Only the local ROM owns these contacts. VPX has its own table mechanism.
+// The acquisition lock serializes this with synchronous diagnostic drains.
+void RuntimeHost::serviceChest() {
+    const auto now = GetTickCount64();
+    if (now - chest_.last < 10) return;
+    kiki_host_signal signals[128]{};
+    uint32_t count = 0;
+    for (int batch = 0; batch < 16; ++batch) {
+        const auto rc = engine_->api().read_signals(session_, signals, 128, sizeof(signals[0]), &count);
+        // A quiet queue is not a stop command. The last signed drive stays
+        // in force until the board publishes a change, just as in VPX.
+        if (rc == KIKI_HOST_END || rc == KIKI_HOST_BUSY) break;
+        if (rc != KIKI_HOST_OK || count > 128) { chest_.demand = 0; break; }
+        for (uint32_t i = 0; i < count; ++i)
+            if (signals[i].kind == KIKI_OUTPUT_MOTOR && signals[i].number == 403)
+                chest_.demand = static_cast<int32_t>(signals[i].value);
+        if (count < 128) break;
+    }
+    if (chestApplied_ == -2) chest_.last = now;
+    chest_.advance(now, paused());
+    const int endpoint = chest_.endpoint();
+    if (endpoint == chestApplied_ || paused()) return;
+    // Open the departing contact before closing the arriving contact.
+    static constexpr const char *ids[] = {"T3", "T1", "T2"};
+    for (int i = 0; i < 3; ++i)
+        if (i != endpoint && (chestApplied_ == -2 || i == chestApplied_) &&
+            engine_->api().set_switch_id(session_, ids[i], 0) != KIKI_HOST_OK) return;
+    if (endpoint >= 0 && engine_->api().set_switch_id(session_, ids[endpoint], 1) != KIKI_HOST_OK) return;
+    chestApplied_ = endpoint;
+    if (endpoint >= 0) chestEndpoint_ = endpoint;
+}
+
 void RuntimeHost::acquireElectricalOutputs() {
     if (!running() || !api_.pollDevbus) return;
+    if (chestEnabled_) serviceChest();
     drainRuntimeOutputs(api_, runtime_, [this](const kiki_coil_event_t &coil) {
         if (startupTiming_ && coil.value)
             startupTiming_->event(true, std::to_string(coil.manual_id), coil.value, coil.duration_ms);

@@ -8,8 +8,9 @@ drawing has its own model key and stays separate from the LE.
 ## Get a drawing
 
 Open a supported playfield in Windows Full or Lite. The device grid is ready
-immediately. Gadget prepares the drawing in the background and displays it
-without resetting your edits, selection, zoom or pan. If the network is
+immediately. On the first visit, a progress dialog tracks preparation, verification
+and display. Choose **Continue in background** to use the grid while Gadget
+works. Loading a drawing preserves edits, selection, zoom and pan. If the network is
 unavailable, keep using the grid and choose **Retry drawing** later.
 
 Each Windows EXE includes [Python and the extractor](../../../third_party/playfield/SOURCES.md).

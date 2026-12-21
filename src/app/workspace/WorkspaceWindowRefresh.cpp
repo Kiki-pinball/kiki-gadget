@@ -1,11 +1,12 @@
 #include "WorkspaceWindowOperations.h"
+#include "LiveTopper.h"
 
 namespace kiki::native::workspace {
 
 void Windows::refresh(bool displayChanged) {
     impl_->performance.refresh(impl_->settings ? impl_->settings->launchpadPalette : L"purple");
     refreshLayoutViews(impl_.get());
-    if (!anyVisible()) return;
+    if (!anyVisible() && !impl_->liveTopper) return;
     auto *display = impl_->context(Kind::Rom);
     if (display->window && display->romControls && (!localRomActive(display) ||
         display->romControlsSession != impl_->runtime->sessionId()))
@@ -37,6 +38,11 @@ void Windows::refresh(bool displayChanged) {
             runtimeSessionId && impl_->runtime && impl_->runtime->running()
                 ? GetTickCount64() : 0;
         impl_->secondDisplayAutoShown = false;
+        impl_->liveTopper.reset();
+        impl_->liveTopperReady = false;
+        impl_->nextTopperCheck = 0;
+        impl_->bareScreen = false;
+        impl_->topperLoadReported = false;
         for (auto &context : impl_->contexts) {
             context.heldSwitches.clear();
             context.pulsingSwitches.clear();
@@ -50,13 +56,55 @@ void Windows::refresh(bool displayChanged) {
                 InvalidateRect(context.window, nullptr, FALSE);
         }
     }
-    // Open the second-display window the first time a title publishes a second
-    // physical screen (Star Wars LE 2017's playfield LCD, Stranger Things'
-    // projector). The window opens only while the ROM window is visible, and
+    const auto now = GetTickCount64();
+    auto &topper = impl_->liveTopper;
+    if (impl_->runtime && impl_->runtime->running() && impl_->runtime->hasFittedTopper() && impl_->paths) {
+        if (!topper && now >= impl_->nextTopperCheck) {
+            impl_->nextTopperCheck = now + 2000;
+            const auto profile = impl_->runtime->profileId();
+            const bool dnd = artwork::needsDndTopperPhotos(profile);
+            const std::filesystem::path data(impl_->paths->dataRoot);
+            std::error_code ec;
+            if ((dnd && std::filesystem::is_regular_file(data / L"assets/dnd_topper/.complete", ec)) ||
+                artwork::venomTopper(profile)) {
+                try {
+                    auto next = std::make_shared<LiveTopper>();
+                    next->dnd = dnd;
+                    next->loading = std::async(std::launch::async, LiveTopper::load, data, dnd, impl_->topperTable);
+                    topper = std::move(next);
+                } catch (const std::exception &) {
+                    impl_->logLine(L"Could not start the topper artwork reader.");
+                }
+            }
+        }
+        const HWND display = impl_->context(Kind::SecondDisplay)->window;
+        const bool visible = display && IsWindowVisible(display) && !IsIconic(display);
+        if (topper && topper->update(impl_->runtime, now, visible)) {
+            impl_->liveTopperReady = topper->ready();
+            if (!impl_->liveTopperReady) {
+                if (!impl_->topperLoadReported)
+                    impl_->logLine(L"No usable live topper frame. Keeping the ROM display available.");
+                impl_->topperLoadReported = true;
+                topper.reset();
+                impl_->nextTopperCheck = now + 10000;
+            } else if (!topper->announced) {
+                topper->announced = true;
+                impl_->logLine(topper->dnd ? L"D&D live chest and lighting ready." :
+                    L"Venom live frame ready: " + topper->scene.framePath);
+            }
+            if (visible) InvalidateRect(display, nullptr, FALSE);
+        }
+    } else if (topper) {
+        topper.reset();
+        impl_->liveTopperReady = false;
+        const auto window = impl_->context(Kind::SecondDisplay)->window;
+        if (window) InvalidateRect(window, nullptr, FALSE);
+    }
+    // Show a live topper or secondary display only while the ROM is visible, and
     // only once per session, so the user can close it and keep it closed.
     if (impl_->runtime && impl_->runtime->running() &&
         !impl_->secondDisplayAutoShown &&
-        impl_->runtime->secondaryDisplaySnapshot()) {
+        impl_->secondScreenAvailable()) {
         Context *rom = impl_->context(Kind::Rom);
         if (rom->window && IsWindowVisible(rom->window)) {
             impl_->secondDisplayAutoShown = true;
@@ -104,6 +152,9 @@ void Windows::refresh(bool displayChanged) {
                 const bool twoScreens = impl_->secondScreenAvailable();
                 HWND secondScreen =
                     GetDlgItem(context.window, IdPaletteSecondScreen);
+                if (secondScreen && twoScreens)
+                    setTextIfChanged(secondScreen, impl_->liveTopperReady ?
+                        impl_->secondScreenAction() : L"Second Screen");
                 if (secondScreen &&
                     (IsWindowVisible(secondScreen) != FALSE) != twoScreens) {
                     ShowWindow(secondScreen, twoScreens ? SW_SHOW : SW_HIDE);
@@ -190,7 +241,8 @@ void Windows::refresh(bool displayChanged) {
             } else if (context.kind == Kind::Playtests) {
                 servicePlaytest(&context);
                 refreshCheckpointControls(&context);
-            } else if (context.kind == Kind::SecondDisplay) {
+            } else if (context.kind == Kind::SecondDisplay &&
+                       !(topper && topper->dnd && impl_->liveTopperReady)) {
                 const auto snapshot = impl_->runtime
                     ? impl_->runtime->secondaryDisplaySnapshot() : nullptr;
                 const std::uint64_t sequence =

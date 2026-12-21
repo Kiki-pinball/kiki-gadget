@@ -1,9 +1,13 @@
 #include "WorkspaceWindowOperations.h"
+#include "TopperDisplay.h"
+#include "modules/launchpad/artwork/DndTopperArtwork.h"
 #include "modules/workspace/presentation/ToolkitButtonPress.h"
 
 namespace kiki::native::workspace {
 
 bool gameHasTopper(const Windows::Impl *owner) {
+    if (owner && (artwork::needsDndTopperPhotos(owner->playfieldSettings.profileId) ||
+                  artwork::venomTopper(owner->playfieldSettings.profileId))) return true;
     if (!owner || owner->gameTitle == L"No table selected") return false;
     playfield::Layout layout;
     std::wstring ignored;
@@ -22,7 +26,9 @@ void Windows::setGameScope(const std::wstring &scope,
                            const std::wstring &title,
                            const std::wstring &tableDirectory,
                            const std::wstring &runtimeIdentity,
-                           const LaunchSettings &gameSettings) {
+                           const LaunchSettings &gameSettings,
+                           const std::wstring &tableFile) {
+    impl_->topperTable = tableFile;
     const std::wstring nextScope = scope.empty() ? L"global" : scope;
     const std::wstring nextTitle = title.empty() ? L"No table selected" : title;
     const auto &previous = impl_->playfieldSettings;
@@ -203,7 +209,8 @@ void toggleTool(Windows::Impl *owner, ToolWindow window) {
 
     const Kind kind = static_cast<Kind>(static_cast<int>(Kind::Switches) +
                                         static_cast<int>(window));
-    owner->toggle(kind);
+    if (kind == Kind::SecondDisplay && owner->liveTopperReady) owner->cycleScreen();
+    else owner->toggle(kind);
 }
 
 void Windows::toggleTool(ToolWindow window) {
@@ -223,8 +230,34 @@ bool Windows::secondScreenVisible() const {
     return screen->window && IsWindowVisible(screen->window);
 }
 
+const wchar_t *Windows::Impl::secondScreenAction() {
+    const bool shown = IsWindowVisible(context(Kind::SecondDisplay)->window);
+    if (!liveTopperReady || !runtime) return shown ? L"2nd Screen: On" : L"2nd Screen: Off";
+    return actionLabel(topperAction(shown, artwork::venomTopper(runtime->profileId()), bareScreen));
+}
+
+const wchar_t *Windows::secondScreenAction() const {
+    return impl_->secondScreenAction();
+}
+
+void Windows::Impl::cycleScreen() {
+    if (!secondScreenAvailable()) return;
+    if (!liveTopperReady) { toggle(Kind::SecondDisplay); return; }
+    auto *screen = context(Kind::SecondDisplay);
+    secondDisplayAutoShown = true;
+    const auto action = topperAction(IsWindowVisible(screen->window),
+                                     artwork::venomTopper(runtime->profileId()), bareScreen);
+    bareScreen = action == DisplayAction::ScreenOnly;
+    if (action == DisplayAction::ShowTopper) show(Kind::SecondDisplay);
+    else if (!bareScreen) {
+        savePlacement(screen);
+        ShowWindow(screen->window, SW_HIDE);
+    }
+    if (screen->window) InvalidateRect(screen->window, nullptr, FALSE);
+}
+
 void Windows::toggleSecondScreen() {
-    impl_->toggle(Kind::SecondDisplay);
+    impl_->cycleScreen();
 }
 
 }  // namespace kiki::native::workspace

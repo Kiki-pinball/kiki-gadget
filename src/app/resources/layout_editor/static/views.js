@@ -260,6 +260,18 @@
       action(button.dataset.replay);
     });
   });
+  // A single failed device sample must not blank every lamp. Bound the
+  // grace period even if the server keeps returning identical error JSON.
+  var lastLiveAt = -Infinity;
+  function transientLampGap(frame, now) {
+    var prior = state.frame;
+    if (state.view !== 'lights') return false;
+    if (frame.connected) lastLiveAt = now;
+    return !frame.connected && frame.status === 'invalid state' &&
+      prior && prior.connected && prior.profile === frame.profile &&
+      prior.inventory && frame.inventory && prior.inventory.token &&
+      prior.inventory.token === frame.inventory.token && now - lastLiveAt < 300;
+  }
   function poll() {
     if (busy || document.hidden) return;
     syncScope();
@@ -269,8 +281,9 @@
     fetch(endpoint('/api/view-state')).then(function (r) { if (!r.ok) throw new Error('No view connection'); return r.text(); })
       .then(function (text) {
         if (revision !== scopeRevision) return;
-        if (text === last) return;
-        last = text; state.frame = JSON.parse(text);
+        var frame = JSON.parse(text);
+        if (transientLampGap(frame, performance.now()) || text === last) return;
+        last = text; state.frame = frame;
         if (window.LayoutDiagnostics && window.LayoutDiagnostics.active() && !window.LayoutDiagnostics.playfield()) refresh();
         else app.renderAll();
       }).catch(function () {

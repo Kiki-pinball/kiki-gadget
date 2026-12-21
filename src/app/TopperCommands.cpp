@@ -41,6 +41,7 @@ bool selectedKikiLedTopper(AppState *state) {
     if (!table) return false;
     const std::wstring profile = selectedTableProfileId(state, *table);
     if (profile.empty()) return false;
+    if (!state->sharedAccess && kiki::native::artwork::venomTopper(profile)) return true;
     const kiki::native::playfield_bundles::OverlayProvider provider(
         &kiki::native::playfield_bundles::applicationProvider(),
         (std::filesystem::path(state->paths.dataRoot) / L"playfield-layouts")
@@ -97,7 +98,9 @@ void refreshSelectedTopperState(AppState *state) {
         }
         const bool photosReady = !kiki::native::artwork::needsDndTopperPhotos(
             selectedTableProfileId(state, *table)) || state->artworkInstalled.dndTopper;
-        const bool kikiReady = photosReady && selectedKikiLedTopper(state) &&
+        const bool hasFrame = !kiki::native::artwork::venomTopper(selectedTableProfileId(state, *table)) ||
+            kiki::native::backglass::topperImageInstalled(tableFile);
+        const bool kikiReady = photosReady && hasFrame && selectedKikiLedTopper(state) &&
             kiki::native::rom_launch::effectiveRuntimeOption(
                 state->workbench, selection,
                 kiki::native::rom_launch::RuntimeOption::Topper);
@@ -110,6 +113,15 @@ void refreshSelectedTopperState(AppState *state) {
             on = on && kiki::native::pinfusion::topperRendererAvailable(
                 state->setupSelections.selectedVpxExecutable,
                 kiki::native::managed_vpx::existingTableSidecar(tableFile), ini);
+    }
+    if (table && tableFile.empty()) {
+        const auto profile = selectedTableProfileId(state, *table);
+        const auto *selection = gameSelection(state, *table, false);
+        const bool photos = (kiki::native::artwork::needsDndTopperPhotos(profile) && state->artworkInstalled.dndTopper) ||
+            (kiki::native::artwork::venomTopper(profile) && kiki::native::regularFile(
+                (std::filesystem::path(state->paths.dataRoot) / L"assets/venom_topper/frame.png").wstring()));
+        on = photos && kiki::native::rom_launch::effectiveRuntimeOption(
+            state->workbench, selection, kiki::native::rom_launch::RuntimeOption::Topper);
     }
     state->selectedTopperOn = on;
     if (HWND button = GetDlgItem(state->window, kMaintainTopper)) {
@@ -156,9 +168,12 @@ void activateSelectedKikiTopper(AppState *state) {
             state->workbench,
             kiki::native::workbench::findGameSelection(
                 state->workbench, selection->identity));
-    ensureVpxTopperWindowOn(state);
+    const bool romOnly = selectedTableFile(state, *table).empty();
+    if (!romOnly) ensureVpxTopperWindowOn(state);
     if (kiki::native::artwork::needsDndTopperPhotos(selectedTableProfileId(state, *table)))
         requestDndTopperArtwork(state, false);
+    else if ((romOnly || !state->sharedAccess) && kiki::native::artwork::venomTopper(selectedTableProfileId(state, *table)))
+        requestVenomTopperArtwork(state);
     refreshSelectedTopperState(state);
 }
 

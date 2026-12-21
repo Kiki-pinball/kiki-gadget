@@ -156,7 +156,8 @@ HWND Windows::Impl::create(Kind kind) {
     if (!context->window) return nullptr;
     if (usesNativeFrame(kind))
         custom_window_chrome::setNativeTitle(context->window, title.c_str());
-    const bool portrait = kind == Kind::SecondDisplay && secondDisplayRotation(context) % 180;
+    const bool portrait = kind == Kind::SecondDisplay && !liveTopperReady &&
+                          secondDisplayRotation(context) % 180;
     const int width = portrait ? 440 : kind == Kind::Palette ? toolkit_layout::metrics(context->paletteCollapsed).width :
         kind == Kind::Rom && settings ? settings->romWidth : 720;
     const int height = portrait ? 720 : kind == Kind::Palette ? toolkit_layout::metrics(context->paletteCollapsed).height :
@@ -205,7 +206,7 @@ bool Windows::Impl::wasForeground(HWND window) const {
 
 bool Windows::Impl::secondScreenAvailable() const {
     return runtime && runtime->running() &&
-           runtime->secondaryDisplaySnapshot() != nullptr;
+           (liveTopperReady || runtime->secondaryDisplaySnapshot() != nullptr);
 }
 
 void Windows::Impl::toggle(Kind kind) {

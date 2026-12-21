@@ -157,6 +157,14 @@ struct Windows::Impl : DiagnosticsHost {
     };
     std::array<Context, 11> contexts{};
     bool secondDisplayAutoShown = false;
+    std::shared_ptr<struct LiveTopper> liveTopper;
+    bool liveTopperReady = false;
+    bool bareScreen = false;
+    bool topperLoadReported = false;
+    std::wstring topperTable;
+    const wchar_t *secondScreenAction();
+    void cycleScreen();
+    ULONGLONG nextTopperCheck = 0;
     // Whether the selected game's layout carries an expression-lighting
     // surface; refreshed with the game scope so the Toolkit button can
     // follow it without re-reading layouts on every tick.

@@ -235,7 +235,7 @@ void refreshSimpleSelection(AppState *state) {
     noteStep(L"details");
     state->workspaceWindows.setGameScope(table->title, selectedName,
                                           table->directory,
-                                          gameSelectionIdentity(*table), toolSettings);
+                                          gameSelectionIdentity(*table), toolSettings, selectedTableFile(state, *table));
     noteStep(L"tool-scope");
     const bool selectionUnlocked = !state->runtime->running();
     EnableWindow(GetDlgItem(state->window, IdSimpleRefreshGame), selectionUnlocked && !(state->romStart.busy() || (state->vpxSaveSnapshot.busy() || state->vpxLaunchPreparation.busy())) && !state->gameTableRefresh.busy());

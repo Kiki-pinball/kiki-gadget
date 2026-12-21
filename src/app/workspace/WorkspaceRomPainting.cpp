@@ -1,6 +1,7 @@
 #include "platform/windows/dialogs/Notice.h"
 #include "platform/windows/PopupMenu.h"
 #include "WorkspaceWindowOperations.h"
+#include "LiveTopper.h"
 #include "platform/windows/style/ControlSurface.h"
 #include "modules/game_library/IndependentGames.h"
 #include "modules/workspace/presentation/RomFramePainting.h"
@@ -14,12 +15,16 @@ namespace ui_style = kiki::native::ui_style;
 namespace kiki::native::workspace {
 
 unsigned secondDisplayRotation(Context *context) {
-    const auto identity = context->owner->scope + L"|" + context->owner->playfieldSettings.profileId;
+    const auto &topper = context->owner->liveTopper;
+    const bool framed = !context->owner->bareScreen && topper && topper->scene.frame;
+    const auto identity = context->owner->scope + L"|" + context->owner->playfieldSettings.profileId +
+        (framed ? L"|frame" : L"");
     if (context->rotationScope != identity) {
         const auto *game = game_catalog::findIndependentGame(context->owner->playfieldSettings.profileId);
-        const unsigned fallback = game ? game->secondDisplayRotation : 0;
+        const unsigned fallback = framed ? topper->scene.rotation : artwork::venomTopper(context->owner->playfieldSettings.profileId)
+            ? 90 : game ? game->secondDisplayRotation : 0;
         context->secondRotation = context->owner->paths
-            ? workbench::loadWindowRotation(*context->owner->paths, context->owner->scope, L"second-display", fallback) : fallback;
+            ? workbench::loadWindowRotation(*context->owner->paths, context->owner->scope, framed ? L"topper-display" : L"second-display", fallback) : fallback;
         context->rotationScope = identity;
         context->rotatedSource.reset();
     }
@@ -40,7 +45,8 @@ void showSecondDisplayRotationMenu(Context *context, POINT position) {
     const unsigned next = (selected - 1) * 90;
     std::wstring error;
     if (context->owner->paths && !workbench::saveWindowRotation(*context->owner->paths,
-            context->owner->scope, L"second-display", next, &error)) {
+            context->owner->scope, context->rotationScope.find(L"|frame") != std::wstring::npos ?
+                L"topper-display" : L"second-display", next, &error)) {
         kiki::native::notice::show(context->window, error.c_str(), L"Could not save screen rotation", MB_OK | MB_ICONERROR); return;
     }
     context->secondRotation = next;
@@ -136,11 +142,18 @@ bool paintRom(Context *context, HDC device, const RECT &bounds) {
 
 // Presentation rotation belongs to this window. Preserve the original source
 // for other consumers, including VPX table surfaces.
-bool paintSecondDisplay(Context *context, HDC device, const RECT &client) {
+bool paintSecondDisplay(Context *context, HDC device, const RECT &bounds) {
+    RECT client = bounds;
     FillRect(device, &client,
              reinterpret_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
     const auto frame = context->owner->runtime
         ? context->owner->runtime->secondaryDisplaySnapshot() : nullptr;
+    const auto &topper = context->owner->liveTopper;
+    if (!context->owner->bareScreen && topper && topper->ready() && context->owner->runtime && context->owner->runtime->running()) {
+        client = topper->paint(device, bounds);
+        if (topper->dnd || !frame) return true;
+        FillRect(device, &client, reinterpret_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
+    }
     const bool hasFrame = frame && !frame->bgra.empty() &&
                           frame->width && frame->height;
     if (hasFrame) {
