@@ -154,3 +154,38 @@ test('matrix keeps 84 switches through brief invalid samples and renders recover
   await sample(1300,true);
   assert.equal((await sample(1400,false,'')).length,0);
 });
+
+for (const view of ['switches','mechanisms','devices']) {
+  test(view + ' retains only short gaps in the same live session', async () => {
+    const {app, world} = viewer();
+    world.LayoutViews.mode(view);
+    async function sample(time, connected, token='1') {
+      world.time = time;
+      world.frame = {profile:'GAME/1', connected, status:connected?'Running':'invalid state',
+        inventory:{view, gameId:'GAME', token, connected, rows:connected?[{id:'1'}]:[]}};
+      world.poll();
+      await tick();
+      return app.state.frame;
+    }
+    const live = await sample(0,true);
+    assert.equal(await sample(100,false),live);
+    assert.equal((await sample(300,false)).connected,false);
+    await sample(400,true);
+    assert.equal((await sample(500,false,'2')).connected,false);
+  });
+}
+
+test('replay keeps advancing through live device errors', async () => {
+  const {app, world, el} = viewer();
+  el('replay-commands').querySelector = () => null;
+  el('replay-runtime').options = [{},{},{}];
+  world.LayoutViews.mode('replay');
+  for (const time of [0,100]) {
+    world.time = time;
+    world.frame = {profile:'GAME/1', connected:time===0, status:time?'invalid state':'Running',
+      inventory:{token:'1'}, replay:{offset:time}};
+    world.poll();
+    await tick();
+    assert.equal(app.state.frame.replay.offset,time);
+  }
+});

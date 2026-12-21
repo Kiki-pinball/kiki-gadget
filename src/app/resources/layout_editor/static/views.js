@@ -260,20 +260,21 @@
       action(button.dataset.replay);
     });
   });
-  // Keep lamps and the switch matrix visible through a missed sample. Bound the
+  // Keep live tools visible through a missed device sample. Bound the
   // grace period even if the server keeps returning identical error JSON.
   var lastLiveAt = -Infinity;
   function transientDeviceGap(frame, now) {
     var prior = state.frame;
     var matrix = state.view === 'matrix';
-    if (!matrix && state.view !== 'lights') return false;
+    if (state.view === 'replay') return false;
     if (frame.connected) lastLiveAt = now;
     if (frame.connected || frame.status !== 'invalid state' || now - lastLiveAt >= 300 ||
         !prior || !prior.connected || prior.profile !== frame.profile) return false;
     var previous = matrix ? prior.switchControl : prior.inventory;
     var next = matrix ? frame.switchControl : frame.inventory;
     return previous && next && previous.token && previous.token === next.token &&
-      (!matrix || (previous.connected && previous.view === next.view && previous.gameId === next.gameId));
+      previous.view === next.view && previous.gameId === next.gameId &&
+      (!matrix || previous.connected);
   }
   function poll() {
     if (busy || document.hidden) return;
