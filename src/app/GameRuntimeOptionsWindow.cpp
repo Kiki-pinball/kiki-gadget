@@ -219,8 +219,7 @@ bool saveGameRuntimeOptions(HWND window, GameRuntimeOptionsContext *context) {
                                                        context->identity));
     state->workspaceWindows.refresh();
     const auto profile = selectedTableProfileId(state, *table);
-    if (context->topperSource == L"kiki" && (tableFile.empty() || !state->sharedAccess) &&
-        kiki::native::artwork::venomTopper(profile))
+    if (context->topperSource == L"kiki" && kiki::native::artwork::venomTopper(profile))
         requestVenomTopperArtwork(state);
     else if (context->topperSource == L"kiki" && kiki::native::artwork::needsDndTopperPhotos(profile))
         requestDndTopperArtwork(state, false);
@@ -359,7 +358,7 @@ void showGameRuntimeOptionsWindow(AppState *state) {
         kiki::native::backglass::topperImageInstalled(tableFile) &&
         !kiki::native::backglass::staticTopperImageInstalled(tableFile);
     const std::wstring profile = selectedTableProfileId(state, *table);
-    if ((tableFile.empty() || !state->sharedAccess) && kiki::native::artwork::venomTopper(profile))
+    if (kiki::native::artwork::venomTopper(profile))
         context->topperLedAvailable = true;
     if (!context->topperLedAvailable && !profile.empty()) {
         const kiki::native::playfield_bundles::OverlayProvider provider(

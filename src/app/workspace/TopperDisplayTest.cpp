@@ -1,4 +1,5 @@
 #include "TopperDisplay.h"
+#include "modules/launchpad/artwork/DndTopperArtwork.h"
 #include "modules/runtime/host/DndTopperMotor.h"
 #include <iostream>
 #include "DndPhotoScene.h"
@@ -75,6 +76,22 @@ static int checkRendering() {
     lamps[12] = 0;
     scene.update(lamps,0,830,true);
     return 0;
+}
+
+namespace {
+using namespace kiki::native::artwork;
+constexpr auto dnd = L"DUNGEONS_AND_DRAGONS_LE/1.11.0";
+static_assert(restoreDndPhotos(dnd, L"kiki", true, true, true));
+static_assert(restoreDndPhotos(dnd, L"led", true, false, false));
+static_assert(restoreDndPhotos(dnd, L"", true, false, false));
+static_assert(!restoreDndPhotos(dnd, L"kiki", false, false, false));
+static_assert(!restoreDndPhotos(dnd, L"off", true, false, false));
+static_assert(!restoreDndPhotos(dnd, L"image", true, false, false));
+static_assert(!restoreDndPhotos(dnd, L"video", true, false, false));
+static_assert(!restoreDndPhotos(dnd, L"", true, true, false));
+static_assert(!restoreDndPhotos(dnd, L"", true, false, true));
+static_assert(!restoreDndPhotos(L"OTHER/1.11.0", L"kiki", true, false, false));
+static_assert(venomTopper(L"VENOM_LE/1.0") && venomTopper(L"VENOM_PRO/1.0"));
 }
 
 int main() {

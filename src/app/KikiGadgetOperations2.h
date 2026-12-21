@@ -14,7 +14,7 @@ void logStartupStage(AppState *state, const wchar_t *stage);
 void refreshArtworkInstalledState(AppState *state);
 void requestDndTopperArtwork(AppState *state, bool background);
 void requestVenomTopperArtwork(AppState *state);
-void downloadEnabledTopperArtwork(AppState *state);
+void downloadEnabledTopperArtwork(AppState *state, const kiki::native::TableEntry *only = nullptr);
 void finishArtwork(AppState *state, std::unique_ptr<ArtworkWorkResult> result);
 
 std::wstring dashboardDisplayName(const AppState *state, size_t index);

@@ -9,6 +9,7 @@
 #include "modules/runtime/packages/NativeLaunchComponents.h"
 
 #include "modules/launchpad/notes/GameNotes.h"
+#include "modules/launchpad/artwork/DndTopperArtwork.h"
 #include "modules/game_library/node_lcd_bank/NodeLcdBank.h"
 #include "modules/vpx/saves/SaveSnapshots.h"
 #include "modules/runtime/launch/RomSnapshotIdentity.h"
@@ -273,6 +274,14 @@ void finishRuntimeStart(AppState *state) {
     // Some machines look broken while they boot; say so before the
     // player wonders whether the ROM failed.
     if (!result->systemModule) notifyGameLaunch(state, state->settings.profileId);
+    // A late registration or an offline library scan may have missed the
+    // photos. Only recheck the launched game. The live display picks up
+    // the finished pack without restarting the ROM.
+    if (state->runtime->hasFittedTopper() &&
+        kiki::native::artwork::needsDndTopperPhotos(state->runtime->profileId())) {
+        if (const auto *table = selectedSimpleTable(state))
+            downloadEnabledTopperArtwork(state, table);
+    }
     if (state->runForMilliseconds)
         SetTimer(state->window, kQualificationStopTimer,
                  state->runForMilliseconds, nullptr);

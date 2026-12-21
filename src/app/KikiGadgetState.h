@@ -208,6 +208,7 @@ struct AppState {
     } artworkInstalled;
     bool artworkBackground = false, closeAfterArtwork = false;
     bool dndTopperDownloadPending = false, downloadingDndTopper = false;
+    bool dndTopperDeferred = false;
     std::thread artworkWorker;
     std::atomic<bool> artworkRunning{false}, artworkCancel{false};
     kiki::native::progress_popup::Window artworkProgress;

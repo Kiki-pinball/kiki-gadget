@@ -143,6 +143,8 @@ void requestVenomTopperArtwork(AppState *state) {
     const auto *table = selectedSimpleTable(state);
     if (!table) return;
     const auto file = selectedTableFile(state, *table);
+    if (!file.empty() && backglass::topperImageInstalled(file) &&
+        !backglass::staticTopperImageInstalled(file)) return;
     const bool folder = companion_files::folderNamesPreferred(file, tableCompanionMode(state, file));
     const auto frame = std::filesystem::path(state->paths.dataRoot) / L"assets/venom_topper/frame.png";
     auto apply = [state, file, folder, frame]() {
@@ -186,9 +188,12 @@ void requestDndTopperArtwork(AppState *state, bool background) {
     }
     state->dndTopperDownloadPending = false;
     std::wstring archive;
-    if (background && !state->sharedAccess) return;
     std::optional<artwork::PublicTopper> photos;
-    if (!background) {
+    if (background) {
+        // Saved live topper choices can be restored before account discovery.
+        // Use the same three pinned photos as the manual download in either edition.
+        photos = artwork::PublicTopper::Dungeons;
+    } else {
         const int pick = choice::show(state->window, L"D&D topper artwork",
             L"Download the topper photos once",
             L"Three photos from Flip N Out Pinball (51 MB), saved for offline play.",
@@ -197,13 +202,20 @@ void requestDndTopperArtwork(AppState *state, bool background) {
              choice::fileAction(3, ui_style::setup::Mark::Later, L"Not now", L"Keep your choice and download later")},
             1, dialogTheme(state));
         if (pick == 1) photos = artwork::PublicTopper::Dungeons;
-        else if (pick != 2) return;
+        else if (pick != 2) {
+            state->dndTopperDeferred = true;
+            return;
+        }
         if (pick == 2) {
             archive = choosePath(state->window, false, L"Choose the D&D topper artwork ZIP",
                 {nearby::shellDownloadsFolder(), L"Artwork packs", L"*.zip"});
-            if (archive.empty()) return;
+            if (archive.empty()) {
+                state->dndTopperDeferred = true;
+                return;
+            }
         }
     }
+    state->dndTopperDeferred = false;
     startArtwork(state, artwork::dnd_topper, L"D&D topper artwork", archive, {}, background, {}, nullptr, photos);
 }
 
@@ -211,6 +223,7 @@ void finishArtwork(AppState *state, std::unique_ptr<ArtworkWorkResult> result) {
     if (state->artworkWorker.joinable()) state->artworkWorker.join();
     state->artworkRunning.store(false);
     const bool dndTopper = state->downloadingDndTopper;
+    if (dndTopper && state->artworkCancel.load()) state->dndTopperDeferred = true;
     state->downloadingDndTopper = false;
     state->artworkProgress.close();
     auto continuation = std::move(state->artworkContinuation);
@@ -249,7 +262,7 @@ void finishArtwork(AppState *state, std::unique_ptr<ArtworkWorkResult> result) {
         if (dndTopper) {
             state->artworkInstalled.dndTopper = kiki::native::artwork::installed(
                 state->paths.dataRoot, kiki::native::artwork::dnd_topper);
-            appendStatus(state, L"D&D topper photos are ready for the next launch.");
+            appendStatus(state, L"D&D topper photos are ready for offline use.");
         } else if (!result->venom) {
             ++state->insiderArtworkRevision;
             refreshArtworkInstalledState(state);
