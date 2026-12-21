@@ -1,13 +1,15 @@
 {
   "gadget": {
-    "version": "1.0.0-alpha8",
+    "version": "1.0.0-alpha9",
     "plain": [
-      "Check for Updates now recognizes the original saved GitHub release address.",
-      "Full and Lite recognize matching Windows runtime builds made in different installation folders.",
-      "Explore the updated About screen in Full and Lite."
+      "Gadget Lite now shows your games, ROM status and linked VPX tables together, with guidance for missing files.",
+      "Windows Full adds live D&D and Venom toppers during Run ROM and shows progress while preparing playfield drawings.",
+      "Experimental Gadget Lite kits are available for Linux x64, Intel Macs and Apple silicon Macs."
     ],
     "technical": [
-      "The engine compatibility check now uses the toolchain and target platform independently of the compiler installation path."
+      "Windows Full prepares D&D lighting and chest transitions in the background and caches the Venom frame.",
+      "Topper photos can be downloaded from public sources without a Shared Library account.",
+      "The experimental kits include the matching VPX plugin and runtime. The Mac builds are ad hoc signed and have not been notarized by Apple."
     ]
   },
   "plugin": {
