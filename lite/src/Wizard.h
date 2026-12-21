@@ -147,10 +147,11 @@ private:
 #endif
     void checkPlugin();
     void games();
-    void game();
+    void versions();
+    class GameView;
+    GameView *gameView_ = nullptr;
     void linkGame(const Table &game);
     void chooseGame(bool folder);
-    void gameTip();
     void sources();
     void catalog();
     void populate(Fl_Hold_Browser &list);

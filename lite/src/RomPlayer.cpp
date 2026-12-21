@@ -83,7 +83,7 @@ public:
             glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
             tw_ = th_ = 0;
             sequence_ = 0;
-            std::fprintf(stderr,"Test ROM OpenGL: %s\n",glGetString(GL_RENDERER));
+            std::fprintf(stderr,"%s OpenGL: %s\n",strings::testRom,glGetString(GL_RENDERER));
         }
         glClearColor(0,0,0,1);
         glClear(GL_COLOR_BUFFER_BIT);

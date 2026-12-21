@@ -70,7 +70,7 @@ static int run(int count, char **args) {
     constexpr auto test="--test-rom";
 #endif
     if (count == 3 && command[1] == test) {
-        kiki::lite::errors::context("Test ROM");
+        kiki::lite::errors::context(kiki::lite::strings::testRom);
         return kiki::lite::ui::runPlayer(command[2]);
     }
     kiki::lite::errors::context("main window");

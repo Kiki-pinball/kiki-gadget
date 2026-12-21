@@ -13,7 +13,7 @@ string(REGEX REPLACE "(${icon_line})" "\\1\n" ICON_BYTES "${ICON_BYTES}")
 configure_file(cmake/Icon.h.in generated/Icon.h @ONLY)
 include(cmake/Notices.cmake)
 
-option(KIKI_LITE_STARTUP_BANNERS "Show Test ROM loading and initialization banners" ON)
+option(KIKI_LITE_STARTUP_BANNERS "Show Run ROM loading and initialization banners" ON)
 set_property(SOURCE src/RomPlayer.cpp APPEND PROPERTY COMPILE_DEFINITIONS
   "KIKI_LITE_STARTUP_BANNERS=$<BOOL:${KIKI_LITE_STARTUP_BANNERS}>")
 add_library(lite_ui STATIC

@@ -23,7 +23,7 @@ decltype(Fl::fatal) originalFatal;
 decltype(Fl::error) originalError;
 
 // Keep the failure path independent of the UI, settings writer and logger
-// locks. Each record is one bounded append, including for a Test ROM child.
+// locks. Each record is one bounded append, including for a Run ROM child.
 bool append(const fs::path &path,const char *line,size_t length) noexcept {
     if (path.empty()) return false;
 #ifdef _WIN32

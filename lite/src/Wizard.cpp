@@ -196,6 +196,7 @@ void Wizard::resize(int X,int Y,int W,int H) {
 }
 
 void Wizard::go(Page page) {
+    gameView_ = nullptr;
     if (shown()) cursor(FL_CURSOR_DEFAULT);
     if (screen_) {
         screen_->hide();
@@ -257,9 +258,9 @@ void Wizard::go(Page page) {
     case Page::Actions: break;
 #endif
 #endif
-    case Page::Versions:
+    case Page::Versions: versions(); break;
+    case Page::Game: // A newly linked or prepared game is already selected.
     case Page::Games: games(); break;
-    case Page::Game: game(); break;
     case Page::Sources: sources(); break;
     case Page::Catalog: catalog(); break;
     case Page::Review: review(); break;
@@ -268,7 +269,12 @@ void Wizard::go(Page page) {
     case Page::Error: error(); break;
     }
     // Put expansion lines through the browser and between adjacent controls.
-    if (page==Page::Versions || (page==Page::Games && !games_.empty())) {
+    if (gameView_) {
+        layout->expandAtX=244;
+        layout->expandAtY=body+138;
+        layout->detailColumn=340;
+        layout->detailTop=body;
+    } else if (page==Page::Versions) {
         layout->expandAtX=520;
         layout->expandAtY=310;
     } else if (page==Page::Catalog) {
