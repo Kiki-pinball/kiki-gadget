@@ -1,0 +1,31 @@
+{
+  "marked": "18.0.14",
+  "highlight": "11.12.0",
+  "files": [
+    {
+      "file": "marked.js",
+      "source": "https://registry.npmjs.org/marked/-/marked-18.0.14.tgz#package/lib/marked.umd.js",
+      "sha256": "21568877a938d2c4e7d74e27f18e60da96bb73a68809610ca39216e1efebae62"
+    },
+    {
+      "file": "marked-LICENSE.txt",
+      "source": "https://registry.npmjs.org/marked/-/marked-18.0.14.tgz#package/LICENSE",
+      "sha256": "8e3a3f82f59a60958f56ca08f445647c32a4733dc7ca6c2c46f6eb898471ab9c"
+    },
+    {
+      "file": "highlight.js",
+      "source": "https://registry.npmjs.org/@highlightjs/cdn-assets/-/cdn-assets-11.12.0.tgz#package/highlight.min.js",
+      "sha256": "8ab71eb09c51f501e5e25157d9cff100e46cc29bcbfc744d0b746d451fca7f53"
+    },
+    {
+      "file": "vbscript.js",
+      "source": "https://registry.npmjs.org/@highlightjs/cdn-assets/-/cdn-assets-11.12.0.tgz#package/languages/vbscript.min.js",
+      "sha256": "2bcde5a79ac8d9253b7455bac11a79288e3fc1594bc342d697048d65c2c14f38"
+    },
+    {
+      "file": "highlight-LICENSE.txt",
+      "source": "https://registry.npmjs.org/@highlightjs/cdn-assets/-/cdn-assets-11.12.0.tgz#package/LICENSE",
+      "sha256": "6c081431591d9df696c82dc598fe1423765b8a299b200ed00b281afd0f64c490"
+    }
+  ]
+}

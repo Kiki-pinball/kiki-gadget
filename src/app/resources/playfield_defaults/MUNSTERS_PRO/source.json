@@ -1,0 +1,47 @@
+{
+  "game_id": "MUNSTERS_PRO",
+  "title": "The Munsters",
+  "edition": "Pro",
+  "platform": "spike2",
+  "profile_id": "MUNSTERS_PRO/1.28.0",
+  "artwork": {
+    "playfield.png": "playfield.png"
+  },
+  "device_keys": "address",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2020/02/Munsters_Pro_web.pdf",
+  "manual_sha256": "acb7a70f28774a5d41cda9c28a8febfd82a5463c2264648aecaf4365ae6c959e",
+  "manual_pages": {
+    "drivers": 13,
+    "switches": 16,
+    "lamps": 19,
+    "artwork": 35
+  },
+  "manual_bytes": 7643528,
+  "drawings": {
+    "playfield.png": {
+      "width": 419,
+      "height": 978,
+      "input": [
+        419,
+        978
+      ],
+      "pixels": [
+        3605300,
+        160553
+      ],
+      "palette": [
+        7569487,
+        768
+      ],
+      "sheet": [
+        420,
+        979
+      ],
+      "sha256": "2ecf6b5d4928f71fa6cdbb3e182e9333ed26c781cc371097a0e5d0e1bce2021b",
+      "legacy_sha256": [
+        "09f03128655779efa4d8eb2d8e63fad56ecf1f1b055e3b703c0b188f2dfb4801",
+        "5917a30e1349908450963a37fcdc27f9cee4fd741835820562779724f1abaddf"
+      ]
+    }
+  }
+}

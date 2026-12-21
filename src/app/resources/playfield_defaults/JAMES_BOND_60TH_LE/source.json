@@ -1,0 +1,38 @@
+{
+  "game_id": "JAMES_BOND_60TH_LE",
+  "title": "James Bond 007",
+  "edition": "60th Anniversary",
+  "platform": "spike2",
+  "profile_id": "JAMES_BOND_60TH_LE/1.11.0",
+  "artwork": {
+    "playfield.png": "playfield.png"
+  },
+  "device_keys": "address",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2023/02/JamesBond007_60th_web.pdf",
+  "manual_sha256": "2baca7e82d54c8203a58a3ac71816150cb7f47314f46f38e44b7e3b786d33945",
+  "manual_pages": {
+    "drivers": 13,
+    "switches": 17,
+    "lamps": 22,
+    "artwork": 39
+  },
+  "manual_bytes": 8351608,
+  "drawings": {
+    "playfield.png": {
+      "width": 479,
+      "height": 1028,
+      "input": [
+        479,
+        1028
+      ],
+      "pixels": [
+        4676240,
+        100671
+      ],
+      "sha256": "096b3ef01bf73cc5e723e161e4a72b9a8bdd708da4cb4cb72bba61e5af222e63",
+      "legacy_sha256": [
+        "befc7b2c38e03d5a573981b4c430efd3aa59011069e9e12412d15912c164fd1b"
+      ]
+    }
+  }
+}

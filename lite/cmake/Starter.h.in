@@ -1,0 +1,7 @@
+#pragma once
+
+namespace kiki::lite::starter {
+inline constexpr unsigned char table[] = {@VPX_BYTES@};
+inline constexpr char script[] = R"vbs(@VBS_CONTENT@)vbs";
+inline constexpr char layout[] = R"scv(@SCV_CONTENT@)scv";
+} // namespace kiki::lite::starter

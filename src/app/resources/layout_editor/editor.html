@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kiki Playfield Tools</title>
+<link rel="stylesheet" href="/static/editor.css">
+</head>
+<body>
+<header class="bar">
+  <select id="view" class="brand" aria-label="View">
+    <option value="lights">Light Tools</option>
+    <option value="switches">Switch Reference</option>
+    <option value="mechanisms">Mechanisms</option>
+    <option value="replay">LED Replay</option>
+    <option value="editor">Playfield Editor</option>
+  </select>
+  <button id="new-window" type="button" title="Open this view in its own window" hidden>Open in new window</button>
+  <label class="field">Game
+    <select id="game"></select>
+  </label>
+  <label class="field">Surface
+    <select id="surface"></select>
+  </label>
+  <button id="retry-drawing" type="button" hidden>Retry drawing</button>
+  <label class="field">Show
+    <select id="show">
+      <option value="all">All</option>
+      <option value="placed">Placed</option>
+      <option value="unplaced">Unplaced</option>
+    </select>
+  </label>
+  <label class="field">Kind
+    <select id="kind"><option value="all">All kinds</option></select>
+  </label>
+  <label class="field">Sort
+    <select id="sort">
+      <option value="name">Name</option>
+      <option value="id">Manual ID</option>
+      <option value="address">Address</option>
+    </select>
+  </label>
+  <label class="field">Labels
+    <select id="labels">
+      <option value="name">Name</option>
+      <option value="id">Manual ID</option>
+      <option value="address">Address</option>
+      <option value="none">None</option>
+    </select>
+  </label>
+  <label class="field">Text
+    <select id="text-size">
+      <option value="11">Small</option>
+      <option value="14" selected>Medium</option>
+      <option value="17">Large</option>
+      <option value="21">Huge</option>
+    </select>
+  </label>
+  <label class="check" title="Label text colour"><input type="color" id="label-color" value="#f4f8fb"></label>
+  <label class="field">Outline <input type="color" id="outline-color" value="#a855f7" aria-label="Marker outline color"></label>
+  <label class="field">Width <input type="number" id="outline-width" value="2" min="0.5" max="6" step="0.5" aria-label="Marker outline width in pixels" style="width:5em"> px</label>
+  <label class="check"><input type="checkbox" id="combine"> Combine RGB</label>
+  <details id="panel-menu" class="panel-menu">
+    <summary>Panels</summary>
+    <div class="panel-menu-content">
+      <label><input type="checkbox" id="panel-devices"> Device list</label>
+      <label><input type="checkbox" id="panel-inspector"> Selected device</label>
+      <label><input type="checkbox" id="panel-playfields"> Playfields</label>
+      <label><input type="checkbox" id="panel-appearance"> Lamp appearance</label>
+      <label id="panel-commands-option"><input type="checkbox" id="panel-commands"> Commands</label>
+      <label id="panel-report-option"><input type="checkbox" id="panel-report"> Report / raw bytes</label>
+      <label id="panel-height-option">Analysis height <input type="range" id="panel-height" min="20" max="75" value="35"></label>
+      <button type="button" id="panels-reset">Reset panels</button>
+    </div>
+  </details>
+  <span class="spacer"></span>
+  <button id="help" type="button" title="Keyboard shortcuts">?</button>
+  <span id="dirty" class="dirty" hidden>Unsaved changes</span>
+  <button id="undo" type="button" title="Undo (Ctrl+Z)">Undo</button>
+  <button id="redo" type="button" title="Redo (Ctrl+Y)">Redo</button>
+  <button id="revert" type="button">Revert</button>
+  <button id="save" type="button" class="primary">Save</button>
+</header>
+
+<div id="view-status" class="banner" hidden></div>
+<div id="replay-tools" class="bar" hidden>
+  <button data-replay="open">Open recording</button>
+  <button data-replay="runtime-a">Current runtime</button>
+  <button data-replay="runtime-b">Previous runtime</button>
+  <label>Display <select id="replay-runtime"><option value="both" selected>Side by side</option><option value="a">Current runtime</option><option value="b">Previous runtime</option></select></label>
+  <button data-replay="restart">Restart</button><button data-replay="back">Back</button>
+  <button data-replay="play">Play / Pause</button><button data-replay="step">Step</button>
+  <button data-replay="difference">Next difference</button><button data-replay="final">End</button>
+  <button data-replay="analyze" id="replay-analyze">Analyze again</button>
+  <button data-replay="fade">Firmware fade comparison</button>
+  <label>Speed <select id="replay-speed" data-setting="speed"><option value="0">0.25x</option><option value="1">0.5x</option><option value="2" selected>1x</option><option value="3">2x</option></select></label>
+  <label>Brightness <select id="replay-display" data-setting="display"><option value="0">Runtime output</option><option value="1">Inspector: modeled fades</option><option value="2">Inspector: recorded targets</option></select></label>
+  <label>Time <input type="range" id="replay-seek" min="0" max="10000" value="0" aria-label="Replay timeline"></label>
+  <span id="replay-clock"></span>
+  <span class="muted">Current is the runtime installed now. Previous is the one in KikiData\previous-runtime, kept there when Gadget replaces the runtime or dropped in by hand.</span>
+</div>
+<div id="banner" class="banner" hidden></div>
+
+<section id="diagnostic-tools" hidden aria-label="Device diagnostics">
+  <div id="diagnostic-filters" class="bar">
+    <label id="inventory-filter-field">Table <select id="inventory-filter"><option value="all">All devices</option><option value="driver">Driver Reference</option><option value="switch">Switch Reference</option><option value="light">Light Reference</option><option value="motor">Motor Reference</option></select></label>
+    <input type="search" id="diagnostic-search" aria-label="Search devices" placeholder="Search ID, address or name">
+    <button type="button" id="inventory-reset">Reset activity</button>
+    <button type="button" id="inventory-compact" aria-pressed="false" title="Hide the header, banner, and hint, and tighten the rows">Compact</button>
+    <span id="diagnostic-count" class="counts"></span>
+  </div>
+  <div id="switch-controls" class="bar">
+    <label>Switch <input id="switch-id" type="text" maxlength="63" list="switch-options" placeholder="ID" autocomplete="off" aria-label="Switch ID"></label><datalist id="switch-options"></datalist>
+    <button type="button" data-switch-action="tap">Tap</button>
+    <button type="button" data-switch-action="hold">Hold</button>
+    <button type="button" data-switch-action="release">Release</button>
+    <button type="button" data-switch-action="bind">Bind key…</button>
+    <button type="button" data-switch-action="unbind">Clear binding</button>
+    <button type="button" id="switch-ownership">Control switches</button>
+    <button type="button" id="switch-release-all">Release all</button>
+    <button type="button" id="switch-history" aria-pressed="false" title="Record the ordered switch holds and releases, then save a repeatable playtest">History</button>
+    <button type="button" id="matrix-compact" aria-pressed="false" title="Hide the header, banner, search row, and hint, and let the buttons shrink further">Compact</button>
+    <button type="button" id="matrix-labels" aria-pressed="true" title="Show each switch's number on its button">Labels</button>
+    <span id="switch-selected-state"></span>
+  </div>
+  <div id="switch-quick" class="bar">
+    <span class="muted">Quick switches</span>
+    <button type="button" data-switch-quick="back">↩ Back</button><button type="button" data-switch-quick="minus">−</button><button type="button" data-switch-quick="plus">+</button><button type="button" data-switch-quick="select">Select</button>
+    <button type="button" data-switch-quick="left">◀ Left</button><button type="button" data-switch-quick="action">Action</button><button type="button" data-switch-quick="right">Right ▶</button><button type="button" data-switch-quick="coin">● Coin</button><button type="button" data-switch-quick="start">Start</button>
+  </div>
+  <p id="diagnostic-status" class="diagnostic-note" role="status"></p>
+</section>
+
+<div id="workspace-area">
+<section id="diagnostic-panel" hidden aria-label="Live device data">
+  <div id="diagnostic-table-wrap"><table id="diagnostic-table"><thead id="diagnostic-head"></thead><tbody id="diagnostic-rows"></tbody></table></div>
+  <div id="switch-matrix" hidden aria-label="Switch matrix"></div>
+  <p id="diagnostic-empty" class="diagnostic-note" hidden></p>
+</section>
+<main id="workspace" class="workspace">
+  <aside id="device-panel" class="panel">
+    <div class="sections" id="sections"></div>
+    <input type="search" id="search" placeholder="Search id, address or name">
+    <button id="next-unplaced" type="button">Next unplaced (N)</button>
+    <ol class="devices" id="devices"></ol>
+    <div class="counts" id="counts"></div>
+  </aside>
+
+  <section id="playfield-panel" class="stage">
+    <div id="playfield-panes">
+      <div class="playfield-pane"><div id="pane-a-label" class="pane-label" hidden></div><canvas id="canvas"></canvas></div>
+      <div id="pane-b" class="playfield-pane" hidden><div id="pane-b-label" class="pane-label"></div><canvas id="canvas-b"></canvas></div>
+    </div>
+    <div class="stage-tools">
+      <button type="button" data-zoom="out">&minus;</button>
+      <button type="button" data-zoom="fit">Fit</button>
+      <button type="button" data-zoom="in">+</button>
+      <span id="readout" class="readout">—</span>
+      <span class="hint">Drag a device from the list onto the surface &middot;
+        drag a marker to move it &middot; drop the same light in several spots
+        &middot; Del removes, D duplicates, Ctrl+C/V copy a position, arrows
+        nudge &middot; ? for all keys</span>
+    </div>
+  </section>
+
+  <aside id="appearance-panel" class="panel" hidden>
+    <h2>Lamp appearance</h2>
+    <p class="note">Preferences save automatically in this browser on each change.</p>
+    <p class="note">Sizes multiply the normal zoomed size. They apply to both replay panes.</p>
+    <label>Circle size <input id="size-circle" type="number" min="0.25" max="4" step="0.25" value="1"> ×</label>
+    <label>Square size <input id="size-square" type="number" min="0.25" max="4" step="0.25" value="1"> ×</label>
+    <label>Pentagon size <input id="size-pentagon" type="number" min="0.25" max="4" step="0.25" value="1"> ×</label>
+    <label>Lamp background <select id="lamp-background"><option value="color">Solid color</option><option value="none">None (transparent)</option></select></label>
+    <label>Background color <input type="color" id="lamp-background-color" value="#000000"></label>
+    <p class="note">Black separates off and dim lamps from the artwork. Choose white or any other color, or None to see through them. Unknown values are marked in the selected-device panel.</p>
+  </aside>
+  <aside id="inspector-panel" class="panel inspector">
+    <h2 id="selected-name">No device selected</h2>
+    <dl id="selected-facts"></dl>
+    <div class="coords">
+      <label>X <input type="number" id="pos-x" step="0.0001" min="0" max="1"></label>
+      <label>Y <input type="number" id="pos-y" step="0.0001" min="0" max="1"></label>
+      <label>Nudge <input type="number" id="nudge" step="0.0005" min="0.0001" value="0.001"></label>
+    </div>
+    <div class="actions">
+      <button type="button" id="place">Place at centre</button>
+      <button type="button" id="duplicate">Duplicate</button>
+      <button type="button" id="copy">Copy</button>
+      <button type="button" id="paste">Paste</button>
+      <button type="button" id="clear">Remove position</button>
+    </div>
+    <div class="note" id="paths"></div>
+  </aside>
+</main>
+
+<section id="replay-analysis" hidden aria-label="Replay analysis">
+  <div id="analysis-resize" role="separator" tabindex="0" aria-label="Resize analysis area" aria-orientation="horizontal" aria-valuemin="20" aria-valuemax="75" aria-valuenow="35" title="Drag to resize analysis; arrow keys also resize"></div>
+  <div id="replay-reports" class="replay-reports">
+    <section id="commands-panel" class="analysis-panel" aria-label="Commands">
+      <div class="bar analysis-toolbar">
+        <strong>Commands</strong><button type="button" data-hide-panel="commands" aria-label="Hide commands">Hide</button>
+        <label>Traffic <select id="replay-filter" data-setting="filter"><option value="0">All recorded traffic</option><option value="1">Lights + unknown / shared</option><option value="2">Lights only</option></select></label>
+        <label>No-ops <select id="replay-noop" data-setting="noop"><option value="0">Highlight no-ops</option><option value="1">Normal row colors</option></select></label>
+        <button data-replay="previous-page">Previous page</button><button data-replay="next-page">Next page</button>
+        <span id="replay-position"></span>
+      </div>
+      <div id="replay-commands" role="list" aria-label="Recorded commands"></div>
+    </section>
+    <section id="report-panel" class="analysis-panel" aria-label="Report and raw bytes">
+      <div class="bar analysis-toolbar">
+        <strong>Report / raw bytes</strong><button type="button" data-hide-panel="report" aria-label="Hide report">Hide</button>
+        <label>Report <select id="replay-report-mode" data-setting="report"><option value="0">Frame details</option><option value="1">Inspector lamp states</option><option value="2">Command coverage</option></select></label>
+      </div>
+      <pre id="replay-report"></pre>
+    </section>
+  </div>
+</section>
+<div id="panels-empty" hidden>All panels are hidden. Use <strong>Panels</strong> above to show them again.</div>
+</div>
+<div id="shortcuts" class="overlay" hidden>
+  <div class="card">
+    <h2>Keyboard &amp; mouse</h2>
+    <dl>
+      <dt>Drag from list</dt><dd>place a device on the surface</dd>
+      <dt>Drag a marker</dt><dd>move that placement</dd>
+      <dt>Click surface</dt><dd>place the selected unplaced device</dd>
+      <dt>Arrows / Shift+Arrows</dt><dd>nudge by the Nudge step / ten times</dd>
+      <dt>Del or Backspace</dt><dd>remove the selected placement</dd>
+      <dt>D</dt><dd>duplicate the selected placement</dd>
+      <dt>Ctrl+C / Ctrl+V</dt><dd>copy the selected position, paste onto the selected device</dd>
+      <dt>Ctrl+Z / Ctrl+Y</dt><dd>undo / redo</dd>
+      <dt>N</dt><dd>select the next unplaced device</dd>
+      <dt>Esc</dt><dd>clear the selection</dd>
+      <dt>Wheel / background drag</dt><dd>zoom / pan</dd>
+    </dl>
+    <button type="button" id="shortcuts-close" class="primary">Close</button>
+  </div>
+</div>
+
+<script src="/static/canvas.js"></script>
+<script src="/static/editor.js"></script>
+<script src="/static/panels.js"></script>
+<script src="/static/controls.js"></script>
+<script src="/static/diagnostics.js"></script>
+<script src="/static/views.js"></script>
+<script src="/static/workspace-panels.js"></script>
+</body>
+</html>

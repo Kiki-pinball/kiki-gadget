@@ -1,0 +1,44 @@
+{
+  "game_id": "FOO_FIGHTERS_PRO",
+  "title": "Foo Fighters",
+  "edition": "Pro",
+  "platform": "spike2",
+  "profile_id": null,
+  "artwork": {
+    "playfield.png": "playfield.png"
+  },
+  "device_keys": "manual",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2023/06/FooFighters_Pro_web.pdf",
+  "manual_sha256": "98cd062964174c3201a5b19d8ae967303101ecd9d4dde6e9c8abd6257feec721",
+  "manual_pages": {
+    "lamps": 22,
+    "switches": 17,
+    "drivers": 13,
+    "artwork": 37
+  },
+  "manual_bytes": 8138055,
+  "drawings": {
+    "playfield.png": {
+      "width": 450,
+      "height": 1041,
+      "input": [
+        450,
+        1041
+      ],
+      "pixels": [
+        4668889,
+        131914
+      ],
+      "sheet": [
+        451,
+        1042
+      ],
+      "left": 1,
+      "sha256": "f998790420ea4f7838117e45ace8cd9784453a1a3991a79a43498d8d1f6d9d96",
+      "legacy_sha256": [
+        "bec986bd3a5227c07297c6b603ac334e3d8d3e9d0b92fe2687b94e9288a536d6",
+        "b3a59ef1f7c2840b723a348f5eea26c406280f4d0603919b9813ab4dc86b245d"
+      ]
+    }
+  }
+}

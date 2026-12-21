@@ -1,0 +1,187 @@
+cmake_minimum_required(VERSION 3.25)
+
+project(KikiGadget LANGUAGES CXX RC)
+
+include(CTest)
+if(NOT KIKI_HOST_BUILD_DIR)
+  message(FATAL_ERROR "Select the matching Kiki build with KIKI_HOST_BUILD_DIR")
+endif()
+
+
+if(NOT WIN32)
+  message(FATAL_ERROR "The Kiki application currently targets Windows only")
+endif()
+if(NOT MINGW)
+  message(FATAL_ERROR "Build Kiki with the MSYS2 UCRT64 MinGW toolchain")
+endif()
+
+get_filename_component(KIKI_GADGET_SOURCE_DIR
+  "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
+get_filename_component(KIKI_GADGET_ROOT
+  "${KIKI_GADGET_SOURCE_DIR}/.." ABSOLUTE)
+
+include("${KIKI_GADGET_SOURCE_DIR}/modules/runtime/engine/Composed.cmake")
+set(KIKI_RUNTIME_INCLUDE_DIR "${KIKI_GADGET_SOURCE_DIR}/runtime_abi")
+
+# The caller's card and platform descriptors (TargetPlatforms.h).
+if(NOT KIKI_GADGET_PLATFORM_DIR)
+  set(KIKI_GADGET_PLATFORM_DIR "${KIKI_GADGET_SOURCE_DIR}/platforms/public")
+endif()
+include_directories(BEFORE "${KIKI_GADGET_PLATFORM_DIR}")
+
+if(TARGET kiki-gadget-lite)
+  get_target_property(lite_root kiki-gadget-lite SOURCE_DIR)
+  include("${lite_root}/cmake/RomTools.cmake")
+  return()
+endif()
+
+# The caller owns the executable's entry point and edition. A build
+# configured from this repository alone is the public edition.
+if(NOT KIKI_GADGET_MAIN_SOURCE AND NOT KIKI_GADGET_EDITION_SOURCE)
+  set(KIKI_GADGET_START_SYSTEM_SOURCE "${KIKI_GADGET_SOURCE_DIR}/modules/runtime/host/StartSystem.cpp")
+  set(KIKI_GADGET_ACTIONS_SOURCE "${KIKI_GADGET_SOURCE_DIR}/app/PublicTableActions.cpp")
+  set(KIKI_GADGET_MAIN_SOURCE "${KIKI_GADGET_SOURCE_DIR}/app/PublicMain.cpp")
+  set(KIKI_GADGET_EDITION_SOURCE "${KIKI_GADGET_SOURCE_DIR}/core/PublicEdition.cpp")
+  set(KIKI_GADGET_UPDATE_SOURCE "${KIKI_GADGET_SOURCE_DIR}/app/PublicEditionUpdate.cpp")
+elseif(NOT KIKI_GADGET_MAIN_SOURCE OR NOT KIKI_GADGET_EDITION_SOURCE OR
+       NOT KIKI_GADGET_ACTIONS_SOURCE OR NOT KIKI_GADGET_START_SYSTEM_SOURCE OR
+       NOT KIKI_GADGET_UPDATE_SOURCE)
+  message(FATAL_ERROR "Supply the Gadget entry point, edition, table actions, session startup and edition update together")
+endif()
+
+
+include("${CMAKE_CURRENT_LIST_DIR}/cmake/Resources.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/cmake/Application.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/cmake/GoogleClient.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/cmake/Performance.cmake")
+
+if(BUILD_TESTING)
+  add_executable(table_registration_test "${KIKI_GADGET_SOURCE_DIR}/modules/runtime/sessions/TableRegistrationTest.cpp")
+  target_compile_features(table_registration_test PRIVATE cxx_std_17)
+  target_include_directories(table_registration_test PRIVATE "${KIKI_GADGET_SOURCE_DIR}")
+  target_link_options(table_registration_test PRIVATE -static -static-libgcc -static-libstdc++)
+  add_test(NAME table_registration COMMAND table_registration_test)
+  set(scripts "${KIKI_GADGET_SOURCE_DIR}/modules/vpx/table_script")
+  add_executable(table_script_test "${scripts}/TableScriptIdentity.cpp" "${scripts}/TableScriptIdentityTest.cpp")
+  target_compile_features(table_script_test PRIVATE cxx_std_17)
+  target_link_options(table_script_test PRIVATE -static -static-libgcc -static-libstdc++)
+  add_test(NAME table_script_identity COMMAND table_script_test)
+  set(about "${KIKI_GADGET_SOURCE_DIR}/modules/launchpad/about")
+  add_executable(contributors "${about}/ContributorCatalog.cpp" "${about}/ContributorCatalogTest.cpp")
+  target_compile_features(contributors PRIVATE cxx_std_17)
+  add_test(NAME contributors COMMAND contributors)
+  add_executable(startup_presentation_test "${KIKI_GADGET_SOURCE_DIR}/app/StartupPresentationTest.cpp")
+  target_compile_features(startup_presentation_test PRIVATE cxx_std_17)
+  add_test(NAME startup_presentation COMMAND startup_presentation_test)
+  add_executable(product_edition "${KIKI_GADGET_SOURCE_DIR}/core/ProductEditionTest.cpp"
+    "${KIKI_GADGET_EDITION_SOURCE}" ${KIKI_JSON_OBJECTS})
+  target_include_directories(product_edition PRIVATE "${KIKI_GADGET_SOURCE_DIR}" "${KIKI_RUNTIME_INCLUDE_DIR}")
+  target_compile_features(product_edition PRIVATE cxx_std_17)
+  target_link_options(product_edition PRIVATE -static -static-libgcc -static-libstdc++)
+  target_link_libraries(product_edition PRIVATE shell32 ole32)
+  add_test(NAME product_edition COMMAND product_edition)
+  # A saved public feed causes no request in an edition without public updates.
+  foreach(public_updates 0 1)
+    set(target feed_access_test_${public_updates})
+    add_executable(${target} "${KIKI_GADGET_SOURCE_DIR}/modules/updates/sources/FeedAccessTest.cpp"
+      "${KIKI_GADGET_SOURCE_DIR}/modules/updates/sources/RuntimeUpdates.cpp"
+      ${KIKI_VPX_PACKAGE_SOURCE_SOURCES} ${KIKI_SIGNED_UPDATE_OBJECTS} ${KIKI_JSON_OBJECTS})
+    target_compile_definitions(${target} PRIVATE KIKI_TEST_PUBLIC_UPDATES=${public_updates})
+    target_include_directories(${target} PRIVATE "${KIKI_GADGET_SOURCE_DIR}" "${KIKI_RUNTIME_INCLUDE_DIR}")
+    target_compile_features(${target} PRIVATE cxx_std_17)
+    target_link_options(${target} PRIVATE -static -static-libgcc -static-libstdc++)
+    target_link_libraries(${target} PRIVATE bcrypt crypt32 winhttp)
+    kiki_configure_publisher_key(${target})
+    add_test(NAME feed_access_${public_updates} COMMAND ${target})
+  endforeach()
+  add_executable(drive_folder_listing_test
+    "${KIKI_GADGET_SOURCE_DIR}/modules/launchpad/drive_tables/DriveFolderListingTest.cpp"
+    "${KIKI_GADGET_SOURCE_DIR}/modules/launchpad/drive_tables/DriveFolderListing.cpp")
+  target_include_directories(drive_folder_listing_test PRIVATE "${KIKI_GADGET_SOURCE_DIR}")
+  target_compile_features(drive_folder_listing_test PRIVATE cxx_std_17)
+  target_link_options(drive_folder_listing_test PRIVATE -static -static-libgcc -static-libstdc++)
+  add_test(NAME drive_folder_listing COMMAND drive_folder_listing_test)
+  add_executable(legacy_settings_test
+    "${KIKI_GADGET_SOURCE_DIR}/modules/game_library/workbench/LegacySettingsTest.cpp")
+  target_compile_features(legacy_settings_test PRIVATE cxx_std_17)
+  target_link_options(legacy_settings_test PRIVATE -static -static-libgcc -static-libstdc++)
+  add_test(NAME legacy_settings COMMAND legacy_settings_test)
+  set(policy "${KIKI_GADGET_SOURCE_DIR}/modules/updates/policy")
+  add_executable(release_version_test "${policy}/ReleaseVersionTest.cpp" "${policy}/ReleaseVersionGuard.cpp")
+  target_include_directories(release_version_test PRIVATE "${KIKI_GADGET_SOURCE_DIR}")
+  target_compile_features(release_version_test PRIVATE cxx_std_17)
+  target_compile_options(release_version_test PRIVATE -Wall -Wextra -Wpedantic)
+  target_link_options(release_version_test PRIVATE -static -static-libgcc -static-libstdc++)
+  add_test(NAME release_version COMMAND release_version_test)
+  add_executable(public_gadget_release_test
+    "${KIKI_GADGET_SOURCE_DIR}/modules/updates/sources/PublicGadgetReleaseTest.cpp"
+    "${KIKI_GADGET_SOURCE_DIR}/modules/updates/sources/PublicGadgetRelease.cpp" ${KIKI_JSON_OBJECTS})
+  target_include_directories(public_gadget_release_test PRIVATE "${KIKI_GADGET_SOURCE_DIR}")
+  target_compile_features(public_gadget_release_test PRIVATE cxx_std_17)
+  target_compile_options(public_gadget_release_test PRIVATE -Wall -Wextra -Wpedantic)
+  target_link_options(public_gadget_release_test PRIVATE -static -static-libgcc -static-libstdc++)
+  add_test(NAME public_gadget_release COMMAND public_gadget_release_test)
+  if(KIKI_GADGET_EDITION_SOURCE STREQUAL "${KIKI_GADGET_SOURCE_DIR}/core/PublicEdition.cpp")
+    set(update_sources "${KIKI_GADGET_SOURCE_DIR}/modules/updates/sources")
+    add_executable(release_update_test
+      "${update_sources}/ReleaseUpdateTest.cpp" "${update_sources}/PipelineBuild.cpp"
+      "${update_sources}/PublicGadgetRelease.cpp" "${update_sources}/RuntimeUpdates.cpp"
+      "${update_sources}/PipelineUpdate.cpp" "${update_sources}/PairedUpdate.cpp"
+      "${KIKI_GADGET_EDITION_SOURCE}" ${KIKI_VPX_PACKAGE_SOURCE_SOURCES}
+      ${KIKI_UPDATE_JOURNAL_OBJECTS} ${KIKI_PREPARED_UPDATE_INSTALLER_OBJECTS}
+      ${KIKI_SIGNED_UPDATE_OBJECTS} ${KIKI_JSON_OBJECTS} ${KIKI_PLATFORM_SUPPORT_OBJECTS}
+      ${KIKI_ZIP_OBJECTS} ${KIKI_PACKAGE_OBJECTS} ${KIKI_VPX_SETUP_OBJECTS} ${KIKI_FRONTEND_MAINTENANCE_OBJECTS})
+    target_include_directories(release_update_test PRIVATE "${KIKI_GADGET_SOURCE_DIR}" "${KIKI_RUNTIME_INCLUDE_DIR}")
+    target_compile_features(release_update_test PRIVATE cxx_std_17)
+    target_compile_options(release_update_test PRIVATE -Wall -Wextra -Wpedantic)
+    target_link_options(release_update_test PRIVATE -static -static-libgcc -static-libstdc++)
+    target_link_libraries(release_update_test PRIVATE bcrypt crypt32 winhttp shell32 ole32 version)
+    kiki_configure_publisher_key(release_update_test)
+    add_test(NAME release_update COMMAND release_update_test "$<TARGET_FILE:Kiki>")
+  endif()
+  if(KIKI_GITHUB_REHEARSAL)
+    add_executable(github_rehearsal_test
+      "${KIKI_GADGET_SOURCE_DIR}/modules/updates/download/GithubRehearsalTest.cpp"
+      "${KIKI_GADGET_SOURCE_DIR}/modules/updates/sources/PipelineBuild.cpp"
+      "${KIKI_GADGET_SOURCE_DIR}/modules/updates/sources/PublicGadgetRelease.cpp"
+      "${KIKI_GADGET_EDITION_SOURCE}" ${KIKI_DOWNLOAD_OBJECTS} ${KIKI_SIGNED_UPDATE_OBJECTS}
+      ${KIKI_JSON_OBJECTS} ${KIKI_PLATFORM_SUPPORT_OBJECTS} ${KIKI_ZIP_OBJECTS} ${KIKI_PACKAGE_OBJECTS})
+    target_include_directories(github_rehearsal_test PRIVATE "${KIKI_GADGET_SOURCE_DIR}")
+    target_compile_features(github_rehearsal_test PRIVATE cxx_std_17)
+    target_compile_definitions(github_rehearsal_test PRIVATE KIKI_GADGET_VERSIONED=1)
+    target_link_options(github_rehearsal_test PRIVATE -static -static-libgcc -static-libstdc++)
+    target_link_libraries(github_rehearsal_test PRIVATE bcrypt crypt32 winhttp shell32 ole32)
+    kiki_configure_publisher_key(github_rehearsal_test)
+    add_test(NAME github_rehearsal COMMAND github_rehearsal_test)
+  endif()
+  add_executable(edition_package_test
+    "${KIKI_GADGET_SOURCE_DIR}/modules/updates/sources/EditionPackageTest.cpp"
+    "${KIKI_GADGET_SOURCE_DIR}/modules/updates/sources/EditionPackage.cpp")
+  target_include_directories(edition_package_test PRIVATE "${KIKI_GADGET_SOURCE_DIR}")
+  target_compile_features(edition_package_test PRIVATE cxx_std_17)
+  target_compile_options(edition_package_test PRIVATE -Wall -Wextra -Wpedantic)
+  target_link_options(edition_package_test PRIVATE -static -static-libgcc -static-libstdc++)
+  add_test(NAME edition_package COMMAND edition_package_test)
+  # Publishes plugin packages into temporary folders with the real checks.
+  add_executable(vpx_setup_publication_test
+    "${KIKI_GADGET_SOURCE_DIR}/modules/vpx/setup/VpxSetupPublicationTest.cpp" "${KIKI_GADGET_EDITION_SOURCE}"
+    ${KIKI_VPX_SETUP_OBJECTS} ${KIKI_PACKAGE_OBJECTS} ${KIKI_PLATFORM_SUPPORT_OBJECTS}
+    ${KIKI_FRONTEND_MAINTENANCE_OBJECTS} ${KIKI_JSON_OBJECTS})
+  target_include_directories(vpx_setup_publication_test PRIVATE "${KIKI_GADGET_SOURCE_DIR}" "${KIKI_RUNTIME_INCLUDE_DIR}")
+  target_compile_features(vpx_setup_publication_test PRIVATE cxx_std_17)
+  target_compile_options(vpx_setup_publication_test PRIVATE -Wall -Wextra -Wpedantic)
+  target_link_options(vpx_setup_publication_test PRIVATE -static -static-libgcc -static-libstdc++)
+  target_link_libraries(vpx_setup_publication_test PRIVATE bcrypt shell32 ole32)
+  add_test(NAME vpx_setup_publication COMMAND vpx_setup_publication_test)
+  add_test(NAME windows_system_imports COMMAND "${CMAKE_COMMAND}"
+      "-DOBJDUMP=${CMAKE_OBJDUMP}" "-DEXECUTABLE=$<TARGET_FILE:Kiki>"
+      -P "${KIKI_GADGET_SOURCE_DIR}/cmake/VerifyWindowsSystemImports.cmake")
+endif()
+
+include_directories("${CMAKE_CURRENT_BINARY_DIR}")
+get_property(KIKI_BUILD_TARGETS DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+foreach(target IN LISTS KIKI_BUILD_TARGETS)
+  if(NOT target STREQUAL "kiki_artwork_packs")
+    add_dependencies(${target} kiki_artwork_packs)
+  endif()
+endforeach()

@@ -1,0 +1,55 @@
+{
+  "game_id": "IRON_MAIDEN_PRO",
+  "title": "Iron Maiden",
+  "edition": "Pro",
+  "platform": "spike2",
+  "profile_id": null,
+  "artwork": {
+    "playfield.png": "playfield.png"
+  },
+  "device_keys": "manual",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2019/03/IronMaiden_Pro_web.pdf",
+  "manual_sha256": "96d25ee619c2844c94b1639d4703a45975325e2a98c29b0fe98bba36586f14d3",
+  "manual_pages": {
+    "drivers": 13,
+    "switches": 16,
+    "lamps": 19,
+    "artwork": 35
+  },
+  "manual_bytes": 7385585,
+  "drawings": {
+    "playfield.png": {
+      "width": 412,
+      "height": 956,
+      "input": [
+        412,
+        956
+      ],
+      "pixels": [
+        3095463,
+        117822
+      ],
+      "palette": [
+        3089869,
+        765
+      ],
+      "alpha": [
+        3091793,
+        3426
+      ],
+      "mask_size": [
+        494,
+        1147
+      ],
+      "sheet": [
+        413,
+        957
+      ],
+      "sha256": "54d558c09afeda75949a73dda5fbfd6197ad625662195fcec7c571f85c4c5b47",
+      "legacy_sha256": [
+        "a5051d5fffdb55e5d50c159f0d433a310d54faecdd405872d1000270ad3b4dc6",
+        "62cd633e92257e129bc5ac8c0f2a4ba3361fc05e49bb7658418a5318b5a6757f"
+      ]
+    }
+  }
+}

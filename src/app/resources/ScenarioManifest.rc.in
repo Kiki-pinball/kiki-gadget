@@ -1,0 +1,3 @@
+#include <windows.h>
+
+301 RCDATA "@KIKI_GADGET_SCENARIO_MANIFEST_RESOURCE@"

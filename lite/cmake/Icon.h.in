@@ -1,0 +1,29 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+
+namespace kiki::lite::brand {
+// Kiki.ico contains the K ball with the LITE badge below it.
+// Its first frame is a 32-bit bottom-up DIB. Convert just that frame to
+// RGBA at compile time for FLTK, retaining the native sizes for Explorer.
+inline constexpr int size = 80;
+inline constexpr auto pixels = [] {
+    constexpr unsigned char ico[] = {@ICON_BYTES@};
+    constexpr std::size_t offset = ico[18] | (ico[19] << 8) | (ico[20] << 16) | (ico[21] << 24);
+    static_assert(ico[2] == 1 && ico[6] == size && ico[7] == size && ico[12] == 32);
+    static_assert(offset + 40 + size * size * 4 <= sizeof ico && ico[offset] == 40);
+    std::array<unsigned char, size * size * 4> rgba{};
+    for (int y = 0; y < size; ++y) {
+        for (int x = 0; x < size; ++x) {
+            const auto src = offset + 40 + ((size - 1 - y) * size + x) * 4;
+            const auto dest = (y * size + x) * 4;
+            rgba[dest] = ico[src + 2];
+            rgba[dest + 1] = ico[src + 1];
+            rgba[dest + 2] = ico[src];
+            rgba[dest + 3] = ico[src + 3];
+        }
+    }
+    return rgba;
+}();
+} // namespace kiki::lite::brand

@@ -1,0 +1,90 @@
+{
+  "game_id": "SWORD_OF_RAGE_LE",
+  "title": "Black Knight: Sword of Rage",
+  "edition": "LE / Premium",
+  "platform": "spike2",
+  "profile_id": "SWORD_OF_RAGE_LE/1.19.0",
+  "artwork": {
+    "playfield.png": "playfield.png",
+    "upper.png": "upper.png"
+  },
+  "device_keys": "address",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2019/07/BlackKnight_LE_Pre_web.pdf",
+  "manual_sha256": "2ba022f48c9f52416c5dfd466dfe2b3e9a6983274dfc025a3df4f0b9e0730ffe",
+  "manual_pages": {
+    "drivers": 13,
+    "switches": 16,
+    "lamps": 19,
+    "artwork": 37,
+    "upper_artwork": 36
+  },
+  "manual_bytes": 9383699,
+  "drawings": {
+    "playfield.png": {
+      "width": 443,
+      "height": 1038,
+      "input": [
+        443,
+        1038
+      ],
+      "pixels": [
+        3835886,
+        128921
+      ],
+      "palette": [
+        3829681,
+        765
+      ],
+      "alpha": [
+        3831605,
+        4036
+      ],
+      "mask_size": [
+        532,
+        1246
+      ],
+      "sheet": [
+        444,
+        1039
+      ],
+      "sha256": "410e25c1cdee977c31b14f0da020b3f09e44968fba26c5f5bf1d58a6c6579319",
+      "legacy_sha256": [
+        "661d0d31ed9cf0124a636df319679140311a26351f6acfa9e6f3f383842b112c",
+        "0f2aed1bdf598c2561bb38456f5ec7a2cb997f8367e9cd36846d0fb72e9741fb"
+      ]
+    },
+    "upper.png": {
+      "width": 348,
+      "height": 264,
+      "input": [
+        348,
+        264
+      ],
+      "pixels": [
+        3809884,
+        15961
+      ],
+      "palette": [
+        3704407,
+        654
+      ],
+      "alpha": [
+        3808307,
+        1334
+      ],
+      "mask_size": [
+        417,
+        317
+      ],
+      "sheet": [
+        349,
+        265
+      ],
+      "sha256": "579fc87967e55c2bcba7decac1443276676ccc91ccd945fd11097380b9381c25",
+      "legacy_sha256": [
+        "780e68671bbdaefbb2569b5feb329ccda8b6e11d7723af6aea71311d9e614a11",
+        "2491721159b9ebde90a3c260bf52ae7ffacc76ebc9ae34c6fcc0ab2c18ae5f3f"
+      ]
+    }
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "game_id": "MANDALORIAN_LE",
+  "title": "The Mandalorian",
+  "edition": "LE / Premium",
+  "platform": "spike2",
+  "profile_id": null,
+  "artwork": {
+    "playfield.png": "playfield.png"
+  },
+  "device_keys": "manual",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2022/05/Mandalorian_LE_Pre_web.pdf",
+  "manual_sha256": "e70e25271055da8ac13822f3085fa7579db51cd48ebcdf4277174a8246caec18",
+  "manual_pages": {
+    "lamps": 22,
+    "switches": 17,
+    "drivers": 13,
+    "artwork": 38
+  },
+  "manual_bytes": 8453690,
+  "drawings": {
+    "playfield.png": {
+      "width": 450,
+      "height": 1040,
+      "input": [
+        509,
+        1040
+      ],
+      "pixels": [
+        3935988,
+        136555
+      ],
+      "palette": [
+        3929691,
+        756
+      ],
+      "alpha": [
+        3931606,
+        4137
+      ],
+      "mask_size": [
+        610,
+        1248
+      ],
+      "left": 45,
+      "sheet": [
+        510,
+        1042
+      ],
+      "top": 1,
+      "sha256": "7c27ba0ceced6354b50da298b502d6fbb537606e54384f8ff50794565ae46917",
+      "legacy_sha256": [
+        "d5a82290af38700757ed2b3b9903a97d7ca0678d9ef9d823953d284c7ba7719d",
+        "bc71bccf4466e68c94c067a9c22e7e87b9a9824fde99468d145b54de0af8982f"
+      ]
+    }
+  }
+}

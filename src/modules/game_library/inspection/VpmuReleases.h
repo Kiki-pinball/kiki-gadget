@@ -1,0 +1,87 @@
+#pragma once
+
+#include <cstdint>
+
+namespace kiki::native::inspect::detail {
+// VPMU has no Stern package index. Match the uncompressed game size and
+// CRC, then verify every member before installation. IDs use Kiki aliases.
+// Fingerprints from the SPIKE 2 definitions in VPMUnleashed/vpmu
+// src/vpmu-app/rombuild/sets_data.cpp at c394dfa9fcaa0ffe4b40059ad2504d02a1ec416a.
+struct VpmuRelease {
+    std::uint32_t bytes, crc;
+    const char *directory, *profileGame, *version;
+};
+inline constexpr VpmuRelease vpmuReleases[] = {
+    {0x005c890cu, 0x4d5a634eu, "aerosmith", "aerosmith", "1.15.0"},
+    {0x005fdaa8u, 0xd871e467u, "aerosmith", "aerosmith", "1.16.0"},
+    {0x005ced84u, 0xf646228cu, "aerosmith_le", "aerosmith_le", "1.15.0"},
+    {0x00606268u, 0x7f3c87bdu, "aerosmith_le", "aerosmith_le", "1.16.0"},
+    {0x00709128u, 0xdf4d9badu, "avengers_infinity_le", "avengers_infinity_le", "1.10.0"},
+    {0x006d6a08u, 0x18257afdu, "avengers_infinity_le", "avengers_infinity_le", "1.12.0"},
+    {0x006c72b8u, 0x567c53d9u, "avengers_infinity_pro", "avengers_infinity_pro", "1.12.0"},
+    {0x007242bcu, 0xe39920aau, "batman", "batman_66", "1.13.0"},
+    {0x007cfbd4u, 0xa964b260u, "batman", "batman_66", "1.14.0"},
+    {0x0056a6c4u, 0x7a67560cu, "beatles", "beatles_diamond", "1.28.0"},
+    {0x0056f3bcu, 0xd58d8666u, "beatles", "beatles_diamond", "1.29.0"},
+    {0x00690894u, 0x86650aadu, "deadpool_le", "deadpool_le", "1.16.0"},
+    {0x0068e34cu, 0x91b0c713u, "deadpool_pro", "deadpool_pro", "1.16.0"},
+    {0x0076eb98u, 0xdbeeaac1u, "dungeons_and_dragons_le", "dungeons_and_dragons_le", "1.01.0"},
+    {0x00771f90u, 0x8b88ff14u, "dungeons_and_dragons_le", "dungeons_and_dragons_le", "1.10.0"},
+    {0x007739d0u, 0x31d3d50du, "dungeons_and_dragons_le", "dungeons_and_dragons_le", "1.11.0"},
+    {0x00763ba0u, 0xf8dae0f7u, "dungeons_and_dragons_pro", "dungeons_and_dragons_pro", "1.11.0"},
+    {0x0085d380u, 0x53704475u, "elvira3", "elvira3", "1.13.0"},
+    {0x03b93a74u, 0x6ffb846du, "foo_fighters_le", "foo_fighters_le", "1.04.0"},
+    {0x03bf4b04u, 0x6a5b510fu, "foo_fighters_le", "foo_fighters_le", "1.05.0"},
+    {0x03b85b64u, 0x3d0239fcu, "foo_fighters_pro", "foo_fighters_pro", "1.04.0"},
+    {0x03bdf36cu, 0x1f56b0cau, "foo_fighters_pro", "foo_fighters_pro", "1.05.0"},
+    {0x00790834u, 0x3f0128d8u, "godzilla_le", "godzilla_le", "1.14.0"},
+    {0x007903ccu, 0x4d3aeb58u, "godzilla_le", "godzilla_le", "1.15.0"},
+    {0x0079812cu, 0xd03e8d98u, "godzilla_le", "godzilla_le", "1.16.0"},
+    {0x0076b1ecu, 0xcd056cb4u, "godzilla_le", "godzilla_le", "1.17.0"},
+    {0x0078baf4u, 0x91f32c16u, "godzilla_pro", "godzilla_pro", "1.16.0"},
+    {0x00767f2cu, 0x7a812428u, "godzilla_pro", "godzilla_pro", "1.17.0"},
+    {0x005db7c0u, 0x08a9c1aau, "guardians", "guardians", "1.15.0"},
+    {0x005dd750u, 0x46f768ebu, "guardians_le", "guardians_le", "1.15.0"},
+    {0x0060f268u, 0x2631ee47u, "iron_maiden_le", "iron_maiden_le", "1.17.0"},
+    {0x0060e358u, 0x96be1990u, "iron_maiden_le", "iron_maiden_le", "1.18.0"},
+    {0x005f7860u, 0xb2ac6bafu, "iron_maiden_pro", "iron_maiden_pro", "1.18.0"},
+    {0x005e3938u, 0xb6b8eaeau, "james_bond_60th_le", "james_bond_60th_le", "1.11.0"},
+    {0x0080bc60u, 0xa3d8cd9cu, "james_bond_le", "james_bond_le", "1.06.0"},
+    {0x008054d0u, 0x6821fb67u, "james_bond_pro", "james_bond_pro", "1.06.0"},
+    {0x0084b558u, 0x1dd076d1u, "jaws_le", "jaws_le", "1.02.0"},
+    {0x00840858u, 0x6ef46320u, "jaws_pro", "jaws_pro", "1.02.0"},
+    {0x0067f60cu, 0x72c2ac12u, "john_wick_le", "john_wick_le", "1.02.0"},
+    {0x0066b780u, 0xb525c1c7u, "john_wick_pro", "john_wick_pro", "1.02.0"},
+    {0x0071d3dcu, 0xfd83b289u, "jurassic_park_le", "jurassic_park_le", "1.16.0"},
+    {0x0070d8d8u, 0xf61b56f0u, "jurassic_park_pro", "jurassic_park_pro", "1.16.0"},
+    {0x00580870u, 0x5dd3a052u, "jurassic_park_the_pin", "jurassic_park_the_pin", "1.05.0"},
+    {0x0088711cu, 0x87b9bc1cu, "king_kong_le", "king_kong_le", "0.97.0"},
+    {0x00885e0cu, 0x7de32cc9u, "king_kong_le", "king_kong_le", "1.00.0"},
+    {0x0088a8bcu, 0xc0504c5du, "king_kong_le", "king_kong_le", "1.01.0"},
+    {0x0087a3d0u, 0x05ab512cu, "king_kong_pro", "king_kong_pro", "1.01.0"},
+    {0x0424160cu, 0x74776f62u, "led_zeppelin_le", "led_zeppelin_le", "1.22.0"},
+    {0x04232b28u, 0xabd71c06u, "led_zeppelin_pro", "led_zeppelin_pro", "1.22.0"},
+    {0x006c9ab0u, 0xc4dfbe55u, "mando_le", "mandalorian_le", "1.45.0"},
+    {0x006c7ab0u, 0xe062d591u, "mando_pro", "mando_pro", "1.45.0"},
+    {0x06fae1acu, 0x1097db0bu, "metallica_spike", "metallica_remastered_le", "1.04.0"},
+    {0x06fb1b84u, 0xa02109fcu, "metallica_spike", "metallica_remastered_le", "1.05.0"},
+    {0x0058a4d0u, 0x9515f1b1u, "munsters_le", "munsters_le", "1.28.0"},
+    {0x005893d0u, 0x6a277327u, "munsters_pro", "munsters_pro", "1.28.0"},
+    {0x0b63569cu, 0x7ea6d12fu, "rush_le", "rush_le", "1.19.0"},
+    {0x0b62a56cu, 0x76b7b636u, "rush_pro", "rush_pro", "1.19.0"},
+    {0x00572250u, 0xb160af18u, "star_wars_elg", "star_wars_elg", "1.10.0"},
+    {0x006633fcu, 0x6a3b24fau, "star_wars_le", "star_wars_le", "1.31.0"},
+    {0x0065a35cu, 0x1d647a6bu, "star_wars_pro", "star_wars_pro", "1.31.0"},
+    {0x0078d140u, 0x06a29d55u, "stranger_things", "stranger_things", "1.13.0"},
+    {0x0075b7ccu, 0xf889664du, "stranger_things_le", "stranger_things_le", "1.12.0"},
+    {0x00803b04u, 0x46f40fd7u, "stranger_things_le", "stranger_things_le", "1.13.0"},
+    {0x0061579cu, 0x7e29df31u, "sword_of_rage_le", "sword_of_rage_le", "1.19.0"},
+    {0x00610388u, 0x6f41aa58u, "sword_of_rage_pro", "sword_of_rage_pro", "1.19.0"},
+    {0x0062b874u, 0xb6b2cd85u, "turtles_le", "tmnt_le", "1.59.0"},
+    {0x006288d0u, 0x1d9cc988u, "turtles_pro", "tmnt_pro", "1.59.0"},
+    {0x00631598u, 0x31262ae3u, "uncanny_xmen_le", "uncanny_xmen_le", "0.98.0"},
+    {0x00626a88u, 0x92686a47u, "uncanny_xmen_pro", "uncanny_xmen_pro", "0.98.0"},
+    {0x006dcb9cu, 0x262ed09cu, "venom_le", "venom_le", "1.07.0"},
+    {0x006d19f4u, 0x05056d86u, "venom_pro", "venom_pro", "1.07.0"},
+};
+} // namespace kiki::native::inspect::detail

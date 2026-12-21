@@ -1,0 +1,2 @@
+#include "kiki-test-long-path.rc"
+101 ICON "kiki-icon.ico"

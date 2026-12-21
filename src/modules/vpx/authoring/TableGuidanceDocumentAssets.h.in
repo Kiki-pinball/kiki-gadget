@@ -1,0 +1,5 @@
+#pragma once
+namespace kiki::native::workshop_document {
+inline constexpr char libraries[] = R"WORKSHOP_JS(@WORKSHOP_SCRIPTS@)WORKSHOP_JS";
+inline constexpr char renderer[] = R"WORKSHOP_JS(@WORKSHOP_RENDERER@)WORKSHOP_JS";
+}

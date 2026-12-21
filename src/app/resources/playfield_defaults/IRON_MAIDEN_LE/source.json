@@ -1,0 +1,55 @@
+{
+  "game_id": "IRON_MAIDEN_LE",
+  "title": "Iron Maiden",
+  "edition": "LE / Premium",
+  "platform": "spike2",
+  "profile_id": "IRON_MAIDEN_LE/1.18.0",
+  "artwork": {
+    "playfield.png": "playfield.png"
+  },
+  "device_keys": "address",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2019/03/IronMaiden_LE_Pre_web.pdf",
+  "manual_sha256": "efd180a4d703ca1b18f804645449002f1452af4f56cae577623580a3ee9fcb8e",
+  "manual_pages": {
+    "drivers": 13,
+    "switches": 16,
+    "lamps": 20,
+    "artwork": 37
+  },
+  "manual_bytes": 8487613,
+  "drawings": {
+    "playfield.png": {
+      "width": 416,
+      "height": 996,
+      "input": [
+        416,
+        996
+      ],
+      "pixels": [
+        3163130,
+        123334
+      ],
+      "palette": [
+        3157225,
+        765
+      ],
+      "alpha": [
+        3159149,
+        3737
+      ],
+      "mask_size": [
+        499,
+        1195
+      ],
+      "sheet": [
+        417,
+        997
+      ],
+      "sha256": "f37a06c7da787291d1ca7f7a6a403577c9250e9446275b270db33f6bfc965cc5",
+      "legacy_sha256": [
+        "77b4bd313a0382758403e38ea91cf932b1685a9014ccda92c0b6a25de9739f2a",
+        "3a7057fb92db4ac056e697561aa9de22cb2cf8c57e25fa8bc512560e05122068"
+      ]
+    }
+  }
+}

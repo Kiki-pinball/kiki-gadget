@@ -1,0 +1,44 @@
+{
+  "game_id": "VENOM_PRO",
+  "title": "Venom",
+  "edition": "Pro",
+  "platform": "spike2",
+  "profile_id": null,
+  "artwork": {
+    "playfield.png": "playfield.png"
+  },
+  "device_keys": "manual",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2023/11/Venom_Pro_web.pdf",
+  "manual_sha256": "2a93dcad1d69236d1901dfcd8d225ccaf2debb8bd15e4e8d8afb7f1238f90549",
+  "manual_pages": {
+    "lamps": 24,
+    "switches": 17,
+    "drivers": 13,
+    "artwork": 39
+  },
+  "manual_bytes": 10877372,
+  "drawings": {
+    "playfield.png": {
+      "width": 450,
+      "height": 1054,
+      "input": [
+        602,
+        1054
+      ],
+      "pixels": [
+        4441465,
+        97401
+      ],
+      "left": 82,
+      "sheet": [
+        602,
+        1055
+      ],
+      "sha256": "79966cf0645b25b73ae23a53e46da5b79b2475db4c16834ee08ee53f86cdbe04",
+      "legacy_sha256": [
+        "14882ae96a08d9cf49236734d6d2ef95fd4b0d6b187b5b13eeceef11ab4b822e",
+        "af37e1be0fa9e96ed872251a09c03b3bd630b807dc88ab5be80d6b1d6b5fcb9a"
+      ]
+    }
+  }
+}

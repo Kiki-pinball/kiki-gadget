@@ -1,0 +1,4 @@
+#pragma once
+namespace kiki::gadget::workshop {
+inline constexpr char kBundledPublication[] = R"WORKSHOP(@KIKI_WORKSHOP_CATALOG@)WORKSHOP";
+}

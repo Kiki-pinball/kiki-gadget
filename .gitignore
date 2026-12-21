@@ -1,0 +1,75 @@
+# Legacy/generated external source state is never part of the Gadget build.
+external/
+
+# Build output.
+build/
+staging/
+.runtime/
+build-cross/
+.tmp-internal-review/
+/.wrangler/
+
+# Local operator config and Insider Connected state.
+kiki.local.conf
+local_ic/
+
+# Runtime output.
+runs/
+captures/
+*.log
+*.log.tmp
+*.tmp
+*private*.bcrypt
+
+# Game/runtime payloads must never be committed. Users import their own
+# extracted SD-card roots through the desktop library manager.
+*.raw
+*.raw.zip
+*.sdcard*
+*.kiki-rom
+*.kiki-rom.partial
+*.zip
+!src/app/resources/scenario_manifest.zip
+!packaging/vpxtool/vpxtool-windows-x86_64-v0.40.4.zip
+*.vpx
+*.bndb
+*.pck
+*.radium
+*.hex
+*.sidx
+*.deb
+image.bin
+/games/
+/roms/
+/reference/
+/_ghidra/
+
+node_modules/
+.wrangler/
+.dev.vars*
+.env*
+
+# Binary build noise.
+*.so
+*.dll
+*.exe
+*.obj
+*.pdb
+*.ilk
+
+# Python/editor noise.
+/src/app/resources/playfield_defaults/*/artwork/
+/src/app/resources/playfield_defaults/**/*.pdf
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+*:Zone.Identifier
+
+# Local working instructions and research records
+/.agents/
+/.claude/
+/.codex/
+AGENTS.md
+CLAUDE.md
+/tools/knowledge/

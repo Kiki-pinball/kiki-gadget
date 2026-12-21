@@ -1,0 +1,317 @@
+{
+  "https://f002.backblazeb2.com/file/gamecode/GOT_LE-1_37.iso.zip": {
+    "bytes": 757431864,
+    "sha1": "433122dacd35aa787b3ee1d0e5e8692afe1b4bf8",
+    "checked": "2026-09-11T17:43:33+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/GOT_PRO-1_37.iso.zip": {
+    "bytes": 1010575590,
+    "sha1": "3504bd6b81113c3295ee9f82d4bb2d280ea7a5a8",
+    "checked": "2026-09-11T17:43:33+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/KISS-1_41_0.iso.zip": {
+    "bytes": 987411958,
+    "sha1": "04f53197ea4ff60f286293b20a8b254c7b12bc8c",
+    "checked": "2026-09-11T17:43:32+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/KISS_LE-1_41_0.iso.zip": {
+    "bytes": 1200692795,
+    "sha1": "cf2d5c1e0b76801c5aa590da97b58f085d44f4e7",
+    "checked": "2026-09-11T17:43:32+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/WN-1_55.iso.zip": {
+    "bytes": 518242594,
+    "sha1": "982f55354c2fedca503241fb840addf3db1bb5fb",
+    "checked": "2026-09-11T17:43:34+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/WWE-1_35.iso.zip": {
+    "bytes": 1549700914,
+    "sha1": "499eae5fbe392c25bba725144e768a4d6ab84812",
+    "checked": "2026-09-11T17:43:33+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/WWE_LE-1_35.iso.zip": {
+    "bytes": 2973458444,
+    "sha1": "6eb340a1c65628a5fdc4a97d7a5eb67d0879e743",
+    "checked": "2026-09-11T17:43:33+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/aerosmith_50_1.16.0_1782508117848719339/aerosmith-1_16_0.Release.8G.sdcard.raw.zip": {
+    "bytes": 5022578372,
+    "sha1": "aca4bb7f09ac6603932951a5208203df25de487b",
+    "checked": "2026-09-08T05:08:57+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/aerosmith_50_1.16.0_1782508117848719339/aerosmith_le-1_16_0.Release.8G.sdcard.raw.zip": {
+    "bytes": 5022668605,
+    "sha1": "3b6c0228397f8e29bfdcb54c442104dfbc0c6d7a",
+    "checked": "2026-09-08T05:08:58+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/avengers_infinity_46_1.10.0_1782508447585297645/avengers_infinity_le-1_10_0.Release.8G.sdcard.raw.zip": {
+    "bytes": 1540497114,
+    "sha1": "d63587fcd9c5f55f47c3e7d1ee056eb4c39c3c4d",
+    "checked": "2026-09-08T05:08:47+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/avengers_infinity_46_1.10.0_1782508447585297645/avengers_infinity_pro-1_10_0.Release.8G.sdcard.raw.zip": {
+    "bytes": 1540489342,
+    "sha1": "cf68f4e2c5438ccef98ddbbc268b2b281345533e",
+    "checked": "2026-09-08T05:08:47+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/batman_66_36_1.14.0_1782512107420143196/batman-1_14_0.Release.8G.sdcard.raw.zip": {
+    "bytes": 6005948691,
+    "sha1": "7feeb7202aba06a00433da0b65af3015a92adbd5",
+    "checked": "2026-09-08T05:08:55+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/beatles_37_1.29.0_1783375698681197012/beatles-1_29_0.Release.8G.sdcard.raw.zip": {
+    "bytes": 1710715217,
+    "sha1": "9011028c2e037fd1d17b36a3a4c74ee824cd68be",
+    "checked": "2026-09-08T05:08:55+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/black_knight_3000_28_1.19.0_1782509651505408882/sword_of_rage_le-1_19_0.Release.8G.sdcard.raw.zip": {
+    "bytes": 2359942897,
+    "sha1": "1d148a99131b674882c017db8cb4184c7b1c23da",
+    "checked": "2026-09-08T05:08:53+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/black_knight_3000_28_1.19.0_1782509651505408882/sword_of_rage_pro-1_19_0.Release.8G.sdcard.raw.zip": {
+    "bytes": 2359678005,
+    "sha1": "106237f8561301e4c7b85ad35729f812b9d231ea",
+    "checked": "2026-09-08T05:08:52+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/can_crusher-1_01_0.iso.zip": {
+    "bytes": 960715492,
+    "sha1": "8f495cd04424fac0845dcc53754e5da5045c9e89",
+    "checked": "2026-09-11T17:43:34+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/deadpool_41_1.16.0_1783375410854450728/deadpool_le-1_16_0.Release.8G.sdcard.raw.zip": {
+    "bytes": 2757589868,
+    "sha1": "1415436d3e6c6f5569949b4dd7d92968ce43b054",
+    "checked": "2026-09-08T05:08:54+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/deadpool_41_1.16.0_1783375410854450728/deadpool_pro-1_16_0.Release.8G.sdcard.raw.zip": {
+    "bytes": 2757532241,
+    "sha1": "11d1c057cce2021e112ac84847922958c5c0e52e",
+    "checked": "2026-09-08T05:08:54+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/dungeons_and_dragons_131_1.10.0_1790079199654704126/dungeons_and_dragons_le-1_10_0_spike2.Release.16G.sdcard.raw.zip": {
+    "bytes": 6539118615,
+    "sha1": "60349ff7e9c46f8aa3612a4781806ceffdea1277",
+    "checked": "2026-09-30T07:13:22+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/dungeons_and_dragons_131_1.10.0_1790079199654704126/dungeons_and_dragons_pro-1_10_0_spike2.Release.16G.sdcard.raw.zip": {
+    "bytes": 6538935084,
+    "sha1": "706edc3dfc717aa1e91cc1cbe8758291f3993437",
+    "checked": "2026-09-30T07:13:22+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/elvira3_66_1.13.0_1783378996324163114/elvira3-1_13_0.Release.16G.sdcard.raw.zip": {
+    "bytes": 5744666486,
+    "sha1": "c0b4a7b2ff7cc82cd0f6ddfcecb3943ca1ee8eae",
+    "checked": "2026-09-08T05:08:50+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/foo_fighters_95_1.04.0_1782519075476856380/foo_fighters_le-1_04_0.Release.16G.sdcard.raw.zip": {
+    "bytes": 5094656112,
+    "sha1": "9390ad04c2ecfd0894a28956814e96ab393ebcc4",
+    "checked": "2026-09-08T05:08:43+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/foo_fighters_95_1.04.0_1782519075476856380/foo_fighters_pro-1_04_0.Release.16G.sdcard.raw.zip": {
+    "bytes": 5094117453,
+    "sha1": "ad8a4f2186ff906a577d17b27e032303236726f4",
+    "checked": "2026-09-08T05:08:43+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/godzilla_63_1.16.0_1787673066732484580/godzilla_le-1_16_0_spike2.Release.8G.sdcard.raw.zip": {
+    "bytes": 5848840266,
+    "sha1": "7a6057a4260f263c39c8666f5b73e35da29d2ede",
+    "checked": "2026-09-08T05:08:45+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/godzilla_63_1.16.0_1787673066732484580/godzilla_pro-1_16_0_spike2.Release.8G.sdcard.raw.zip": {
+    "bytes": 5848643018,
+    "sha1": "256e3f8ee4d45f71d3282dbb8226162c0b637514",
+    "checked": "2026-09-08T05:08:45+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/guardians_33_1.15.0_1782513298085664140/guardians-1_15_0.Release.8G.sdcard.raw.zip": {
+    "bytes": 4199842514,
+    "sha1": "1ee745b9b7fe0743a49cb79d45bb42a12b0c2255",
+    "checked": "2026-09-08T05:08:56+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/guardians_33_1.15.0_1782513298085664140/guardians_le-1_15_0.Release.8G.sdcard.raw.zip": {
+    "bytes": 4199932971,
+    "sha1": "013d4eea305481e0ecd3a1ce09b0e4814d3d9684",
+    "checked": "2026-09-08T05:08:56+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/iron_maiden_36_1.18.0_1783377228867851738/iron_maiden_le-1_18_0.Release.8G.sdcard.raw.zip": {
+    "bytes": 2188712669,
+    "sha1": "759352b4db0126333804e0de63732e69ec2e179d",
+    "checked": "2026-09-08T05:08:55+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/iron_maiden_36_1.18.0_1783377228867851738/iron_maiden_pro-1_18_0.Release.8G.sdcard.raw.zip": {
+    "bytes": 2188637446,
+    "sha1": "180930c48c88eca9796c120494d3fe840dca89d9",
+    "checked": "2026-09-08T05:08:55+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/james_bond_104_1.06.0_1782756032352781850/james_bond_le-1_06_0.Release.16G.sdcard.raw.zip": {
+    "bytes": 8237343171,
+    "sha1": "38dfa02c5b1b11ff3cec9f1ce9e6f0385779518b",
+    "checked": "2026-09-08T05:08:44+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/james_bond_104_1.06.0_1782756032352781850/james_bond_pro-1_06_0.Release.16G.sdcard.raw.zip": {
+    "bytes": 8237576469,
+    "sha1": "7f10d902a078d7bf1463422bf5102f45247876ee",
+    "checked": "2026-09-08T05:08:43+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/james_bond_vintage_3_1.11.0_1782513554598687430/james_bond_60th_le-1_11_0.Release.8G.sdcard.raw.zip": {
+    "bytes": 1087942245,
+    "sha1": "dda429a4709317060dc779e5e2fb9515a31d7cf5",
+    "checked": "2026-09-08T05:08:44+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/jaws_69_1.02.0_1782516773144810137/jaws_le-1_02_0.Release.16G.sdcard.raw.zip": {
+    "bytes": 7459658094,
+    "sha1": "11b7b12b95098ba368717c072b7dd974d811fde7",
+    "checked": "2026-09-08T05:08:42+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/jaws_69_1.02.0_1782516773144810137/jaws_pro-1_02_0.Release.16G.sdcard.raw.zip": {
+    "bytes": 7459805714,
+    "sha1": "291da11208d5c5bc6b7e2dfe783568e1d7b81257",
+    "checked": "2026-09-08T05:08:42+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/john_wick_98_1.02.0_1782765836919212946/john_wick_le-1_02_0.Release.16G.sdcard.raw.zip": {
+    "bytes": 8133513900,
+    "sha1": "18e734611283493bfd3146228e37e41a6bb87396",
+    "checked": "2026-09-08T05:08:41+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/john_wick_98_1.02.0_1782765836919212946/john_wick_pro-1_02_0.Release.16G.sdcard.raw.zip": {
+    "bytes": 8134312487,
+    "sha1": "20212f513d39cdf01101e8208a1761d8b400fb81",
+    "checked": "2026-09-08T05:08:41+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/jurassic_park_32_1.16.0_1782514332157565646/jurassic_park_le-1_16_0.Release.8G.sdcard.raw.zip": {
+    "bytes": 2944614256,
+    "sha1": "2cd932cb882c6ecb3879e03d9a4d4ff95d89a447",
+    "checked": "2026-09-08T05:08:51+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/jurassic_park_32_1.16.0_1782514332157565646/jurassic_park_pro-1_16_0.Release.8G.sdcard.raw.zip": {
+    "bytes": 2944586465,
+    "sha1": "9e21c9c0d088f97838e21c42ca4cbfc5eb281398",
+    "checked": "2026-09-08T05:08:51+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/jurassic_park_the_pin_57_1.05.0_1782514340847262105/jurassic_park_the_pin-1_05_0.Release.8G.sdcard.raw.zip": {
+    "bytes": 1030585123,
+    "sha1": "3d4d3a73b6da56c1627a69872f9ebd9697bde9c4",
+    "checked": "2026-09-08T05:08:52+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/king_kong_154_0.97.0_1782517074590861428/king_kong_le-0_97_0.Release.16G.sdcard.raw.zip": {
+    "bytes": 3846683063,
+    "sha1": "be54e62fb1d9982d87fc4e56fa482106c78e8da9",
+    "checked": "2026-09-08T05:08:38+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/king_kong_154_0.97.0_1782517074590861428/king_kong_pro-0_97_0.Release.16G.sdcard.raw.zip": {
+    "bytes": 3846590270,
+    "sha1": "c2d503c5123fa7851255fd684cd97b5eb72ba3fc",
+    "checked": "2026-09-08T05:08:38+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/led_zeppelin_33_1.22.0_1783376336405563423/led_zeppelin_le-1_22_0.Release.8G.sdcard.raw.zip": {
+    "bytes": 4332820827,
+    "sha1": "4e92c735fdd9d78b04f76977ee00c3bc06aa4abf",
+    "checked": "2026-09-08T05:08:46+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/led_zeppelin_33_1.22.0_1783376336405563423/led_zeppelin_pro-1_22_0.Release.8G.sdcard.raw.zip": {
+    "bytes": 4332866239,
+    "sha1": "85b2ace939d91d24de5adae27713caa62de65d74",
+    "checked": "2026-09-08T05:08:46+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/mandalorian_26_1.45.0_1782521401659726196/mando_le-1_45_0.Release.8G.sdcard.raw.zip": {
+    "bytes": 3790252806,
+    "sha1": "4f029c29a2f61e5010163ef254cbcd6fd639a5f7",
+    "checked": "2026-09-08T05:08:45+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/mandalorian_26_1.45.0_1782521401659726196/mando_pro-1_45_0.Release.8G.sdcard.raw.zip": {
+    "bytes": 3790303416,
+    "sha1": "6169533da966284476389064584889aba32791f8",
+    "checked": "2026-09-08T05:08:45+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/metallica_spike_252_1.04.0_1782517931772746104/metallica_spike-1_04_0.Release.32G.sdcard.raw.zip": {
+    "bytes": 10518131642,
+    "sha1": "c1032edb1561f218abbca83d330a8b955f83faff",
+    "checked": "2026-09-08T05:08:39+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/munsters_27_1.28.0_1782514710385685067/munsters_le-1_28_0.Release.8G.sdcard.raw.zip": {
+    "bytes": 2350349951,
+    "sha1": "bc0b881563b88cdc951352c18b3694ad46c379e9",
+    "checked": "2026-09-08T05:08:54+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/munsters_27_1.28.0_1782514710385685067/munsters_pro-1_28_0.Release.8G.sdcard.raw.zip": {
+    "bytes": 2350367867,
+    "sha1": "a00c09914d573ef1c281f7acf8e66d7f2d998093",
+    "checked": "2026-09-08T05:08:53+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/primus-1_03_0.iso.zip": {
+    "bytes": 928830218,
+    "sha1": "68dab01711d34c56ef5c394c969ccf77a9b49713",
+    "checked": "2026-09-11T17:43:34+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/rush_37_1.19.0_1782521345299466394/rush_le-1_19_0.Release.16G.sdcard.raw.zip": {
+    "bytes": 10685490022,
+    "sha1": "8824950f6dcdd3777452a3d2f4cb8c0a817114f8",
+    "checked": "2026-09-08T05:08:44+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/rush_37_1.19.0_1782521345299466394/rush_pro-1_19_0.Release.16G.sdcard.raw.zip": {
+    "bytes": 10685489016,
+    "sha1": "883cf5778a0800fa9ac1d88aef35a2e558cd7d18",
+    "checked": "2026-09-08T05:08:44+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/star_wars_39_1.31.0_1782516086486533736/star_wars_le-1_31_0.Release.8G.sdcard.raw.zip": {
+    "bytes": 4449979836,
+    "sha1": "e4fbc56dfcb2847c181bd7b451db897c4c2d3c5a",
+    "checked": "2026-09-08T05:08:57+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/star_wars_39_1.31.0_1782516086486533736/star_wars_pro-1_31_0.Release.8G.sdcard.raw.zip": {
+    "bytes": 4449959631,
+    "sha1": "f01a761d03b95134041406a5b5a7d3e3eb147361",
+    "checked": "2026-09-08T05:08:56+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/star_wars_elg_72_1.10.0_1784031999293427056/star_wars_elg-1_10_0_spike2.Release.8G.sdcard.raw.zip": {
+    "bytes": 3142099555,
+    "sha1": "3e2c21a996d08f2ea44bc41f52e54bfd76e11676",
+    "checked": "2026-09-08T05:08:57+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/stranger_things_28_1.13.0_1782756108170755170/stranger_things-1_13_0.Release.8G.sdcard.raw.zip": {
+    "bytes": 3382637230,
+    "sha1": "566f0a6e8ae103f009700f0e27110fdfd0910d50",
+    "checked": "2026-09-08T05:08:49+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/stranger_things_28_1.13.0_1782756108170755170/stranger_things_le-1_13_0.Release.8G.sdcard.raw.zip": {
+    "bytes": 3970787770,
+    "sha1": "39ee422163253ac93883427fc204f23e7410d55b",
+    "checked": "2026-09-08T05:08:50+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/transformers_pin-1.0.18.iso": {
+    "bytes": 384000000,
+    "sha1": "f0bb735a69be9f6728305f3bee71e2b21ad2787a",
+    "checked": "2026-09-11T17:43:34+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/turtles_29_1.59.0_1782522212499287010/turtles_le-1_59_0.Release.8G.sdcard.raw.zip": {
+    "bytes": 2575154276,
+    "sha1": "9899c0b09b90abab2164b8aa9b2d24a1386bbc7d",
+    "checked": "2026-09-08T05:08:49+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/turtles_29_1.59.0_1782522212499287010/turtles_pro-1_59_0.Release.8G.sdcard.raw.zip": {
+    "bytes": 2575069488,
+    "sha1": "4c48a02cfa464ebb38da1224f7415a62aadcd9ea",
+    "checked": "2026-09-08T05:08:48+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/venom_78_1.07.0_1782522466242616276/venom_le-1_07_0.Release.8G.sdcard.raw.zip": {
+    "bytes": 4444662039,
+    "sha1": "f6821230c87e1704d9d9dddcb2e4404282519d4e",
+    "checked": "2026-09-08T05:08:42+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/venom_78_1.07.0_1782522466242616276/venom_pro-1_07_0.Release.8G.sdcard.raw.zip": {
+    "bytes": 4443806003,
+    "sha1": "f57d77f7f35860565885c8da05090ee05ec39a26",
+    "checked": "2026-09-08T05:08:42+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/x_men_dofp_268_0.98.0_1782748411966876122/uncanny_xmen_le-0_98_0.Release.16G.sdcard.raw.zip": {
+    "bytes": 3315693414,
+    "sha1": "4d291a7be02557fdfaedaf12d41b853082bf29d0",
+    "checked": "2026-09-08T05:08:41+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/x_men_dofp_268_0.98.0_1782748411966876122/uncanny_xmen_pro-0_98_0.Release.16G.sdcard.raw.zip": {
+    "bytes": 3315756444,
+    "sha1": "f04a2b37b50defeab84ed13c1a9a49d3c316d138",
+    "checked": "2026-09-08T05:08:39+00:00"
+  }
+}

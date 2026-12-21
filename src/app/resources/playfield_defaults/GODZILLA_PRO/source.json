@@ -1,0 +1,44 @@
+{
+  "game_id": "GODZILLA_PRO",
+  "title": "Godzilla",
+  "edition": "Pro",
+  "platform": "spike2",
+  "profile_id": "GODZILLA_PRO/1.17.0",
+  "artwork": {
+    "playfield.png": "playfield.png"
+  },
+  "device_keys": "address",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2022/05/Godzilla_Pro_web.pdf",
+  "manual_sha256": "2dc78f82808ad249518a2a3ce2cf47b39dc941b3ae550cb0322f217cab56cf35",
+  "manual_pages": {
+    "drivers": 13,
+    "switches": 17,
+    "lamps": 22,
+    "artwork": 37
+  },
+  "manual_bytes": 7791177,
+  "drawings": {
+    "playfield.png": {
+      "width": 453,
+      "height": 1040,
+      "input": [
+        695,
+        1074
+      ],
+      "pixels": [
+        3811531,
+        132027
+      ],
+      "left": 129,
+      "top": 17,
+      "sheet": [
+        696,
+        1075
+      ],
+      "sha256": "44e683148f761a6ac2e48d9d61304724b714d732357edb1343bdaa23575f3d2e",
+      "legacy_sha256": [
+        "9afd177cb2abf1928d423079f43c9fece90fe783b991226e0af7daff978c20c9"
+      ]
+    }
+  }
+}

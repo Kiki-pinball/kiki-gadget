@@ -1,0 +1,40 @@
+{
+  "game_id": "UNCANNY_XMEN_PRO",
+  "title": "The Uncanny X-Men",
+  "edition": "Pro",
+  "platform": "spike2",
+  "profile_id": null,
+  "artwork": {
+    "playfield.png": "playfield.png"
+  },
+  "device_keys": "manual",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2024/10/UncannyXMen_Pro_web.pdf",
+  "manual_sha256": "75b88bf255a09a5c57d7154431a0648af89b8f64245b08e3f0df8537e5e5f5c2",
+  "manual_pages": {
+    "lamps": 25,
+    "switches": 18,
+    "drivers": 14,
+    "artwork": 38
+  },
+  "manual_bytes": 13588739,
+  "drawings": {
+    "playfield.png": {
+      "width": 504,
+      "height": 1280,
+      "input": [
+        1280,
+        504
+      ],
+      "pixels": [
+        7389527,
+        138658
+      ],
+      "rotation": -90,
+      "sha256": "bb3600587035da0af47122907ccdc28d65a5a900aa3d5425ae5c1e69b4571205",
+      "legacy_sha256": [
+        "b94de6319f6ac50b9c270068e9cd0fee5400e7dcbc9b4b7cdf520be1fe05269b",
+        "48b1f5e63857cc3306fabc1113a5ccb450191a604cc84b20632db803ada9c9a1"
+      ]
+    }
+  }
+}

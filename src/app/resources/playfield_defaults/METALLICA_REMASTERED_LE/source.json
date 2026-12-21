@@ -1,0 +1,43 @@
+{
+  "game_id": "METALLICA_REMASTERED_LE",
+  "title": "Metallica Remastered",
+  "edition": "LE / Premium",
+  "platform": "spike2",
+  "profile_id": "METALLICA_REMASTERED_LE/1.04.0",
+  "artwork": {
+    "playfield.png": "playfield.png"
+  },
+  "device_keys": "address",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2024/11/MetallicaRemastered_LE_Pre_web.pdf",
+  "manual_sha256": "1a0abdb24f0b542566c241e22411e95bed4c2b0033f1654941613656de087c16",
+  "manual_pages": {
+    "lamps": 24,
+    "switches": 18,
+    "drivers": 14,
+    "artwork": 43
+  },
+  "manual_bytes": 14364224,
+  "drawings": {
+    "playfield.png": {
+      "width": 405,
+      "height": 1037,
+      "input": [
+        436,
+        1037
+      ],
+      "pixels": [
+        8851342,
+        111793
+      ],
+      "sheet": [
+        405,
+        1037
+      ],
+      "sha256": "5943da546644f3cf6c3cd1e06e72eca99de9bde559bfa740b11acf4df4073d5b",
+      "legacy_sha256": [
+        "655d7caa1ecfe3416344bdbab31d6a8482d052999b7608decdce7fd0ff6da0d7",
+        "de1a0eae395009a22d7d12ce58eb93568314692de587fb45a1a63f8bde5dbdc2"
+      ]
+    }
+  }
+}

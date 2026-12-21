@@ -1,0 +1,44 @@
+{
+  "game_id": "TMNT_LE",
+  "title": "Teenage Mutant Ninja Turtles",
+  "edition": "LE / Premium",
+  "platform": "spike2",
+  "profile_id": null,
+  "artwork": {
+    "playfield.png": "playfield.png"
+  },
+  "device_keys": "manual",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2022/11/TMNT_LE_Pre_web.pdf",
+  "manual_sha256": "86f8eb7f2b8be697a32d2d33302376eea49b19e1268634ff31aaecc4445dad5a",
+  "manual_pages": {
+    "drivers": 13,
+    "switches": 17,
+    "lamps": 22,
+    "artwork": 38
+  },
+  "manual_bytes": 10663338,
+  "drawings": {
+    "playfield.png": {
+      "width": 452,
+      "height": 1028,
+      "input": [
+        501,
+        1037
+      ],
+      "pixels": [
+        4121572,
+        120263
+      ],
+      "left": 34,
+      "top": 10,
+      "sheet": [
+        502,
+        1038
+      ],
+      "sha256": "30a164035792de2eeead155977d1d52603c06dae6b73d5cd432a5d105f661bdb",
+      "legacy_sha256": [
+        "2c26f1eeeca9c096e37cd923a35bbf131b641e318f0a6e48e6dc88d8bde72613"
+      ]
+    }
+  }
+}

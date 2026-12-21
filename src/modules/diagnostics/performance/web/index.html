@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Performance Monitor</title><link rel="stylesheet" href="performance.css"><script src="performance.js" defer></script></head>
+<body><header><h1>Performance Monitor</h1><span id="status" role="status">Connecting to metrics worker…</span></header>
+<main>
+<div class="toolbar">
+<label>View <select id="scope"><option value="system">System</option><option value="vpx">Visual Pinball</option><option value="kiki">Kiki host processes</option><option value="gadget">Gadget + browser helpers</option><option value="session">Entire pinball session</option><option value="monitor">Metrics worker</option></select></label>
+<label>History <select id="range"><option value="60">60 seconds</option><option value="300" selected>5 minutes</option></select></label>
+<button id="record">Start recording</button><button id="mark" disabled>Mark event</button>
+</div>
+<p id="boundary" class="note"></p>
+<div class="metrics">
+<section><h2>CPU utilization</h2><strong id="cpu">—</strong><p>100% = all logical processors</p></section>
+<section><h2 id="ramTitle">Physical RAM used</h2><strong id="ram">—</strong><p id="commit">—</p></section>
+<section><h2>Dedicated GPU memory</h2><strong id="vram">—</strong><p id="shared">—</p></section>
+</div>
+<div class="toolbar chartControls"><label>Graph <select id="metric"><option value="cpu">CPU %</option><option value="ram">RAM</option><option value="dedicated">Dedicated GPU memory</option><option value="gpu">GPU utilization %</option></select></label><span id="chartSummary"></span></div>
+<canvas id="chart" height="180" role="img" aria-label="Resource history"></canvas>
+<div id="gpuSection"><h2>Graphics adapters</h2><div id="gpus" class="adapters"></div></div>
+<details open><summary>System CPU · logical processors</summary><div id="cores" class="cores"></div><p class="note">Process-specific usage per logical processor requires a detailed scheduling trace and is not collected here.</p></details>
+<details><summary>Tracked components</summary><p class="note">Kiki plugin/runtime share their host's totals. Group totals count each process once. GPU allocations and working sets can be shared; their sums are reported totals, not unique physical usage.</p>
+<div class="scroll"><table><thead><tr><th>Process / component</th><th>PID</th><th>CPU</th><th>RAM</th><th>Private RAM</th><th>Commit</th><th>GPU memory</th><th>Threads</th><th>Handles</th></tr></thead><tbody id="components"></tbody></table></div></details>
+<div class="toolbar tableHeading"><h2>Top resource consumers</h2><label>Sort <select id="sort"><option value="cpu">CPU</option><option value="ram">RAM</option><option value="commit">Committed memory</option><option value="gpu">GPU utilization</option><option value="dedicated">GPU memory</option><option value="readRate">I/O read</option><option value="writeRate">I/O write</option></select></label><label>Show <select id="count"><option>3</option><option selected>5</option><option>10</option></select></label></div>
+<div class="scroll"><table><thead><tr><th>Process</th><th>PID</th><th>CPU</th><th>RAM</th><th>GPU</th><th>GPU memory</th><th>I/O read/s</th><th>I/O write/s</th></tr></thead><tbody id="processes"></tbody></table></div>
+<p class="note">RAM = resident working set. GPU % = busiest engine. I/O includes file, network and device traffic. “—” means unavailable or warming up; it does not mean zero.</p>
+<p id="recording" role="status"></p><p id="error" role="alert"></p>
+</main><footer id="footer">One-second samples · bounded five-minute history · monitoring stops when unused</footer>
+</body></html>

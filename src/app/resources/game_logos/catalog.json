@@ -1,0 +1,152 @@
+[
+  {
+    "game_id": "AEROSMITH",
+    "name": "Aerosmith",
+    "logo": "KIKI_SCORE_LOGO_AEROSMITH"
+  },
+  {
+    "game_id": "AVENGERS_INFINITY",
+    "name": "Avengers: Infinity Quest",
+    "logo": "KIKI_SCORE_LOGO_AVENGERS_INFINITY"
+  },
+  {
+    "game_id": "BATMAN_66",
+    "name": "Batman '66",
+    "logo": "KIKI_SCORE_LOGO_BATMAN_66"
+  },
+  {
+    "game_id": "SWORD_OF_RAGE",
+    "name": "Black Knight: Sword of Rage",
+    "logo": "KIKI_SCORE_LOGO_SWORD_OF_RAGE"
+  },
+  {
+    "game_id": "DEADPOOL",
+    "name": "Deadpool",
+    "logo": "KIKI_SCORE_LOGO_DEADPOOL"
+  },
+  {
+    "game_id": "DUNGEONS_AND_DRAGONS",
+    "name": "Dungeons & Dragons",
+    "logo": "KIKI_SCORE_LOGO_DUNGEONS_AND_DRAGONS"
+  },
+  {
+    "game_id": "ELVIRA3",
+    "name": "Elvira's House of Horrors",
+    "logo": "KIKI_SCORE_LOGO_ELVIRA3"
+  },
+  {
+    "game_id": "FOO_FIGHTERS",
+    "name": "Foo Fighters",
+    "logo": "KIKI_SCORE_LOGO_FOO_FIGHTERS"
+  },
+  {
+    "game_id": "GODZILLA",
+    "name": "Godzilla",
+    "logo": "KIKI_SCORE_LOGO_GODZILLA"
+  },
+  {
+    "game_id": "GUARDIANS",
+    "name": "Guardians of the Galaxy",
+    "logo": "KIKI_SCORE_LOGO_GUARDIANS"
+  },
+  {
+    "game_id": "IRON_MAIDEN",
+    "name": "Iron Maiden",
+    "logo": "KIKI_SCORE_LOGO_IRON_MAIDEN"
+  },
+  {
+    "game_id": "JAMES_BOND",
+    "name": "James Bond 007",
+    "logo": "KIKI_SCORE_LOGO_JAMES_BOND"
+  },
+  {
+    "game_id": "JAMES_BOND_60TH",
+    "name": "James Bond 007 60th Anniversary",
+    "logo": "KIKI_SCORE_LOGO_JAMES_BOND_60TH"
+  },
+  {
+    "game_id": "JAWS",
+    "name": "Jaws",
+    "logo": "KIKI_SCORE_LOGO_JAWS"
+  },
+  {
+    "game_id": "JOHN_WICK",
+    "name": "John Wick",
+    "logo": "KIKI_SCORE_LOGO_JOHN_WICK"
+  },
+  {
+    "game_id": "JURASSIC_PARK",
+    "name": "Jurassic Park",
+    "logo": "KIKI_SCORE_LOGO_JURASSIC_PARK"
+  },
+  {
+    "game_id": "JPP",
+    "name": "Jurassic Park Home Edition",
+    "logo": "KIKI_SCORE_LOGO_JPP"
+  },
+  {
+    "game_id": "KING_KONG",
+    "name": "King Kong",
+    "logo": "KIKI_SCORE_LOGO_KING_KONG"
+  },
+  {
+    "game_id": "LED_ZEPPELIN",
+    "name": "Led Zeppelin",
+    "logo": "KIKI_SCORE_LOGO_LED_ZEPPELIN"
+  },
+  {
+    "game_id": "MET",
+    "name": "Metallica",
+    "logo": "KIKI_SCORE_LOGO_MET"
+  },
+  {
+    "game_id": "RUSH",
+    "name": "Rush",
+    "logo": "KIKI_SCORE_LOGO_RUSH"
+  },
+  {
+    "game_id": "STAR_WARS",
+    "name": "Star Wars",
+    "logo": "KIKI_SCORE_LOGO_CLASSIC_STAR_WARS"
+  },
+  {
+    "game_id": "SWH",
+    "name": "Star Wars Home Edition",
+    "logo": "KIKI_SCORE_LOGO_SWH"
+  },
+  {
+    "game_id": "STRANGER_THINGS",
+    "name": "Stranger Things",
+    "logo": "KIKI_SCORE_LOGO_STRANGER_THINGS"
+  },
+  {
+    "game_id": "TMNT",
+    "name": "Teenage Mutant Ninja Turtles",
+    "logo": "KIKI_SCORE_LOGO_TMNT"
+  },
+  {
+    "game_id": "BEATLES_DIAMOND",
+    "name": "The Beatles",
+    "logo": "KIKI_SCORE_LOGO_BEATLES_DIAMOND"
+  },
+  {
+    "game_id": "MANDALORIAN",
+    "name": "The Mandalorian",
+    "logo": "KIKI_SCORE_LOGO_MANDALORIAN"
+  },
+  {
+    "game_id": "MUNSTERS",
+    "name": "The Munsters",
+    "logo": "KIKI_SCORE_LOGO_MUNSTERS"
+  },
+  {
+    "game_id": "UNCANNY_XMEN",
+    "name": "The Uncanny X-Men",
+    "logo": "KIKI_SCORE_LOGO_UNCANNY_XMEN"
+  },
+  {
+    "game_id": "VENOM",
+    "name": "Venom",
+    "logo": "KIKI_SCORE_LOGO_VENOM"
+  }
+]

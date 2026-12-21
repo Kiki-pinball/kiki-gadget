@@ -1,0 +1,38 @@
+{
+  "game_id": "JOHN_WICK_PRO",
+  "title": "John Wick",
+  "edition": "Pro",
+  "platform": "spike2",
+  "profile_id": null,
+  "artwork": {
+    "playfield.png": "playfield.png"
+  },
+  "device_keys": "manual",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2024/05/JohnWick_Pro_web.pdf",
+  "manual_sha256": "7efeda0215fcebf1d6a6801ab8881e3824a41bc7786d78860e73d56655bb5740",
+  "manual_pages": {
+    "drivers": 13,
+    "switches": 17,
+    "lamps": 25,
+    "artwork": 40
+  },
+  "manual_bytes": 9079769,
+  "drawings": {
+    "playfield.png": {
+      "width": 575,
+      "height": 1277,
+      "input": [
+        575,
+        1277
+      ],
+      "pixels": [
+        4092198,
+        128519
+      ],
+      "sha256": "883cc2a6deb490761b285970e071f973897eb47839fe335a14c18f17ab7543c3",
+      "legacy_sha256": [
+        "6098aac9cf11834d37a90f20f9f2d0a0ac9b1f55c9cfff34d1dca0e6fecf1f5c"
+      ]
+    }
+  }
+}

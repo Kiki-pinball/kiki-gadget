@@ -1,0 +1,734 @@
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include "platform/windows/style/ControlSurface.h"
+#include "AchievementsView.h"
+#include "../artwork/InsiderArtworkButton.h"
+#include "modules/workspace/shell/ThemedListBox.h"
+#include "platform/windows/style/Style.h"
+#include "platform/windows/WindowRedrawBatch.h"
+#include "../../../core/AsyncSnapshot.h"
+#include "AchievementProgress.h"
+#include "../../../platform/windows/RecordedTime.h"
+#include "../../workspace/shell/ToolWindowChrome.h"
+#include <uxtheme.h>
+#include "../../../platform/windows/PortableEnvironment.h"
+
+#include <commdlg.h>
+#include <shellapi.h>
+#include <shlobj.h>
+#include <gdiplus.h>
+#include <algorithm>
+#include <array>
+#include <cmath>
+
+namespace ui_style = kiki::native::ui_style;
+
+namespace kiki::native::achievements {
+namespace {
+constexpr wchar_t kWindowClass[] = L"KikiGadgetAchievements";
+enum { IdProfile=100, IdList, IdSave, IdReload, IdImage, IdNoImage, IdOpen, IdUse, IdStatus, IdImport, IdEnabled, IdPlayer, IdFilter, IdMessageTitle, IdBadges, IdBadgeStatus, IdEditPlayer, IdAddPlayer, IdActivate, IdLogin, IdPlayerStatus, IdFields=200 };
+int scaled(HWND w,int v) { return kiki::native::dpi_scaling::scaled(w, v); }
+
+}
+
+struct View::Impl {
+    HWND window=nullptr;
+    HFONT font=nullptr,headingFont=nullptr;
+    HBRUSH background=nullptr,panel=nullptr;
+    RECT preview{}, badgeArea{}, playerTitle{}, achievementTitle{};
+    RECT spinnerBounds{}, detailArea{};
+    tool_theme::Theme theme() const {
+        return {palette.background,palette.panel,palette.panel,palette.edge,
+                palette.accent,palette.edge,palette.panel,palette.text,palette.muted};
+    }
+    void refreshTheme() {
+        if(background)DeleteObject(background);
+        if(panel)DeleteObject(panel);
+        background=CreateSolidBrush(palette.background);
+        panel=CreateSolidBrush(palette.panel);
+        if(window) {
+            for(int id:{IdProfile,IdPlayer,IdFilter})tool_chrome::applyComboTheme(control(id),theme());
+            themed_list_box::apply(control(IdList),theme());
+            RedrawWindow(window,nullptr,nullptr,RDW_INVALIDATE|RDW_ALLCHILDREN);
+        }
+    }
+    Palette palette;
+    Library library;
+    Catalogue catalogue;
+    std::function<ViewerContext()> provider;
+    ViewerContext context;
+    ContextRequest contextRequest;
+    ArtworkAction artworkAction;
+    PlayerAction playerAction;
+    bool downloading = false;
+    std::map<std::string, std::wstring> badgeResults;
+    std::wstring playerResult;
+    using Catalogues = std::vector<Catalogue>;
+    std::shared_ptr<const Catalogues> cachedCatalogues;
+    struct Snapshot {
+        ViewerContext context;
+        std::shared_ptr<const Catalogues> catalogues;
+        int selected = -1;
+        ProgressSnapshot progress;
+        std::wstring error;
+    };
+    kiki::AsyncSnapshot<Snapshot> refreshWork;
+
+    std::string playerUuid;
+    std::map<std::string, AwardProgress> awards;
+    bool progressLoaded=false;
+    int filter=0;
+    std::vector<size_t> visibleEntries;
+    std::wstring progressMessage;
+    std::wstring refreshError;
+    bool messageVisible=false;
+    int spinnerFrame=0;
+    bool earned(const json::Value &entry) const {
+        auto found=awards.find(text(entry,"key"));
+        return found!=awards.end() && found->second.earned;
+    }
+    bool tracked(const json::Value &entry) const {
+        const auto *enabled=entry.find("enabled");
+        return progressLoaded && ((!enabled || enabled->boolean()) || awards.count(text(entry,"key")));
+    }
+    std::wstring awardStatus(const json::Value &entry) const {
+        return earned(entry)?L"Earned":tracked(entry)?L"Not earned yet":L"No recorded progress";
+    }
+    void refreshPlayers() {
+
+        playerUuid=context.selectedPlayer.empty()?context.activePlayer:context.selectedPlayer;
+        SendMessageW(control(IdPlayer),CB_RESETCONTENT,0,0);
+        int selected=-1;
+        for(size_t i=0;i<context.players.size();++i){
+            const auto &player=context.players[i];
+            auto label = player.name;
+            if (!player.uuid.empty() && player.uuid == context.activePlayer) label += L" (active)";
+            SendMessageW(control(IdPlayer),CB_ADDSTRING,0,reinterpret_cast<LPARAM>(label.c_str()));
+            if(player.uuid==playerUuid)selected=static_cast<int>(i);
+        }
+        if(selected<0 && !context.players.empty()){selected=0;playerUuid=context.players[0].uuid;}
+        if(context.players.empty()){playerUuid.clear();SendMessageW(control(IdPlayer),CB_ADDSTRING,0,reinterpret_cast<LPARAM>(L"No players yet"));selected=0;}
+        SendMessageW(control(IdPlayer),CB_SETCURSEL,selected,0);
+        EnableWindow(control(IdPlayer),!context.players.empty());
+    }
+    std::vector<std::string> profiles;
+    const std::wstring *selectedState=nullptr,*selectedProfile=nullptr;
+    int profileIndex=-1,index=-1;
+    bool loading=false;
+    ULONG_PTR gdiplusToken=0;
+    std::unique_ptr<Gdiplus::Image> badge;
+    IStream *badgeStream=nullptr;
+    std::wstring initialError;
+    HWND control(int id) const { return GetDlgItem(window,id); }
+    void status(const std::wstring &s) { progressMessage=s; updatePresentation(); }
+    const json::Value::Array &entries() const {
+        static const json::Value::Array empty;
+        const auto *v=catalogue.document.find("achievements"); return v?v->array():empty;
+    }
+    void loadFields() {
+        loading=true; badge.reset();
+        if(badgeStream){badgeStream->Release();badgeStream=nullptr;}
+        const json::Value *entry=index>=0 && static_cast<size_t>(index)<entries().size()? &entries()[index]:nullptr;
+        if(entry) {
+            std::string bytes;
+            if(library.imageBytes(catalogue,index,&bytes) && SUCCEEDED(CreateStreamOnHGlobal(nullptr,TRUE,&badgeStream))){
+                ULONG written=0;
+                if(SUCCEEDED(badgeStream->Write(bytes.data(),static_cast<ULONG>(bytes.size()),&written)) && written==bytes.size()){
+                    LARGE_INTEGER start{};badgeStream->Seek(start,STREAM_SEEK_SET,nullptr);
+                    auto image=std::make_unique<Gdiplus::Image>(badgeStream,FALSE);
+                    if(image->GetLastStatus()==Gdiplus::Ok)badge=std::move(image);
+                }
+            }
+            status(progressMessage);
+        }
+        loading=false; InvalidateRect(window,nullptr,FALSE);
+    }
+    void fillList(int selected=0, int top=-1) {
+        const WindowRedrawBatch redraw(control(IdList));
+        loading=true;visibleEntries.clear();SendMessageW(control(IdList),LB_RESETCONTENT,0,0);
+        int chosen=0;
+        for(size_t i=0;i<entries().size();++i){
+            const auto &entry=entries()[i];
+            if((filter==1 && !earned(entry)) || (filter==2 && earned(entry)))continue;
+            if(static_cast<int>(i)==selected)chosen=static_cast<int>(visibleEntries.size());
+            visibleEntries.push_back(i);
+            const auto title=wide(achievementDisplayText(text(entry,"title")));
+            SendMessageW(control(IdList),LB_ADDSTRING,0,reinterpret_cast<LPARAM>(title.c_str()));
+        }
+        index=visibleEntries.empty()?-1:static_cast<int>(visibleEntries[chosen]);
+        SendMessageW(control(IdList),LB_SETCURSEL,index<0?-1:chosen,0);
+        if(top>=0)SendMessageW(control(IdList),LB_SETTOPINDEX,top,0);
+        loading=false;loadFields();status(progressMessage);
+    }
+    std::string selectedGameFamily() const {
+        if(!selectedProfile || selectedProfile->empty())return {};
+        const auto id=utf8(*selectedProfile);
+        return achievementGameFamily(id.substr(0,id.find('/')));
+    }
+    int catalogueIndexFor(const std::string &family) const {
+        if(family.empty())return -1;
+        if(cachedCatalogues) for(size_t i=0;i<cachedCatalogues->size();++i)
+            if((*cachedCatalogues)[i].gameId==family)return static_cast<int>(i);
+        return -1;
+    }
+    void followSelectedGame() {
+        const int wanted=catalogueIndexFor(selectedGameFamily());
+        if(wanted<0 || wanted==profileIndex)return;
+        SendMessageW(control(IdProfile),CB_SETCURSEL,wanted,0);
+        selectProfile(wanted);
+    }
+    std::wstring badgeTitle() const {
+        if (catalogue.gameId.empty()) return L"Offline badges";
+        const auto name = text(catalogue.document, "game_name");
+        return L"Badges for " + wide(name.empty() ? catalogue.gameId : name);
+    }
+    void selectProfile(int selection) {
+        if(!cachedCatalogues || selection<0 || static_cast<size_t>(selection)>=cachedCatalogues->size())return;
+        profileIndex=selection;
+        catalogue=(*cachedCatalogues)[selection];
+        awards.clear();progressLoaded=false;progressMessage=L"Loading achievements...";
+        fillList();
+        reload(false, false);
+    }
+    void reload(bool rebuild = false, bool follow = true) {
+        refreshError.clear();
+        auto work = contextRequest ? contextRequest() : ContextWork([snapshot = provider ? provider() : context](const auto &) { return snapshot; });
+        const auto family = follow ? selectedGameFamily() : std::string();
+        const auto chosen = catalogue.gameId;
+        const auto selectedPlayer = follow ? std::string() : playerUuid;
+        auto cached = rebuild ? std::shared_ptr<const Catalogues>() : cachedCatalogues;
+        refreshWork.request([work = std::move(work), cached, source = library, family, chosen, selectedPlayer,
+                             state = selectedState ? *selectedState : std::wstring(),
+                             profile = selectedProfile ? *selectedProfile : std::wstring()](const auto &cancel) {
+            Snapshot result;
+            result.context = work(cancel);
+            if (!selectedPlayer.empty() && std::any_of(result.context.players.begin(), result.context.players.end(),
+                    [&](const auto &p) { return p.uuid == selectedPlayer; }))
+                result.context.selectedPlayer = selectedPlayer;
+            result.catalogues = cached;
+            if (!result.catalogues) {
+                auto loaded = std::make_shared<Catalogues>();
+                for (const auto &id : source.profiles(&result.error)) {
+                    if (cancel.load()) return result;
+                    Catalogue item;
+                    if (source.load(id, &item, &result.error)) loaded->push_back(std::move(item));
+                }
+                result.catalogues = std::move(loaded);
+            }
+            const auto &items = *result.catalogues;
+            if (!items.empty()) result.selected = 0;
+            for (size_t i = 0; i < items.size(); ++i)
+                if (items[i].gameId == chosen) result.selected = static_cast<int>(i);
+            for (size_t i = 0; i < items.size(); ++i)
+                if (!family.empty() && items[i].gameId == family) result.selected = static_cast<int>(i);
+            if (result.selected >= 0 && !cancel.load())
+                result.progress.read(result.context, items[result.selected], result.context.selectedPlayer.empty()
+                    ? result.context.activePlayer : result.context.selectedPlayer, &state, &profile);
+            return result;
+        });
+        updatePresentation();
+        SetTimer(window, 1, 20, nullptr);
+        SetTimer(window, 2, 80, nullptr);
+    }
+    void finishReload() {
+        try {
+            if (auto result = refreshWork.take()) {
+                const auto previousGame = catalogue.gameId;
+                const int previousIndex = index;
+                const auto top = SendMessageW(control(IdList), LB_GETTOPINDEX, 0, 0);
+                const bool cataloguesChanged = cachedCatalogues != result->catalogues;
+                const bool playerChanged = playerUuid != result->context.selectedPlayer;
+                bool playersChanged = context.activePlayer != result->context.activePlayer || context.players.size() != result->context.players.size();
+                for (size_t i=0; !playersChanged && i<context.players.size(); ++i)
+                    playersChanged = context.players[i].uuid != result->context.players[i].uuid ||
+                                     context.players[i].name != result->context.players[i].name;
+                context = std::move(result->context);
+                if (playersChanged || playerChanged || !cachedCatalogues) refreshPlayers();
+                cachedCatalogues = std::move(result->catalogues);
+                if (cataloguesChanged) {
+                    profiles.clear();
+                    SendMessageW(control(IdProfile), WM_SETREDRAW, FALSE, 0);
+                    SendMessageW(control(IdProfile), CB_RESETCONTENT, 0, 0);
+                    for (const auto &item : *cachedCatalogues) {
+                        profiles.push_back(item.gameId);
+                        const auto name = text(item.document, "game_name");
+                        const auto label = wide(name.empty() ? item.gameId : name);
+                        SendMessageW(control(IdProfile), CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label.c_str()));
+                    }
+                    SendMessageW(control(IdProfile), WM_SETREDRAW, TRUE, 0);
+                    InvalidateRect(control(IdProfile), nullptr, FALSE);
+                }
+                bool progressChanged = progressLoaded != result->progress.progressLoaded ||
+                    progressMessage != result->progress.progressMessage || awards.size() != result->progress.awards.size();
+                for (const auto &[key, value] : awards) {
+                    const auto found=result->progress.awards.find(key);
+                    if(found==result->progress.awards.end() || found->second.earned!=value.earned ||
+                       found->second.progress!=value.progress || found->second.earnedUnix!=value.earnedUnix) progressChanged=true;
+                }
+                const bool gameChanged = profileIndex != result->selected;
+                profileIndex = result->selected;
+                SendMessageW(control(IdProfile), CB_SETCURSEL, profileIndex, 0);
+                catalogue = profileIndex >= 0 ? (*cachedCatalogues)[profileIndex] : Catalogue{};
+                awards = std::move(result->progress.awards);
+                progressLoaded = result->progress.progressLoaded;
+                progressMessage = result->error.empty() ? result->progress.progressMessage : result->error;
+                refreshError = !result->error.empty() ? result->error :
+                    result->progress.failed ? result->progress.progressMessage : std::wstring();
+                if (cataloguesChanged || playerChanged || gameChanged || progressChanged) {
+                    const bool sameGame = previousGame == catalogue.gameId;
+                    fillList(sameGame ? previousIndex : 0, sameGame ? top : 0);
+                }
+            }
+        } catch (const std::exception &) {
+            refreshError=L"The catalogue or player progress could not be read.";
+        }
+        if (!refreshWork.busy()) {
+            KillTimer(window, 1);KillTimer(window, 2);
+            updatePresentation();
+        }
+    }
+    void command(int id,int notification) {
+        if(loading)return;
+        if(id==IdReload){playerResult.clear();reload(true);return;}
+        if (id >= IdEditPlayer && id <= IdLogin && notification == BN_CLICKED) {
+            if (!playerAction || !IsWindowEnabled(control(id))) return;
+            using Action = ic_player_window::PlayerAction;
+            const auto action = id == IdEditPlayer ? Action::Edit : id == IdAddPlayer ? Action::Add :
+                                id == IdActivate ? Action::Activate : Action::Login;
+            playerResult = playerAction(action, playerUuid);
+            if (action == Action::Activate || action == Action::Login) reload(false, false);
+            else updatePresentation();
+            return;
+        }
+        if (id == IdBadges && notification == BN_CLICKED) {
+            if (canDownloadBadges()) {
+                const auto family = catalogue.gameId;
+                const auto name = text(catalogue.document, "game_name");
+                artworkAction(family, wide(name.empty() ? family : name));
+            }
+            return;
+        }
+        if(id==IdPlayer && notification==CBN_SELCHANGE){const auto selected=SendMessageW(control(IdPlayer),CB_GETCURSEL,0,0);if(selected>=0 && static_cast<size_t>(selected)<context.players.size()){playerResult.clear();playerUuid=context.players[selected].uuid;awards.clear();progressLoaded=false;progressMessage=L"Loading achievements...";fillList(index);if(context.selectPlayer)context.selectPlayer(playerUuid);reload(false, false);}return;}
+        if(id==IdFilter && notification==CBN_SELCHANGE){filter=static_cast<int>(SendMessageW(control(IdFilter),CB_GETCURSEL,0,0));fillList();return;}
+        if(id==IdProfile && notification==CBN_SELCHANGE){selectProfile(static_cast<int>(SendMessageW(control(IdProfile),CB_GETCURSEL,0,0)));return;}
+        if(id==IdList && notification==LBN_SELCHANGE){const auto selected=SendMessageW(control(IdList),LB_GETCURSEL,0,0);index=selected>=0 && static_cast<size_t>(selected)<visibleEntries.size()?static_cast<int>(visibleEntries[selected]):-1;loadFields();}
+    }
+    HWND make(const wchar_t *kind,const wchar_t *caption,int id,DWORD style) {
+        HWND c=tool_chrome::addChild(window,GetModuleHandleW(nullptr),kind,caption,style,id);
+        SendMessageW(c,WM_SETFONT,reinterpret_cast<WPARAM>(font),TRUE);return c;
+    }
+    void create() {
+        font=ui_style::createPixelFont(-scaled(window,ui_style::font::bodyPixels), FW_NORMAL, ui_style::font::bodyFace);
+        headingFont=ui_style::createPixelFont(-scaled(window,ui_style::font::headingPixels), FW_SEMIBOLD, ui_style::font::bodyFace);
+        Gdiplus::GdiplusStartupInput input;Gdiplus::GdiplusStartup(&gdiplusToken,&input,nullptr);
+        make(L"COMBOBOX",L"",IdProfile,CBS_DROPDOWNLIST|CBS_OWNERDRAWFIXED|CBS_HASSTRINGS|WS_VSCROLL|WS_TABSTOP);
+        make(L"LISTBOX",L"",IdList,LBS_NOTIFY|LBS_OWNERDRAWFIXED|LBS_HASSTRINGS|LBS_NOINTEGRALHEIGHT|WS_VSCROLL|WS_TABSTOP);
+        SendMessageW(control(IdList),LB_SETITEMHEIGHT,0,scaled(window,38));
+        make(L"BUTTON",L"Refresh",IdReload,WS_TABSTOP);
+        make(L"BUTTON",L"Download Stern badges",IdBadges,WS_TABSTOP);
+        make(L"STATIC",L"",IdBadgeStatus,SS_LEFT|SS_NOPREFIX);
+        make(L"BUTTON",L"Edit",IdEditPlayer,WS_TABSTOP);
+        make(L"BUTTON",L"Add player",IdAddPlayer,WS_TABSTOP);
+        make(L"BUTTON",L"Set active",IdActivate,WS_TABSTOP);
+        make(L"BUTTON",L"Log in",IdLogin,WS_TABSTOP);
+        make(L"STATIC",L"",IdPlayerStatus,SS_LEFT|SS_NOPREFIX);
+        make(L"STATIC",L"",IdStatus,SS_CENTER|SS_NOPREFIX);
+        make(L"STATIC",L"",IdMessageTitle,SS_CENTER|SS_NOPREFIX);
+        SendMessageW(control(IdMessageTitle),WM_SETFONT,reinterpret_cast<WPARAM>(headingFont),FALSE);
+        for(int id:{IdPlayer,IdFilter})make(L"COMBOBOX",L"",id,CBS_DROPDOWNLIST|CBS_OWNERDRAWFIXED|CBS_HASSTRINGS|WS_VSCROLL|WS_TABSTOP);
+        for(auto label:{L"All achievements",L"Earned",L"Not earned yet"})SendMessageW(control(IdFilter),CB_ADDSTRING,0,reinterpret_cast<LPARAM>(label));
+        SendMessageW(control(IdFilter),CB_SETCURSEL,0,0);
+        dialog_chrome::watchButtons(window);
+        refreshTheme();
+        refreshError=initialError;
+        status(initialError.empty()?L"Loading achievements...":initialError);
+    }
+    void refreshDpi() {
+        const auto oldFont=font,oldHeading=headingFont;
+        font=ui_style::createPixelFont(-scaled(window,ui_style::font::bodyPixels), FW_NORMAL, ui_style::font::bodyFace);
+        headingFont=ui_style::createPixelFont(-scaled(window,ui_style::font::headingPixels), FW_SEMIBOLD, ui_style::font::bodyFace);
+        for(HWND child=GetWindow(window,GW_CHILD);child;child=GetWindow(child,GW_HWNDNEXT))
+            SendMessageW(child,WM_SETFONT,reinterpret_cast<WPARAM>(font),FALSE);
+        SendMessageW(control(IdMessageTitle),WM_SETFONT,reinterpret_cast<WPARAM>(headingFont),FALSE);
+        if(oldFont)DeleteObject(oldFont);
+        if(oldHeading)DeleteObject(oldHeading);
+        SendMessageW(control(IdList),LB_SETITEMHEIGHT,0,scaled(window,38));
+        refreshTheme();layout();
+    }
+    void layout() {
+        RECT r{};GetClientRect(window,&r);const int m=scaled(window,20),gap=scaled(window,12);
+        const auto px = [&](int value) { return scaled(window, value); };
+        const int width=std::max(1,static_cast<int>(r.right)-2*m),left=width*2/5;
+        const int right=r.right-m, bottom=r.bottom-m;
+        const bool wideRow = width >= px(784);
+        const int playerTop = wideRow ? px(12) : px(46);
+        playerTitle = {m, px(10), m+px(144), px(46)};
+        int x = right;
+        const auto action = [&](int id, int w) {
+            x -= px(w);
+            MoveWindow(control(id),x,playerTop,px(w),px(38),TRUE);
+            x -= px(8);
+        };
+        action(IdLogin,84);
+        action(IdActivate,110);
+        action(IdAddPlayer,114);
+        action(IdEditPlayer,62);
+        const int playerLeft = wideRow ? playerTitle.right + gap : m;
+        MoveWindow(control(IdPlayer),playerLeft,playerTop,std::max(1,x-playerLeft),px(320),TRUE);
+        MoveWindow(control(IdPlayerStatus),m,playerTop+px(44),width,px(40),TRUE);
+
+        const int heading = playerTop + px(88);
+        achievementTitle = {m,heading,right-px(120),heading+px(36)};
+        MoveWindow(control(IdReload),right-px(106),heading,px(106),px(36),TRUE);
+        const int filters = heading + px(44);
+        const int filterWidth = std::min(px(252),width*2/5);
+        MoveWindow(control(IdProfile),m,filters,std::max(1,width-filterWidth-gap),px(300),TRUE);
+        MoveWindow(control(IdFilter),right-filterWidth,filters,filterWidth,px(300),TRUE);
+
+        badgeArea={m,bottom-px(84),right,bottom};
+        const int badgeButton = right-px(234);
+        MoveWindow(control(IdBadgeStatus),m+px(16),badgeArea.top+px(34),
+                   std::max(1,badgeButton-m-px(28)),px(44),TRUE);
+        MoveWindow(control(IdBadges),badgeButton,badgeArea.top+px(22),px(218),px(40),TRUE);
+        const int top=filters+px(46), end=badgeArea.top-gap;
+        MoveWindow(control(IdList),m,top,left,std::max(1,end-top),TRUE);
+        tool_chrome::roundChildWindow(control(IdList),ui_style::surface_style::actionCorner);
+        preview={m+left+gap,top,right,end};
+        updatePresentation();
+        InvalidateRect(window,nullptr,FALSE);
+    }
+    bool canDownloadBadges() const {
+        return artworkAction && !downloading && !refreshWork.busy() && !catalogue.gameId.empty();
+    }
+    void updatePresentation() {
+        if(!control(IdStatus))return;
+        const bool busy=refreshWork.busy();
+        const bool active = !playerUuid.empty() && playerUuid == context.activePlayer;
+        const bool selected = playerAction && !busy && !playerUuid.empty();
+        EnableWindow(control(IdEditPlayer),selected);
+        EnableWindow(control(IdAddPlayer),playerAction && !busy);
+        EnableWindow(control(IdActivate),selected && !active);
+        EnableWindow(control(IdLogin),selected);
+        tool_chrome::setTextIfChanged(control(IdActivate),active ? L"Active" : L"Set active");
+        tool_chrome::setTextIfChanged(control(IdPlayerStatus),!playerResult.empty() ? playerResult.c_str() :
+            context.players.empty() ? L"Add a player to keep progress on this computer." :
+            L"Set active for future games, or log in to the game running now.");
+        EnableWindow(control(IdBadges),canDownloadBadges());
+        const auto found = badgeResults.find(catalogue.gameId);
+        tool_chrome::setTextIfChanged(control(IdBadgeStatus),found != badgeResults.end() ? found->second.c_str() :
+            catalogue.gameId.empty() ? L"Choose a game to get its badges." :
+            L"Get missing images or import a ZIP.");
+        tool_chrome::setTextIfChanged(control(IdBadges),downloading ? L"Working..." : L"Download Stern badges");
+        messageVisible=busy || !refreshError.empty() || index<0;
+        std::wstring heading,information;
+        if (!progressLoaded && !playerUuid.empty())
+            information=L"No saved progress yet. Refresh after playing.";
+        if(busy) {
+            heading=L"Loading achievements";
+            information=L"Reading achievement catalogues and the selected player's saved progress.";
+        } else if(!refreshError.empty()) {
+            heading=L"Achievements could not be loaded";
+            information=refreshError+L"\nChoose Refresh to try again.";
+        } else if(index<0) {
+            if(entries().empty()) {
+                heading=L"No achievement catalogue available";
+                information=L"Choose another game or use Refresh to reload the catalogues.";
+            } else if(filter==1) {
+                heading=L"No earned achievements yet";
+                information=L"No earned achievements are recorded for this player and game. Choose All achievements to browse, or refresh after playing.";
+            } else if(filter==2) {
+                heading=L"No unearned achievements";
+                information=L"All achievements in this catalogue are recorded as earned. Choose All achievements to browse.";
+            } else {
+                heading=L"Choose an achievement";
+                information=L"Select an achievement from the list to see its details.";
+            }
+        }
+        if(context.players.empty() && !busy && refreshError.empty() && !entries().empty())
+            information=L"Add a player to track earned achievements.";
+        SetWindowTextW(control(IdStatus),information.c_str());
+        SetWindowTextW(control(IdMessageTitle),heading.c_str());
+        ShowWindow(control(IdMessageTitle),messageVisible?SW_SHOW:SW_HIDE);
+        const bool compact = preview.bottom-preview.top < scaled(window,320);
+        const int inset = scaled(window,compact ? 12 : 24);
+        RECT area=preview;InflateRect(&area,-inset,-inset);
+        const int width=std::max(1,static_cast<int>(area.right-area.left));
+        HDC dc=GetDC(window);
+        const auto old=SelectObject(dc,font);
+        auto measure=[&](const std::wstring &text,HFONT face) {
+            SelectObject(dc,face);RECT bounds{0,0,width,0};
+            DrawTextW(dc,text.c_str(),-1,&bounds,DT_CENTER|DT_WORDBREAK|DT_CALCRECT|DT_NOPREFIX);
+            return static_cast<int>(bounds.bottom);
+        };
+        const int textHeight=measure(information,font),headingHeight=messageVisible?measure(heading,headingFont):0;
+        SelectObject(dc,old);ReleaseDC(window,dc);
+        const int gap=scaled(window,compact ? 8 : 16),spinnerSize=scaled(window,36);
+        const int total=textHeight+(messageVisible?headingHeight+gap:0)+(busy?spinnerSize+gap:0);
+        int y=area.top+(messageVisible?std::max(0,(static_cast<int>(area.bottom-area.top)-total)/2):0);
+        spinnerBounds={};
+        if(busy) {
+            const int x=area.left+(width-spinnerSize)/2;
+            spinnerBounds={x,y,x+spinnerSize,y+spinnerSize};y+=spinnerSize+gap;
+        }
+        if(messageVisible) {MoveWindow(control(IdMessageTitle),area.left,y,width,headingHeight,TRUE);y+=headingHeight+gap;}
+        MoveWindow(control(IdStatus),area.left,y,width,textHeight,TRUE);
+        detailArea=area;
+        if (textHeight) detailArea.top=y+textHeight+gap;
+        InvalidateRect(window,&preview,FALSE);
+        InvalidateRect(window,&achievementTitle,FALSE);
+        InvalidateRect(window,&badgeArea,FALSE);
+    }
+    void animateSpinner() {
+        if(!refreshWork.busy())return;
+        spinnerFrame=(spinnerFrame+1)%12;
+        if(IsWindowVisible(window))InvalidateRect(window,&spinnerBounds,FALSE);
+    }
+    void drawSpinner(HDC dc) const {
+        const int cx=(spinnerBounds.left+spinnerBounds.right)/2,cy=(spinnerBounds.top+spinnerBounds.bottom)/2;
+        const auto oldPen=SelectObject(dc,GetStockObject(NULL_PEN));
+        for(int dot=0;dot<12;++dot) {
+            const double angle=dot*6.283185307/12;
+            const int strength=12-(spinnerFrame-dot+12)%12;
+            const auto brush=CreateSolidBrush(tool_theme::blendColor(palette.panel, palette.accent, strength, 12));
+            const auto oldBrush=SelectObject(dc,brush);
+            const int x=cx+static_cast<int>(std::cos(angle)*scaled(window,13)),y=cy+static_cast<int>(std::sin(angle)*scaled(window,13));
+            const int radius=std::max(1,scaled(window,2));
+            Ellipse(dc,x-radius,y-radius,x+radius+1,y+radius+1);
+            SelectObject(dc,oldBrush);DeleteObject(brush);
+        }
+        SelectObject(dc,oldPen);
+    }
+    void drawListItem(const DRAWITEMSTRUCT *item) {
+        if(item->itemID>=visibleEntries.size())return;
+        const bool selected=(item->itemState&ODS_SELECTED)!=0;
+        const auto rowColor=selected ? tool_theme::blendColor(palette.panel,palette.accent,1,6) : palette.panel;
+        const auto fill=CreateSolidBrush(rowColor);
+        FillRect(item->hDC,&item->rcItem,fill);DeleteObject(fill);
+        const auto &entry=entries()[visibleEntries[item->itemID]];
+        const bool completed=earned(entry);
+        const int cx=item->rcItem.left+scaled(window,22),cy=(item->rcItem.top+item->rcItem.bottom)/2,radius=scaled(window,7);
+        const auto indicatorPen=CreatePen(PS_SOLID,std::max(1,scaled(window,2)),completed?palette.accent:palette.muted);
+        const auto previousPen=SelectObject(item->hDC,indicatorPen);
+        const auto indicatorBrush=CreateSolidBrush(palette.accent);
+        const auto previousBrush=SelectObject(item->hDC,completed?indicatorBrush:GetStockObject(HOLLOW_BRUSH));
+        if(completed || tracked(entry))Ellipse(item->hDC,cx-radius,cy-radius,cx+radius,cy+radius);
+        else {MoveToEx(item->hDC,cx-scaled(window,4),cy,nullptr);LineTo(item->hDC,cx+scaled(window,4),cy);}
+        if(completed){
+            const auto checkPen=CreatePen(PS_SOLID,std::max(1,scaled(window,2)),palette.background);
+            SelectObject(item->hDC,checkPen);
+            MoveToEx(item->hDC,cx-scaled(window,4),cy,nullptr);LineTo(item->hDC,cx-scaled(window,1),cy+scaled(window,3));LineTo(item->hDC,cx+scaled(window,4),cy-scaled(window,3));
+            SelectObject(item->hDC,indicatorPen);DeleteObject(checkPen);
+        }
+        SelectObject(item->hDC,previousPen);SelectObject(item->hDC,previousBrush);DeleteObject(indicatorPen);DeleteObject(indicatorBrush);
+        RECT textRect=item->rcItem;textRect.left+=scaled(window,42);textRect.right-=scaled(window,10)+themed_list_box::contentInset(item->hwndItem);
+        SetBkMode(item->hDC,TRANSPARENT);SetTextColor(item->hDC,palette.text);
+        auto old=SelectObject(item->hDC,font);
+        const auto length=SendMessageW(item->hwndItem,LB_GETTEXTLEN,item->itemID,0);
+        if(length!=LB_ERR) {
+            std::wstring title(static_cast<size_t>(length)+1,L'\0');
+            SendMessageW(item->hwndItem,LB_GETTEXT,item->itemID,reinterpret_cast<LPARAM>(title.data()));
+            ui_style::drawLabel(item->hDC, textRect, GetDpiForWindow(window), title.c_str(),
+                                rowColor, palette.text,
+                                ui_style::surface_style::secondary);
+        }
+        if(selected) {
+            RECT mark=item->rcItem;mark.right=mark.left+scaled(window,3);
+            InflateRect(&mark,0,-scaled(window,5));
+            auto brush=CreateSolidBrush(palette.accent);FillRect(item->hDC,&mark,brush);DeleteObject(brush);
+        }
+        if(item->itemState&ODS_FOCUS)DrawFocusRect(item->hDC,&textRect);
+        SelectObject(item->hDC,old);
+    }
+    void paint() {
+        tool_chrome::paintBuffered(window,[&](HDC dc,const RECT &r){
+            FillRect(dc,&r,background);SetBkMode(dc,TRANSPARENT);SetTextColor(dc,palette.text);auto old=SelectObject(dc,headingFont);
+            const auto dpi = GetDpiForWindow(window);
+            const auto px = [&](int value) { return scaled(window, value); };
+            ui_style::drawLabel(dc,playerTitle,dpi,L"Local player",palette.background,palette.text,
+                                ui_style::surface_style::launchpad::heading,true);
+            RECT title = achievementTitle;
+            title.right = title.left + px(178);
+            ui_style::drawLabel(dc,title,dpi,L"Achievements",palette.background,palette.text,
+                                ui_style::surface_style::launchpad::heading,true);
+            SelectObject(dc,font);
+            if (!refreshWork.busy() && !entries().empty() && refreshError.empty()) {
+                const auto count=std::count_if(entries().begin(),entries().end(),[&](const auto &entry){return earned(entry);});
+                RECT summary = achievementTitle;
+                summary.left = title.right + px(8);
+                const auto total = std::to_wstring(entries().size());
+                const auto label = progressLoaded ? std::to_wstring(count) + L" of " + total + L" earned" : total + L" total";
+                ui_style::drawLabel(dc,summary,dpi,label,palette.background,palette.muted,ui_style::surface_style::secondary);
+                if (progressLoaded && summary.right-summary.left >= px(260)) {
+                    RECT bar{summary.left+px(168),summary.top+px(16),
+                             std::min(summary.right,summary.left+px(368)),summary.top+px(21)};
+                    const auto previous = SetDCBrushColor(dc,palette.edge);
+                    const auto brush = static_cast<HBRUSH>(GetStockObject(DC_BRUSH));
+                    FillRect(dc,&bar,brush);
+                    bar.right = bar.left + MulDiv(bar.right-bar.left,static_cast<int>(count),static_cast<int>(entries().size()));
+                    SetDCBrushColor(dc,palette.accent);
+                    FillRect(dc,&bar,brush);
+                    SetDCBrushColor(dc,previous);
+                }
+            }
+            ui_style::drawPanel(dc,badgeArea,dpi,palette.background,palette.panel,palette.edge,px(16));
+            RECT label{badgeArea.left+px(16),badgeArea.top+px(6),badgeArea.right-px(246),badgeArea.top+px(32)};
+            ui_style::drawLabel(dc,label,dpi,badgeTitle(),palette.panel,palette.text,
+                                ui_style::surface_style::secondary,true);
+            ui_style::drawPanel(dc, preview, GetDpiForWindow(window), palette.background,
+                                palette.panel, palette.edge, scaled(window, 20));
+            RECT area=detailArea;
+            if(refreshWork.busy())drawSpinner(dc);
+            if(!messageVisible && index>=0 && static_cast<size_t>(index)<entries().size()){
+                const auto &entry=entries()[index];
+                const auto heading=wide(achievementDisplayText(text(entry,"title")));
+                const auto description=wide(achievementDisplayText(text(entry,"description")));
+                auto label=progressLoaded ? awardStatus(entry) : std::wstring();
+                if(const auto *points=entry.find("points")){
+                    if(!label.empty()) label+=L"  ·  ";
+                    label+=wide(points->numberToken())+L" points";
+                }
+                const auto award=awards.find(text(entry,"achievement_key"));
+                if(award!=awards.end() && award->second.earned) {
+                    const auto date=recordedTimeText(award->second.earnedUnix);
+                    if(!date.empty())label+=L"\n"+date;
+                }
+                auto measure=[&](const std::wstring &value,HFONT face){
+                    SelectObject(dc,face);RECT measured{0,0,area.right-area.left,0};
+                    DrawTextW(dc,value.c_str(),-1,&measured,DT_CENTER|DT_WORDBREAK|DT_CALCRECT|DT_NOPREFIX);
+                    return static_cast<int>(measured.bottom);
+                };
+                const int headingHeight=measure(heading,headingFont),labelHeight=measure(label,font),descriptionHeight=measure(description,font);
+                const int available=static_cast<int>(area.bottom-area.top);
+                const int gap=scaled(window,available<scaled(window,280)?6:14);
+                const int copyHeight=headingHeight+labelHeight+descriptionHeight+2*gap;
+                // Reserve the description first. A small window can sacrifice the preview.
+                const int side=std::min({scaled(window,140),static_cast<int>(area.right-area.left),
+                                         available-copyHeight-gap});
+                const bool showBadge=badge && side>=scaled(window,28);
+                const int imageHeight=showBadge?side:0,imageGap=showBadge?gap:0;
+                const int total=imageHeight+imageGap+copyHeight;
+                int y=area.top+std::max(0,(static_cast<int>(area.bottom-area.top)-total)/2);
+                const int saved=SaveDC(dc);IntersectClipRect(dc,area.left,area.top,area.right,area.bottom);
+                if(showBadge){
+                    Gdiplus::Graphics g(dc);g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+                    const float factor=std::min(float(side)/std::max(1u,badge->GetWidth()),float(side)/std::max(1u,badge->GetHeight()));
+                    const float width=badge->GetWidth()*factor,height=badge->GetHeight()*factor;
+                    g.DrawImage(badge.get(),Gdiplus::RectF((area.left+area.right-width)/2.0f,y+(side-height)/2.0f,width,height));
+                }
+                y+=imageHeight+imageGap;
+                auto draw=[&](const std::wstring &value,HFONT face,COLORREF color,int height){
+                    SelectObject(dc,face);SetTextColor(dc,color);RECT bounds{area.left,y,area.right,y+height};
+                    DrawTextW(dc,value.c_str(),-1,&bounds,DT_CENTER|DT_WORDBREAK|DT_NOPREFIX);y+=height+gap;
+                };
+                draw(heading,headingFont,palette.text,headingHeight);
+                draw(label,font,earned(entry)?palette.accent:palette.muted,labelHeight);
+                draw(description,font,palette.text,descriptionHeight);
+                RestoreDC(dc,saved);
+            }
+            SelectObject(dc,old);
+        });
+    }
+
+};
+namespace {
+LRESULT CALLBACK procedure(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
+    auto *c=reinterpret_cast<View::Impl*>(GetWindowLongPtrW(w,GWLP_USERDATA));
+    if(msg==WM_NCCREATE){c=static_cast<View::Impl*>(reinterpret_cast<CREATESTRUCTW*>(lp)->lpCreateParams);c->window=w;SetWindowLongPtrW(w,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(c));return TRUE;}
+    if(!c)return DefWindowProcW(w,msg,wp,lp);
+    switch(msg){
+    case WM_CREATE:c->create();return 0;
+    case WM_TIMER:if(wp==1){c->finishReload();return 0;}if(wp==2){c->animateSpinner();return 0;}break;
+    case WM_SIZE:c->layout();return 0;
+    case WM_DPICHANGED_AFTERPARENT:c->refreshDpi();return 0;
+    case WM_COMMAND:c->command(LOWORD(wp),HIWORD(wp));return 0;
+    case WM_PAINT:c->paint();return 0;
+    case WM_ERASEBKGND:return 1;
+    case WM_DRAWITEM: {
+        const auto *item=reinterpret_cast<const DRAWITEMSTRUCT*>(lp);
+        if(item->CtlType==ODT_COMBOBOX)tool_chrome::drawComboItem(item,c->theme());
+        else if(item->CtlType==ODT_LISTBOX)c->drawListItem(item);
+        else if (item->CtlID == IdBadges) insider_artwork::drawDownload(*item,c->theme(),c->palette.panel);
+        else if (item->itemState & ODS_DISABLED) {
+            const auto &p = c->palette;
+            const auto fill = tool_theme::blendColor(p.background,p.panel,1,2);
+            tool_chrome::drawButton(item,c->theme(),{fill,p.edge,p.muted},tool_chrome::Glyph::Label,false);
+        } else {
+            auto theme = c->theme();
+            if (dialog_chrome::hovered(item->hwndItem))
+                theme.button = tool_theme::blendColor(theme.button,theme.accent,1,6);
+            tool_chrome::drawStandardButton(item,theme,tool_chrome::HeaderButtons{0,0,0,IdLogin});
+        }
+        return TRUE;
+    }
+    case WM_CTLCOLOREDIT:
+    case WM_CTLCOLORLISTBOX:
+        SetTextColor(reinterpret_cast<HDC>(wp),c->palette.text);
+        SetBkColor(reinterpret_cast<HDC>(wp),c->palette.panel);
+        return reinterpret_cast<LRESULT>(c->panel);
+    case WM_CTLCOLORSTATIC: {
+        HDC dc=reinterpret_cast<HDC>(wp);
+        const int id=GetDlgCtrlID(reinterpret_cast<HWND>(lp));
+        if (id==IdPlayerStatus) {
+            SetTextColor(dc,c->playerResult.empty()?c->palette.muted:c->palette.accent);
+            SetBkColor(dc,c->palette.background);
+            return reinterpret_cast<LRESULT>(c->background);
+        }
+        SetTextColor(dc,id==IdMessageTitle?c->palette.text:id==IdStatus && !c->refreshError.empty()?tool_theme::kStatusText:c->palette.muted);
+        SetBkColor(dc,c->palette.panel);
+        return reinterpret_cast<LRESULT>(c->panel);
+    }
+    default:return DefWindowProcW(w,msg,wp,lp);
+    }
+    return DefWindowProcW(w,msg,wp,lp);
+}
+}
+View::View():impl_(std::make_unique<Impl>()){}
+View::~View(){impl_->refreshWork.stop();if(impl_->window)DestroyWindow(impl_->window);impl_->badge.reset();if(impl_->badgeStream)impl_->badgeStream->Release();if(impl_->gdiplusToken)Gdiplus::GdiplusShutdown(impl_->gdiplusToken);if(impl_->font)DeleteObject(impl_->font);if(impl_->headingFont)DeleteObject(impl_->headingFont);if(impl_->background)DeleteObject(impl_->background);if(impl_->panel)DeleteObject(impl_->panel);}
+bool View::initialize(HINSTANCE instance,HWND parent,const std::wstring &root,const std::wstring *state,const std::wstring *profile,std::wstring *error,const std::wstring &dataRoot){
+    impl_->selectedState=state;impl_->selectedProfile=profile;
+    impl_->library.useBundledCatalogues();
+    impl_->library.setDataRoot(dataRoot);
+    impl_->library.initialize(root,instance,&impl_->initialError);
+    WNDCLASSEXW cls{};cls.cbSize=sizeof(cls);cls.lpfnWndProc=procedure;cls.hInstance=instance;cls.hCursor=LoadCursorW(nullptr,MAKEINTRESOURCEW(32512));cls.lpszClassName=kWindowClass;
+    if(!RegisterClassExW(&cls)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS){if(error)*error=L"Could not register achievement viewer.";return false;}
+    impl_->window=CreateWindowExW(WS_EX_CONTROLPARENT,kWindowClass,L"",WS_CHILD|WS_CLIPCHILDREN,0,0,10,10,parent,nullptr,instance,impl_.get());
+    if(!impl_->window){if(error)*error=L"Could not create achievement viewer.";return false;}
+    if(error)*error=impl_->initialError;
+    return true;
+}
+void View::show(bool visible) {
+    if (!impl_->window) return;
+    const bool wasVisible=(GetWindowLongPtrW(impl_->window,GWL_STYLE)&WS_VISIBLE)!=0;
+    if (!visible) impl_->playerResult.clear();
+    ShowWindow(impl_->window,visible?SW_SHOW:SW_HIDE);
+    if (visible && !wasVisible) impl_->reload(false,true);
+}
+void View::setPlayerAction(PlayerAction action) { impl_->playerAction=std::move(action); }
+void View::refreshPlayers() {
+    if (impl_->window && (GetWindowLongPtrW(impl_->window,GWL_STYLE)&WS_VISIBLE)) impl_->reload(false,false);
+}
+void View::badgeStatus(const std::string &family, const std::wstring &message, bool running) {
+    impl_->badgeResults[family]=message;
+    impl_->downloading=running;
+    if (impl_->window) impl_->updatePresentation();
+}
+void View::layout(int x,int y,int w,int h){if(impl_->window)MoveWindow(impl_->window,x,y,std::max(1,w),std::max(1,h),TRUE);}
+void View::setPalette(const Palette &p){impl_->palette=p;impl_->refreshTheme();}
+HWND View::window()const{return impl_->window;}
+bool View::confirmClose(){return true;}
+void View::followSelectedGame() {
+    if(impl_ && impl_->window) impl_->followSelectedGame();
+}
+
+void View::setContextProvider(std::function<ViewerContext()> provider){impl_->provider=std::move(provider);}
+void View::setContextLoader(ContextRequest request){impl_->contextRequest=std::move(request);}
+void View::setArtworkAction(ArtworkAction action) {
+    impl_->artworkAction = std::move(action);
+    if (impl_->window) impl_->updatePresentation();
+}
+void View::refreshArtwork() {
+    if (impl_->window) impl_->loadFields();
+}
+bool View::refreshing() const{return impl_->refreshWork.busy();}
+void View::refresh(){if(impl_->window)impl_->reload(true);}
+} // namespace kiki::native::achievements

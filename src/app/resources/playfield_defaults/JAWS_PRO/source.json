@@ -1,0 +1,38 @@
+{
+  "game_id": "JAWS_PRO",
+  "title": "JAWS",
+  "edition": "Pro",
+  "platform": "spike2",
+  "profile_id": null,
+  "artwork": {
+    "playfield.png": "playfield.png"
+  },
+  "device_keys": "manual",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2024/02/Jaws_Pro_web.pdf",
+  "manual_sha256": "a029b0baeda70909bfb91d35f9b3476199a154d919c1f777c9e247ca66028300",
+  "manual_pages": {
+    "drivers": 13,
+    "switches": 17,
+    "lamps": 24,
+    "artwork": 40
+  },
+  "manual_bytes": 19552886,
+  "drawings": {
+    "playfield.png": {
+      "width": 481,
+      "height": 1063,
+      "input": [
+        481,
+        1063
+      ],
+      "pixels": [
+        15236341,
+        130031
+      ],
+      "sha256": "11ef16608cd1474e527f06ef9b66036c8f1f0f842bd3799e6753fcfcf7ebd92b",
+      "legacy_sha256": [
+        "aba9245f7debea6b6e12cc908ab34e5b0ab310a1b2f992998abfc86008b9f962"
+      ]
+    }
+  }
+}

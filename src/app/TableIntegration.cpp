@@ -1,0 +1,372 @@
+#include "TableActions.h"
+#include "KikiGadgetOperations.h"
+#include "modules/runtime/packages/SystemTableSetup.h"
+#include "TableIntegration.h"
+#include "modules/vpx/table_script/TableScript.h"
+#include "modules/game_library/stern/SternGameCode.h"
+
+namespace kiki::gadget_app {
+namespace {
+std::wstring fingerprint(const std::wstring &table) {
+    auto source = kiki::native::table_script::localOverride(table);
+    if (source.empty()) source = table;
+    std::error_code error;
+    const auto time = fs::last_write_time(source, error);
+    if (error) return source.wstring() + L"|unavailable";
+    const auto size = fs::file_size(source, error);
+    return source.wstring() + L"|" + std::to_wstring(time.time_since_epoch().count()) +
+        L"|" + (error ? L"unavailable" : std::to_wstring(size));
+}
+
+/* The canonical wording for an automatic inspection result, shared by the
+ * scan itself and every later session that reuses the saved result. */
+const wchar_t *inspectionDetail(TableIntegration integration) {
+    switch (integration) {
+        case TableIntegration::Kiki:
+            return L"The active table script loads Kiki.";
+        case TableIntegration::PinFusion:
+            return L"The active table script loads Pin-Fusion. Its installed plugin and Companion manage game files.";
+        case TableIntegration::Vpx:
+            return L"The active table script does not load Kiki. VPX manages this table's controllers and ROMs.";
+        case TableIntegration::Unknown:
+            break;
+    }
+    return L"The script uses a loader Gadget cannot identify. Choose Table type from the table's menu.";
+}
+
+std::wstring integrationName(TableIntegration integration) {
+    return integration == TableIntegration::Kiki ? L"kiki"
+         : integration == TableIntegration::PinFusion ? L"pinfusion"
+         : integration == TableIntegration::Vpx  ? L"vpx"
+                                                 : L"unknown";
+}
+
+TableIntegration namedIntegration(const std::wstring &name) {
+    return name == L"kiki" ? TableIntegration::Kiki
+         : name == L"pinfusion" ? TableIntegration::PinFusion
+         : name == L"vpx"  ? TableIntegration::Vpx
+                           : TableIntegration::Unknown;
+}
+
+std::wstring romRequirementName(kiki::native::table_script::RomRequirement requirement) {
+    using kiki::native::table_script::RomRequirement;
+    return requirement == RomRequirement::None     ? L"none"
+         : requirement == RomRequirement::Required ? L"required"
+                                                   : L"unknown";
+}
+
+kiki::native::table_script::RomRequirement namedRomRequirement(
+    const std::wstring &name) {
+    using kiki::native::table_script::RomRequirement;
+    return name == L"none"     ? RomRequirement::None
+         : name == L"required" ? RomRequirement::Required
+                               : RomRequirement::Unknown;
+}
+
+/* Candidate set names persist as one comma-joined value; valid ROM names
+ * never contain a comma. */
+std::wstring joinedCandidates(const std::vector<std::string> &candidates) {
+    std::wstring joined;
+    for (const auto &candidate : candidates) {
+        if (!joined.empty()) joined += L',';
+        joined += kiki::native::wide(candidate);
+    }
+    return joined;
+}
+
+std::vector<std::string> splitCandidates(const std::wstring &joined) {
+    std::vector<std::string> candidates;
+    for (size_t begin = 0; begin <= joined.size();) {
+        auto end = joined.find(L',', begin);
+        if (end == std::wstring::npos) end = joined.size();
+        if (end > begin) candidates.push_back(kiki::native::utf8(joined.substr(begin, end - begin)));
+        begin = end + 1;
+    }
+    return candidates;
+}
+
+/* A tile created from Kiki game files - an SD-card extraction, an added
+ * extracted ROM root, or a downloaded game - is a Kiki table by
+ * construction. Its script is never read to decide the type. */
+bool builtFromKikiGameFiles(const kiki::native::TableEntry &table,
+                            const kiki::native::workbench::GameSelection *selection) {
+    return (selection && !selection->romRoot.empty()) ||
+           !table.extractedRomRoots.empty() || table.standaloneExtractedRoot ||
+           !table.profileId.empty();
+}
+
+void applyDetection(kiki::native::TableEntry *table, const std::wstring &path,
+                    TableIntegration integration,
+                    const kiki::native::table_script::PinMameRom &rom,
+                    const std::wstring &detail) {
+    table->integration = integration;
+    table->integrationTable = path;
+    table->integrationDetail = detail;
+    table->pinMameRom = rom;
+}
+}
+
+bool selectedTableUsesKiki(AppState *state) {
+    const auto *table = selectedSimpleTable(state);
+    if (const auto linked = selectedTableAvailability(state, table); linked && linked->linked) return true;
+    return table && table->integration == TableIntegration::Kiki;
+}
+
+bool libraryHasVpxTables(const AppState *state) {
+    if (!state) return false;
+    std::vector<TableIntegration> integrations;
+    for (const auto &table : state->tables)
+        integrations.push_back(table.integration);
+    return kiki::native::table_script::showIntegrationBadges(integrations);
+}
+
+/* Sets each tile's type from what is already known - the user's manual
+ * choice, the tile's Kiki game files, the saved inspection, or this
+ * session's cache, or a Kiki system binding. Only a tile with none
+ * of those queues a background script read; that read happens at the
+ * logical points (adding a game, choosing a table file, Detect
+ * automatically), and its result is saved so it never repeats. */
+void beginTableIntegrationScan(AppState *state) {
+    if (!state || state->startupLoading) return;
+    TableIntegrationResults checks;
+    std::wstring request;
+    for (auto &table : state->tables) {
+        const bool spike1 = kiki::native::stern::isSpike1Profile(table.profileId);
+        auto path = selectedTableFile(state, table);
+        if (path.empty() && table.tableFiles.size() == 1) path = table.tableFiles.front();
+        if (path.empty()) {
+            // Entries without a VPX file are the existing Kiki ROM/authoring workspaces.
+            table.integration = spike1 ? TableIntegration::Vpx :
+                table.tableFiles.empty() ? TableIntegration::Kiki : TableIntegration::Unknown;
+            table.integrationTable.clear();
+            table.pinMameRom = {};
+            table.integrationDetail = L"Choose the VPX table to identify its integration.";
+            request += table.directory + L"\n";
+            continue;
+        }
+        const auto *selection = gameSelection(state, table, false);
+        const auto override = kiki::native::workbench::integrationOverrideForTable(selection, path);
+        request += table.directory + L"|" + path + L"|" + override + L"\n";
+        const auto found = state->tableIntegrationCache.find(lowercase(path));
+        const bool cached = found != state->tableIntegrationCache.end();
+        const bool detected = selection && selection->detectedIntegrationRevision == L"2" &&
+            samePath(selection->detectedFile, path);
+        const kiki::native::table_script::PinMameRom detectedRom =
+            detected ? kiki::native::table_script::PinMameRom{
+                           namedRomRequirement(selection->detectedRomRequirement),
+                           kiki::native::utf8(selection->detectedRomName),
+                           splitCandidates(selection->detectedRomCandidates)}
+                     : kiki::native::table_script::PinMameRom{};
+        if (override == L"pinfusion") {
+            // An explicit controller choice takes precedence over catalog hints and scans.
+            applyDetection(&table, path, TableIntegration::PinFusion, {},
+                           L"Pin-Fusion was chosen manually. Use its Companion to manage game files.");
+        } else if (spike1) {
+            const bool detectedVpx = detected && selection->detectedIntegration == L"vpx";
+            applyDetection(&table, path, TableIntegration::Vpx,
+                detectedVpx ? detectedRom : kiki::native::table_script::PinMameRom{},
+                L"Spike 1 runs through Visual Pinball and PinMAME, not the Kiki runtime.");
+            if (selection && !selection->pinMameRomName.empty())
+                table.pinMameRom = {kiki::native::table_script::RomRequirement::Required,
+                    kiki::native::utf8(selection->pinMameRomName), {}};
+            else if (cached) table.pinMameRom = found->second.pinMameRom;
+            else if (!detectedVpx) checks.push_back({table.directory, path});
+        } else if (override == L"scripted") {
+            applyDetection(&table, path, TableIntegration::Vpx,
+                {kiki::native::table_script::RomRequirement::None, {}},
+                L"Scripting was chosen manually. No external ROM is required.");
+        } else if (override == L"kiki") {
+            applyDetection(&table, path, TableIntegration::Kiki, {},
+                           L"Table type was chosen manually.");
+        } else if (override == L"pinmame" && !selection->pinMameRomName.empty()) {
+            applyDetection(&table, path, TableIntegration::Vpx,
+                {kiki::native::table_script::RomRequirement::Required,
+                 kiki::native::utf8(selection->pinMameRomName), detectedRom.candidates},
+                L"Table type and its VPinMAME ROM were chosen manually.");
+        } else if (override == L"vpx" || override == L"pinmame") {
+            applyDetection(&table, path, TableIntegration::Vpx, {},
+                           L"Table type was chosen manually.");
+            // Only the ROM identification still comes from the script.
+            if (detected) table.pinMameRom = detectedRom;
+            else if (cached) table.pinMameRom = found->second.pinMameRom;
+            else checks.push_back({table.directory, path});
+        } else if (builtFromKikiGameFiles(table, selection)) {
+            applyDetection(&table, path, TableIntegration::Kiki,
+                {kiki::native::table_script::RomRequirement::None, {}},
+                L"This game was added from Kiki game files, so it runs as a Kiki table.");
+        } else if (detected) {
+            const auto integration = namedIntegration(selection->detectedIntegration);
+            applyDetection(&table, path, integration, detectedRom,
+                           inspectionDetail(integration));
+        } else if (cached) {
+            applyDetection(&table, path, found->second.integration,
+                           found->second.pinMameRom, found->second.detail);
+        } else {
+            applyDetection(&table, path, TableIntegration::Unknown, {},
+                           L"Checking the table script...");
+            checks.push_back({table.directory, path});
+        }
+    }
+    if (request == state->tableIntegrationRequest) return;
+    state->tableIntegrationRequest = std::move(request);
+    const auto paths = state->paths;
+    state->tableIntegrationScan.request([checks = std::move(checks), paths](const auto &cancel) mutable {
+        for (auto &check : checks) {
+            if (cancel.load()) break;
+            check.fingerprint = fingerprint(check.table);
+            std::string script;
+            if (kiki::native::table_script::read(paths.applicationDirectory, paths.dataRoot,
+                    check.table, &script, &check.detail)) {
+                check.integration = kiki::native::table_script::integrationFromScript(script);
+                check.pinMameRom = kiki::native::table_script::pinMameRomFromScript(script);
+                check.detail = inspectionDetail(check.integration);
+                check.inspected = true;
+            }
+            if (check.inspected && check.fingerprint != fingerprint(check.table)) {
+                check.integration = TableIntegration::Unknown;
+                check.detail = L"The table script changed during inspection. Refresh the library to inspect it again.";
+                check.inspected = false;
+            }
+        }
+        return checks;
+    });
+}
+
+void finishTableIntegrationScan(AppState *state) {
+    try {
+        auto result = state->tableIntegrationScan.take();
+        if (!result) return;
+        bool saved = false;
+        for (auto &check : *result) {
+            /* An inspected result is the tile's type from now on; a failed
+             * read stays in the session cache so it does not retry on every
+             * refresh, and is forgotten at the next start. */
+            if (check.inspected) {
+                for (auto &table : state->tables) {
+                    if (!samePath(table.directory, check.directory)) continue;
+                    auto *selection = gameSelection(state, table, true);
+                    selection->detectedFile = check.table;
+                    selection->detectedIntegration = integrationName(check.integration);
+                    selection->detectedIntegrationRevision = L"2";
+                    selection->detectedRomRequirement =
+                        romRequirementName(check.pinMameRom.requirement);
+                    selection->detectedRomName = kiki::native::wide(check.pinMameRom.name);
+                    selection->detectedRomCandidates = joinedCandidates(check.pinMameRom.candidates);
+                    saved = true;
+                    break;
+                }
+            }
+            state->tableIntegrationCache[lowercase(check.table)] = std::move(check);
+        }
+        if (saved)
+            kiki::native::workbench::saveSettings(state->paths, state->workbench, nullptr);
+        beginTableIntegrationScan(state);
+        refreshTableReadiness(state);
+        refreshSimpleSelection(state);
+        if (!state->pendingCompanionTableChange.second.empty()) {
+            const auto change = std::move(state->pendingCompanionTableChange);
+            state->pendingCompanionTableChange = {};
+            const auto *selected = selectedSimpleTable(state);
+            if (selected && selected->integration == TableIntegration::Kiki &&
+                samePath(selectedTableFile(state, *selected), change.second))
+                prepareCompanionsAfterTableChange(state, change.first, change.second);
+        }
+    } catch (const std::exception &) {
+        appendStatus(state, L"Table identification failed. Use Table type in the table's menu to choose its integration.");
+        refreshRunInVpxAction(state);
+    }
+}
+
+namespace {
+/* The PinMAME choice needs a concrete set name. Offer the script's literal
+ * game names when it declares several (a romset Select Case), else prompt
+ * for the exact name. Returns false when the user cancels. */
+bool choosePinMameRomName(AppState *state, const kiki::native::TableEntry &table,
+                          const kiki::native::workbench::GameSelection *selection,
+                          const std::wstring &path, std::wstring *name) {
+    auto candidates = table.pinMameRom.candidates;
+    if (candidates.empty() && selection && samePath(selection->detectedFile, path))
+        candidates = splitCandidates(selection->detectedRomCandidates);
+    std::wstring initial = selection ? selection->pinMameRomName : std::wstring();
+    if (initial.empty() && selection && samePath(selection->detectedFile, path))
+        initial = selection->detectedRomName;
+    if (initial.empty()) initial = kiki::native::wide(table.pinMameRom.name);
+    const int enterAnother = static_cast<int>(candidates.size()) + 1;
+    if (!candidates.empty()) {
+        std::vector<kiki::native::choice::Item> items;
+        int preset = enterAnother;
+        for (size_t index = 0; index < candidates.size(); ++index) {
+            const auto value = kiki::native::wide(candidates[index]);
+            if (value == initial) preset = static_cast<int>(index) + 1;
+            items.push_back({static_cast<int>(index) + 1, value, L"ROM name from the table script"});
+        }
+        items.push_back({enterAnother, L"Another ROM name", L"Type the exact VPinMAME set name"});
+        const int picked = kiki::native::choice::show(state->window, L"VPinMAME ROM",
+            L"Choose the ROM set this table loads", L"", items, preset, dialogTheme(state));
+        if (picked < 1) return false;
+        if (picked < enterAnother) { *name = kiki::native::wide(candidates[picked - 1]); return true; }
+    }
+    kiki::native::text_entry::Options options;
+    options.acceptLabel = L"Save ROM name";
+    options.detail = L"The exact VPinMAME set name, as its ZIP is named - for example tz_94h.";
+    options.emptyValueMessage = L"Enter the ROM set name.";
+    options.problemWith = [](const std::wstring &value) -> std::wstring {
+        if (value.empty()) return L"Enter the ROM set name.";
+        return kiki::native::table_script::validRomName(kiki::native::utf8(value))
+            ? std::wstring() : L"Use only letters, digits, '-' and '_'.";
+    };
+    std::wstring value;
+    if (!kiki::native::text_entry::show(state->window, L"VPinMAME ROM",
+            L"Enter the ROM set this table loads", initial, &value, dialogTheme(state), options))
+        return false;
+    *name = value;
+    return true;
+}
+}
+
+void chooseSelectedTableIntegration(AppState *state) {
+    const auto *table = selectedSimpleTable(state);
+    if (!table) return;
+    const auto path = selectedTableFile(state, *table);
+    if (path.empty()) { chooseTableFileForSelected(state); refreshSimpleSelection(state); return; }
+    const auto *selection = gameSelection(state, *table, false);
+    const auto override = kiki::native::workbench::integrationOverrideForTable(selection, path);
+    const int selected = kiki::native::choice::show(state->window, L"Table type",
+        L"Choose how this table runs", table->integrationDetail,
+        {{1, L"Detect automatically", L"Read the active table script"},
+         {2, L"Kiki table", L"Use Kiki game files and tools"},
+         {3, L"Other table", L"Use its existing PinMAME controller or table script"},
+         {4, L"PinMAME table", L"Name the VPinMAME ROM set when the script hides it"},
+         {5, L"Scripting", L"Run in VPX without an external ROM, even if the script contains ROM-like identifiers"},
+         {6, L"Pin-Fusion table", L"Use the installed Pin-Fusion plugin and game files"}},
+        override == L"kiki" ? 2 : override == L"vpx" ? 3 : override == L"pinmame" ? 4
+            : override == L"scripted" ? 5 : override == L"pinfusion" ? 6 : 1, dialogTheme(state));
+    if (selected < 1 || selected > 6) return;
+    std::wstring pinMameRomName;
+    if (selected == 4 && !choosePinMameRomName(state, *table, selection, path, &pinMameRomName))
+        return;
+    auto *saved = gameSelection(state, *table, true);
+    const auto previous = *saved;
+    saved->integrationOverrideFile = path;
+    saved->integrationOverride = selected == 2 ? L"kiki" : selected == 3 ? L"vpx"
+        : selected == 4 ? L"pinmame" : selected == 5 ? L"scripted" : selected == 6 ? L"pinfusion" : L"";
+    saved->pinMameRomName = pinMameRomName;
+    if (selected == 1) {
+        // Detect automatically re-reads the script once and saves the result.
+        saved->detectedFile.clear();
+        saved->detectedIntegration.clear();
+        saved->detectedRomRequirement.clear();
+        saved->detectedRomName.clear();
+        saved->detectedRomCandidates.clear();
+    }
+    std::wstring error;
+    if (!kiki::native::workbench::saveSettings(state->paths, state->workbench, &error)) {
+        *saved = previous;
+        kiki::native::notice::show(state->window, error.c_str(), L"Table type was not saved", MB_OK | MB_ICONERROR);
+        return;
+    }
+    state->tableIntegrationCache.erase(lowercase(path));
+    state->tableIntegrationRequest.clear();
+    refreshSimpleSelection(state);
+}
+} // namespace kiki::gadget_app

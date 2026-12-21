@@ -1,0 +1,47 @@
+{
+  "game_id": "RUSH_PRO",
+  "title": "Rush",
+  "edition": "Pro",
+  "platform": "spike2",
+  "profile_id": null,
+  "artwork": {
+    "playfield.png": "playfield.png"
+  },
+  "device_keys": "manual",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2022/05/Rush_Pro_web.pdf",
+  "manual_sha256": "522f36068258252e77dbbf1609637f3b1a0061a4cff86678f3f739e1c267c949",
+  "manual_pages": {
+    "drivers": 13,
+    "switches": 17,
+    "lamps": 22,
+    "artwork": 36
+  },
+  "manual_bytes": 8554407,
+  "drawings": {
+    "playfield.png": {
+      "width": 430,
+      "height": 963,
+      "input": [
+        430,
+        963
+      ],
+      "pixels": [
+        3889627,
+        135790
+      ],
+      "palette": [
+        3887616,
+        642
+      ],
+      "sheet": [
+        431,
+        964
+      ],
+      "sha256": "5d02bbc3cce3195a111aadd7ab9a8a6876fcbda997612d6deac33c789ee811f7",
+      "legacy_sha256": [
+        "11e4070af39c6f3fa025ca223e6b10a3f60b4ec1f6ee22358683f09c8c271aa2",
+        "6897ed147b7926e2a84fca607d21dd5769bfdaaa663ef5ca533e741bd3eac569"
+      ]
+    }
+  }
+}

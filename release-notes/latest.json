@@ -1,0 +1,31 @@
+{
+  "gadget": {
+    "version": "1.0.0-alpha8",
+    "plain": [
+      "Check for Updates now recognizes the original saved GitHub release address.",
+      "Full and Lite recognize matching Windows runtime builds made in different installation folders.",
+      "Explore the updated About screen in Full and Lite."
+    ],
+    "technical": [
+      "The engine compatibility check now uses the toolchain and target platform independently of the compiler installation path."
+    ]
+  },
+  "plugin": {
+    "version": "57d0888",
+    "plain": [
+      "Visual Pinball plays SPIKE 2 tables through the Kiki plugin."
+    ],
+    "technical": [
+      "The Windows plugin loads the engine for the selected profile."
+    ]
+  },
+  "runtime": {
+    "version": "4c8c814b",
+    "plain": [
+      "The base emulator supports 65 SPIKE 2 game versions."
+    ],
+    "technical": [
+      "The base package uses only the Dynarmic A32 frontend."
+    ]
+  }
+}

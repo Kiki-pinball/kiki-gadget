@@ -1,0 +1,8 @@
+{
+  "python": {
+    "url": "https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip",
+    "size": 12663205,
+    "sha256": "52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964",
+    "tree": "f302ea999466af06781eff0640058e6f7441cbd6d0d69de81fffcf9121495758"
+  }
+}

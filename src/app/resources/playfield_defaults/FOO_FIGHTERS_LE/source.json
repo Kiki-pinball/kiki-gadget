@@ -1,0 +1,43 @@
+{
+  "game_id": "FOO_FIGHTERS_LE",
+  "title": "Foo Fighters",
+  "edition": "LE / Premium",
+  "platform": "spike2",
+  "profile_id": "FOO_FIGHTERS_LE/1.04.0",
+  "artwork": {
+    "playfield.png": "playfield.png"
+  },
+  "device_keys": "address",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2023/06/FooFighters_LE_Pre_web.pdf",
+  "manual_sha256": "c0c46eb584e396ff36591bf16fd6e743272df9ec364d8f5ac1416bb991cac0a5",
+  "manual_pages": {
+    "lamps": 23,
+    "switches": 17,
+    "drivers": 13,
+    "artwork": 40
+  },
+  "manual_bytes": 9247921,
+  "drawings": {
+    "playfield.png": {
+      "width": 452,
+      "height": 1046,
+      "input": [
+        452,
+        1046
+      ],
+      "pixels": [
+        9087562,
+        128507
+      ],
+      "sheet": [
+        452,
+        1047
+      ],
+      "sha256": "8fd26b36107bac51a3040e5154c255646cd48be74432f2acba499ddc3d29e02d",
+      "legacy_sha256": [
+        "43772cd8fd33e6389e34fd971f3b058f6be8c52471aac6c1297b5e70a1596934",
+        "3cb492d0fd2f0c20efc0ea4dd209fd2e25e68822d9740dc1ad98d3e04869cebf"
+      ]
+    }
+  }
+}

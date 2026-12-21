@@ -1,0 +1,9 @@
+#define IDI_KIKI_ICON 101
+#define CREATEPROCESS_MANIFEST_RESOURCE_ID 1
+#define RT_MANIFEST 24
+
+CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "kiki.exe.manifest"
+IDI_KIKI_ICON ICON "kiki-icon.ico"
+
+#define KIKI_PRODUCT_NAME "kiki-gadget\0"
+#include "GadgetVersion.rcinc"

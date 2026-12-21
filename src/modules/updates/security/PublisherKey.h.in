@@ -1,0 +1,13 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+
+namespace kiki::native {
+
+inline constexpr std::array<std::uint8_t, @KIKI_UPDATE_PUBLIC_KEY_COUNT@>
+    kEmbeddedPublisherPublicKey{{@KIKI_UPDATE_PUBLIC_KEY_BYTES@}};
+inline constexpr wchar_t kDefaultUpdateFeed[] =
+    L"@KIKI_DEFAULT_UPDATE_FEED_ESCAPED@";
+
+}  // namespace kiki::native

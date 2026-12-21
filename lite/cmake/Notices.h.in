@@ -1,0 +1,14 @@
+#pragma once
+
+namespace kiki::lite::ui {
+inline constexpr char notices[] = R"KikiNotices(Kiki Gadget Lite
+Copyright (C) 2026 Kiki Project contributors
+
+You may redistribute and modify the original Kiki software under the GNU
+General Public License, version 3 or later. It comes without warranty.
+This grant excludes branding, artwork and game data.
+
+Kiki Gadget Lite is based in part on the work of the FLTK project
+(https://www.fltk.org).
+@LITE_NOTICES@)KikiNotices";
+} // namespace kiki::lite::ui

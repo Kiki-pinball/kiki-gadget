@@ -1,0 +1,55 @@
+{
+  "game_id": "ELVIRA3",
+  "title": "Elvira's House of Horrors",
+  "edition": "LE / Premium",
+  "platform": "spike2",
+  "profile_id": "ELVIRA3/1.13.0",
+  "artwork": {
+    "playfield.png": "playfield.png"
+  },
+  "device_keys": "address",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2019/10/Elvira_LE_Pre_web.pdf",
+  "manual_sha256": "1b666ef9f0ff4e0921d9f2f0de3d48135d531ead907775fd4e911080a0316bc8",
+  "manual_pages": {
+    "drivers": 13,
+    "switches": 17,
+    "lamps": 22,
+    "artwork": 39
+  },
+  "manual_bytes": 9249333,
+  "drawings": {
+    "playfield.png": {
+      "width": 501,
+      "height": 1054,
+      "input": [
+        501,
+        1054
+      ],
+      "pixels": [
+        3821615,
+        169621
+      ],
+      "palette": [
+        9177632,
+        768
+      ],
+      "alpha": [
+        3814636,
+        6734
+      ],
+      "mask_size": [
+        601,
+        1265
+      ],
+      "sheet": [
+        502,
+        1055
+      ],
+      "sha256": "f89bdafd52edf9fdd7c95954047323df6e483462c4a85dc77c37b321c62f3fc1",
+      "legacy_sha256": [
+        "a44ea32dfd608cdaaa7f4d225c51e8d7886b38c78ea391907896658d97b8461c",
+        "e1f40b2bee9944dae18faba985988c7fa33e5969e73ca85fa2e4dc0bf9dd0f06"
+      ]
+    }
+  }
+}

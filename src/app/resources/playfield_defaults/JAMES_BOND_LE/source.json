@@ -1,0 +1,44 @@
+{
+  "game_id": "JAMES_BOND_LE",
+  "title": "James Bond 007",
+  "edition": "LE / Premium",
+  "platform": "spike2",
+  "profile_id": "JAMES_BOND_LE/1.06.0",
+  "artwork": {
+    "playfield.png": "playfield.png"
+  },
+  "device_keys": "address",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2022/12/JamesBond007_LE_Pre_web.pdf",
+  "manual_sha256": "937e479db6a5528df79b5f6ab797d581273e9001e2af252fffe7ff236c0ee79d",
+  "manual_pages": {
+    "drivers": 13,
+    "switches": 17,
+    "lamps": 22,
+    "artwork": 38
+  },
+  "manual_bytes": 12505382,
+  "drawings": {
+    "playfield.png": {
+      "width": 543,
+      "height": 1249,
+      "input": [
+        700,
+        1250
+      ],
+      "pixels": [
+        5584275,
+        198320
+      ],
+      "left": 63,
+      "top": 1,
+      "sheet": [
+        701,
+        1251
+      ],
+      "sha256": "5ca82dca6a5d3da187b7108d2a21557a1ca590422bb5549fb9d0475674bde5f5",
+      "legacy_sha256": [
+        "8965cb91134d3a525ed19109bd398744c5597d6d0bb45a0aae7b34d2fb95af8d"
+      ]
+    }
+  }
+}

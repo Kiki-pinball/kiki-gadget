@@ -1,0 +1,22 @@
+[
+  {
+    "id": "achievements",
+    "filename": "kiki-artwork-achievements-1b8255c9661d77aa.zip",
+    "revision": "1b8255c9661d77aae0aa8c73c1f2b38d54a09e4bf8039a213fcff4da17a2189a",
+    "sha256": "f8d57a1ddaa75ebbe9eab890414f3bf1f4d527ffa61b6e67958df95f454a4a11",
+    "bytes": 253233339,
+    "expanded_bytes": 252976249,
+    "count": 1494,
+    "inventory": "e167bf708ceee922ccb5ca162c2b5ccb6d1d9b61247c1b3b5f2c56da0e61895d"
+  },
+  {
+    "id": "dnd_topper",
+    "filename": "kiki-artwork-dnd_topper-308c17a08b53c369.zip",
+    "revision": "308c17a08b53c3698bb87e18bb6f0188a75d17b3dc318994d3c7b4e5733fd98a",
+    "sha256": "f3a1112333af4a2b6f08d47b1a86125d101e289413334c01a278114c1251149c",
+    "bytes": 53436620,
+    "expanded_bytes": 53435990,
+    "count": 3,
+    "inventory": "97b595c6dbcb0db13e9bb7fd9d4aacadeb7044761fcf3bb50df40b639802f194"
+  }
+]

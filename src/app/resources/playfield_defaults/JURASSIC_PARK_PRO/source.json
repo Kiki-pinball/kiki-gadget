@@ -1,0 +1,50 @@
+{
+  "game_id": "JURASSIC_PARK_PRO",
+  "title": "Jurassic Park",
+  "edition": "Pro",
+  "platform": "spike2",
+  "profile_id": null,
+  "artwork": {
+    "playfield.png": "playfield.png"
+  },
+  "device_keys": "manual",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2023/04/JurassicPark_Pro_web.pdf",
+  "manual_sha256": "92200518eab8d7a755be10d6ce51d72589bc9193ec1fd6ca009371ef6e2d1c39",
+  "manual_pages": {
+    "drivers": 13,
+    "switches": 16,
+    "lamps": 19,
+    "artwork": 36
+  },
+  "manual_bytes": 8528381,
+  "drawings": {
+    "playfield.png": {
+      "width": 425,
+      "height": 1014,
+      "input": [
+        425,
+        1014
+      ],
+      "pixels": [
+        3765081,
+        135031
+      ],
+      "palette": [
+        69150,
+        768
+      ],
+      "alpha": [
+        3761095,
+        3741
+      ],
+      "mask_size": [
+        510,
+        1217
+      ],
+      "sha256": "3fc7e2f1d3352b1282c4304eae7a0fdd80bf798eb7c738a42ecfb9feed9fb221",
+      "legacy_sha256": [
+        "882c1979886cbfdb6a7534b97ab6e5e1afb504bd08bdfc04d83fce1db1354eba"
+      ]
+    }
+  }
+}

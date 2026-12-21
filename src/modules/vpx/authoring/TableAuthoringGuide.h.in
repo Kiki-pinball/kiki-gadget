@@ -1,0 +1,4 @@
+#pragma once
+namespace kiki::gadget::table_authoring {
+inline constexpr char embeddedAuthoringGuide[] = R"KIKI_GUIDE(@KIKI_AUTHORING_GUIDE@)KIKI_GUIDE";
+}

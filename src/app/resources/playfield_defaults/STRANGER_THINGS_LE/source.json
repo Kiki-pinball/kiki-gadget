@@ -1,0 +1,42 @@
+{
+  "game_id": "STRANGER_THINGS_LE",
+  "title": "Stranger Things",
+  "edition": "LE / Premium",
+  "platform": "spike2",
+  "profile_id": "STRANGER_THINGS_LE/1.13.0",
+  "artwork": {
+    "playfield.png": "playfield.png"
+  },
+  "device_keys": "address",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2020/01/StrangerThings_LE_Pre_web.pdf",
+  "manual_sha256": "d64183f91d9045b1a05e4c0d965a6843bce32bc88788bebd6a07540f631f8461",
+  "manual_pages": {
+    "drivers": 13,
+    "switches": 17,
+    "lamps": 22,
+    "artwork": 36
+  },
+  "manual_bytes": 8793222,
+  "drawings": {
+    "playfield.png": {
+      "width": 438,
+      "height": 1040,
+      "input": [
+        438,
+        1040
+      ],
+      "pixels": [
+        3723599,
+        135537
+      ],
+      "palette": [
+        69721,
+        768
+      ],
+      "sha256": "46d7f1e58441042bd79c028f080bcaa63ab182b5871ff90b6af8dd08d120c4eb",
+      "legacy_sha256": [
+        "28be7de1cfa207328409d0237e59a6e49a0f4a6ec2e77a04bb71b24a5e997b28"
+      ]
+    }
+  }
+}

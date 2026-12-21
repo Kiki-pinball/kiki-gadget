@@ -1,0 +1,6 @@
+# Vendored workshop artifacts are byte-pinned in provenance.json.
+/src/third_party/workshop/*.js -text
+/src/third_party/workshop/*-LICENSE.txt -text
+
+# Preserve the upstream PAD notice byte-for-byte.
+/COPYING -text -whitespace

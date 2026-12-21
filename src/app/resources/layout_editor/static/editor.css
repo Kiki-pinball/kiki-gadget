@@ -1,0 +1,320 @@
+:root {
+  --ground: #16191c;
+  --panel: #1e2226;
+  --edge: #2c3238;
+  --ink: #e6eaee;
+  --muted: #93a0aa;
+  --accent: #1eafb4;
+  --warn: #f0b429;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--ground);
+  color: var(--ink);
+  font: 13px/1.45 "Segoe UI", system-ui, sans-serif;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 14px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--edge);
+  flex-wrap: wrap;
+}
+
+.brand { font-weight: 600; letter-spacing: .02em; }
+.spacer { flex: 1; }
+
+.field, .check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+select, input[type="search"], input[type="number"] {
+  background: #12151800;
+  background-color: #131719;
+  color: var(--ink);
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  padding: 4px 6px;
+  font: inherit;
+  min-width: 0;
+}
+
+select { max-width: 22ch; }
+
+button {
+  background: #262c31;
+  color: var(--ink);
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  padding: 5px 11px;
+  font: inherit;
+  cursor: pointer;
+}
+button:hover { border-color: var(--accent); }
+button:disabled { opacity: .45; cursor: default; border-color: var(--edge); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #06212a; font-weight: 600; }
+
+.dirty { color: var(--warn); font-weight: 600; }
+
+.banner {
+  padding: 7px 14px;
+  background: #3a2f12;
+  border-bottom: 1px solid #56430f;
+  color: #f6dda0;
+}
+.banner.error { background: #3d1f1f; border-bottom-color: #5c2a2a; color: #f3c4c4; }
+.banner.ok { background: #14312c; border-bottom-color: #1d4a41; color: #a8e6d6; }
+
+.workspace {
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: 290px minmax(0, 1fr) 260px;
+}
+
+.panel {
+  background: var(--panel);
+  border-right: 1px solid var(--edge);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 10px;
+  gap: 8px;
+}
+.panel.inspector { border-right: 0; border-left: 1px solid var(--edge); }
+
+.sections { display: flex; flex-wrap: wrap; gap: 4px; }
+.sections button { padding: 3px 8px; font-size: 12px; }
+.sections button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+
+.devices {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+}
+
+.devices li {
+  display: grid;
+  grid-template-columns: 10px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-bottom: 1px solid #22272b;
+  cursor: grab;
+}
+.devices li:hover { background: #23292e; }
+.devices li:active { cursor: grabbing; }
+.devices li[aria-selected="true"] {
+  background: #16343a;
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.devices li[aria-selected="true"] .name { color: #7fe9ec; font-weight: 600; }
+.stage.dragover { outline: 2px dashed var(--accent); outline-offset: -6px; }
+
+input[type="color"] {
+  width: 26px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  background: #131719;
+  cursor: pointer;
+}
+.devices li[aria-selected="true"] { background: #16343a; }
+.devices li .swatch { width: 10px; height: 10px; border-radius: 50%; }
+.devices li .who { min-width: 0; }
+.devices li .name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.devices li .where { display: block; color: var(--muted); font-size: 11px; }
+.devices li .state { color: var(--muted); font-size: 11px; }
+.devices li.unplaced .state { color: var(--warn); }
+
+.counts { color: var(--muted); font-size: 11px; }
+
+.stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: #0f1214; }
+#canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+.stage-tools {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #1b1f23cc;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+.stage-tools .hint { color: var(--muted); font-size: 11px; max-width: 44ch; }
+.stage-tools .readout {
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+  min-width: 12ch;
+  font-size: 12px;
+}
+
+#next-unplaced { text-align: left; }
+
+.overlay[hidden] { display: none; }
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(6, 8, 10, .6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+}
+.overlay .card {
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 16px 20px;
+  max-width: 520px;
+  box-shadow: 0 18px 60px rgba(0, 0, 0, .5);
+}
+.overlay h2 { margin: 0 0 10px; font-size: 15px; }
+.overlay dl {
+  margin: 0 0 12px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 14px;
+  font-size: 12px;
+}
+.overlay dt { color: var(--accent); white-space: nowrap; }
+.overlay dd { margin: 0; color: var(--ink); }
+
+.inspector h2 { margin: 0; font-size: 14px; }
+.inspector dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; font-size: 12px; }
+.inspector dt { color: var(--muted); }
+.inspector dd { margin: 0; overflow-wrap: anywhere; }
+
+.coords { display: flex; gap: 8px; }
+.coords label { flex: 1; display: flex; align-items: center; gap: 5px; color: var(--muted); }
+.coords input { width: 100%; }
+
+.actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.note { margin: auto 0 0; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+.note p { margin: 0 0 4px; }
+.note ul { margin: 0; padding-left: 16px; }
+.note li.missing { color: var(--warn); }
+
+.swatch.square { border-radius: 0; }
+.swatch.pentagon { border-radius: 0; clip-path: polygon(50% 0, 100% 38%, 81% 100%, 19% 100%, 0 38%); }
+
+#playfield-panes { position: absolute; inset: 0; display: flex; min-height: 0; overflow: hidden; }
+.playfield-pane { position: relative; flex: 1; min-width: 0; min-height: 0; }
+#canvas-b { display: block; width: 100%; height: 100%; touch-action: none; }
+#pane-b { border-left: 1px solid var(--edge); }
+.pane-label { position: absolute; top: 0; left: 0; right: 0; z-index: 1; background: #10151ddd; padding: 6px; text-align: center; overflow-wrap: anywhere; pointer-events: none; }
+
+/* A canvas has an intrinsic bitmap size. Keep it out of grid sizing so
+   repainting cannot force the playfields over the dock below them. */
+.bar, .banner { flex-shrink: 0; }
+#workspace-area { display: flex; flex-direction: column; flex: 1 1 0; min-height: 260px; overflow: hidden; }
+/* The diagnostics views have no playfield to keep visible: their area
+   shrinks with the window instead of pushing the page into a scrollbar. */
+body.diagnostics #workspace-area { min-height: 0; }
+.panel { min-width: 0; overflow: auto; }
+#replay-analysis { display: flex; flex-direction: column; min-height: 0; overflow: hidden; border-top: 1px solid var(--edge); }
+#analysis-resize { height: 8px; flex: none; background: var(--edge); cursor: ns-resize; touch-action: none; }
+#analysis-resize:hover, #analysis-resize:focus-visible { background: var(--accent); }
+.replay-reports { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); flex: 1; min-height: 0; overflow: hidden; }
+.analysis-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
+.analysis-toolbar { gap: 8px; padding: 6px 10px; max-height: 55%; overflow: auto; }
+#replay-commands, #replay-report { flex: 1; min-width: 0; min-height: 0; overflow: auto; margin: 0; padding: 8px; font: 12px Consolas, monospace; }
+#report-panel { border-left: 1px solid var(--edge); }
+#replay-report { white-space: pre-wrap; overflow-wrap: anywhere; }
+#replay-commands button { display: block; width: 100%; text-align: left; border: 0; border-radius: 0; padding: 4px; font: inherit; overflow-wrap: anywhere; }
+#replay-commands button.noop { color: #d8aeff; }
+#replay-commands button[aria-current="true"] { background: #31505e; color: white; }
+.panel-menu { position: relative; z-index: 5; }
+.panel-menu summary { cursor: pointer; padding: 5px 11px; border: 1px solid var(--edge); border-radius: 4px; }
+.panel-menu-content { position: absolute; top: 100%; right: 0; width: 240px; display: grid; gap: 12px; padding: 14px; background: var(--panel); border: 1px solid var(--edge); box-shadow: 0 6px 24px #0009; }
+.panel-menu-content label { display: flex; align-items: center; gap: 8px; }
+#panel-height-option { flex-wrap: wrap; }
+#panels-empty { padding: 20px; color: var(--muted); }
+
+#appearance-panel h2 { margin: 0; font-size: 14px; }
+#appearance-panel label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+#appearance-panel input[type="number"] { width: 5em; }
+#appearance-panel .note { margin: 0; }
+.lamp-color-swatch { display: inline-block; width: 18px; height: 18px; border: 1px solid #aaa; vertical-align: middle; margin-right: 6px; }
+
+#diagnostic-tools { flex: none; }
+#diagnostic-tools .bar { gap: 8px; }
+#diagnostic-tools label { display: flex; align-items: center; gap: 6px; }
+#switch-id { width: 8em; padding: 5px 6px; font: inherit; background: #131719; color: var(--ink); border: 1px solid var(--edge); border-radius: 4px; }
+.muted, .diagnostic-note { color: var(--muted); }
+.diagnostic-note { margin: 0; padding: 8px 14px; }
+#diagnostic-status { border-bottom: 1px solid var(--edge); }
+#diagnostic-panel { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: auto; }
+#diagnostic-table-wrap { min-height: 0; overflow: auto; flex: 1; }
+#diagnostic-table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: left; font-variant-numeric: tabular-nums; }
+#diagnostic-table th { position: sticky; top: 0; z-index: 1; background: var(--panel); border-bottom: 1px solid var(--edge); }
+#diagnostic-table th button { width: 100%; text-align: left; white-space: nowrap; border: none; border-radius: 0; padding: 9px 10px; }
+#diagnostic-table td { padding: 6px 10px; border-bottom: 1px solid var(--edge); white-space: nowrap; }
+#diagnostic-table td.device-name { min-width: 18ch; white-space: normal; }
+#diagnostic-table tr.active { background: #153d32; }
+#diagnostic-table tr.recent { box-shadow: inset 3px 0 var(--warn); }
+#diagnostic-table tr[aria-selected="true"] { outline: 1px solid var(--accent); outline-offset: -1px; }
+#diagnostic-table tr.switch-row { cursor: pointer; }
+#diagnostic-table tr:focus-visible, .switch-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#switch-matrix { display: grid; grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); gap: 10px; align-content: start; padding: 14px; }
+/* The fixed matrix always shows 30 slots per row; its buttons scale with the
+   panel between a floor (the panel then scrolls sideways) and a cap, and the
+   type follows. diagnostics.js measures the panel and sets these. The grid's
+   width and row height come from those measurements alone, never from the
+   buttons' text: a grid a hair taller or wider than the panel showed one
+   scrollbar, which shrank the panel enough for the other, endlessly. */
+#switch-matrix.fixed { grid-template-columns: repeat(30, minmax(0, 1fr)); grid-auto-rows: var(--matrix-cell, 54px); gap: var(--matrix-gap, 6px); padding: var(--matrix-pad, 10px); width: max(100%, var(--matrix-width, 0px)); }
+/* Compact packs the buttons edge to edge; their borders keep them apart. */
+body.compact #switch-matrix.fixed .switch-cell { border-radius: 3px; }
+.switch-cell { min-height: 54px; padding: 5px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+#switch-matrix.fixed .switch-cell { height: var(--matrix-cell, 54px); min-height: 0; min-width: 0; padding: 0 2px; overflow: hidden; line-height: 1.15; font-size: var(--matrix-font, 13px); }
+.switch-cell small { font-size: 10px; }
+#switch-matrix.fixed .switch-cell small { font-size: max(9px, calc(var(--matrix-font, 13px) * .75)); }
+#switch-matrix.fixed.compact .switch-cell small { display: none; }
+/* With Labels off the buttons carry no text at all; colour says the state
+   and the tooltip still names the switch. */
+#switch-matrix.fixed.bare .switch-cell strong, #switch-matrix.fixed.bare .switch-cell small { display: none; }
+/* The Compact toggle gives the matrix the window: the page header, the live
+   banner, the search row, and the hint collapse. diagnostics.js sets .compact
+   while the toggle is on. */
+body.compact > header, body.compact #view-status, body.compact #diagnostic-filters, body.compact #diagnostic-status { display: none; }
+#matrix-compact[aria-pressed="true"], #matrix-labels[aria-pressed="true"], #inventory-compact[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+/* Device Inventory's Compact keeps its filter row (it drives the list) and
+   collapses the rest of the chrome; the rows tighten to fit more devices. */
+body.compact-inventory > header, body.compact-inventory #view-status, body.compact-inventory #diagnostic-status { display: none; }
+body.compact-inventory #diagnostic-table { font-size: 11px; }
+body.compact-inventory #diagnostic-table td { padding: 2px 6px; }
+body.compact-inventory #diagnostic-table th button { padding: 4px 6px; font-size: 11px; }
+body.compact-inventory #diagnostic-filters { padding: 4px 10px; gap: 6px; }
+.switch-cell.requested { border-color: var(--accent); background: #15565d; }
+.switch-cell.active { background: #3cbd79; border-color: #b9f9d5; color: #082214; }
+.switch-cell[aria-current="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
+#switch-selected-state { color: var(--muted); }
+@media (max-width: 700px) { #diagnostic-tools .bar { gap: 6px; padding: 6px 10px; } }

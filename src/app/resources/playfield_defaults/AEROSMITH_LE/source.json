@@ -1,0 +1,55 @@
+{
+  "game_id": "AEROSMITH_LE",
+  "title": "Aerosmith",
+  "edition": "LE / Premium",
+  "platform": "spike2",
+  "profile_id": "AEROSMITH_LE/1.16.0",
+  "artwork": {
+    "playfield.png": "playfield.png"
+  },
+  "device_keys": "address",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2018/10/Aerosmith_LE_Pre_web.pdf",
+  "manual_sha256": "f6b88243e38f9b266114258f40690a576bb3480246f08a277098fcdf84573987",
+  "manual_pages": {
+    "lamps": 19,
+    "switches": 15,
+    "drivers": 12,
+    "artwork": 33
+  },
+  "manual_bytes": 7785188,
+  "drawings": {
+    "playfield.png": {
+      "width": 342,
+      "height": 800,
+      "input": [
+        342,
+        868
+      ],
+      "pixels": [
+        3430421,
+        442
+      ],
+      "palette": [
+        3295075,
+        60
+      ],
+      "alpha": [
+        3296337,
+        133860
+      ],
+      "mask_size": [
+        512,
+        1301
+      ],
+      "sheet": [
+        343,
+        869
+      ],
+      "sha256": "c70eedf23f20f11a133ab2cac4ea53db3fecc0226a4fa01199387301c4893817",
+      "legacy_sha256": [
+        "f6c32cf811cf8b985d2025667b445c1f90e56f1dde9a02341e3941f106548057",
+        "84330a71767c989dad7698359ab7545087240a12dc135e7e323da7db7438d740"
+      ]
+    }
+  }
+}

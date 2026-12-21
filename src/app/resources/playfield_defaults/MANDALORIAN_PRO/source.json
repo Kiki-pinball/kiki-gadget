@@ -1,0 +1,49 @@
+{
+  "game_id": "MANDALORIAN_PRO",
+  "title": "The Mandalorian",
+  "edition": "Pro",
+  "platform": "spike2",
+  "profile_id": null,
+  "artwork": {
+    "playfield.png": "playfield.png"
+  },
+  "device_keys": "manual",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2022/05/Mandalorian_Pro_web.pdf",
+  "manual_sha256": "379595874d7322f6424977d0f115f51a7ba33ac96a76920f6c10bfd4a97fa47b",
+  "manual_pages": {
+    "lamps": 22,
+    "switches": 17,
+    "drivers": 13,
+    "artwork": 37
+  },
+  "manual_bytes": 7643678,
+  "drawings": {
+    "playfield.png": {
+      "width": 450,
+      "height": 1040,
+      "input": [
+        509,
+        1040
+      ],
+      "pixels": [
+        3904627,
+        136401
+      ],
+      "palette": [
+        3902739,
+        726
+      ],
+      "left": 35,
+      "sheet": [
+        511,
+        1042
+      ],
+      "top": 1,
+      "sha256": "7b75c3ad40fe0b7be951b9ba0cd760c97c06b87faf11f8e7a96d5b2493218583",
+      "legacy_sha256": [
+        "4859ee46d79e9d6fc1ca3f520c33029b1d78e63052c4e2f66c22be5b8d78950f",
+        "e5092fca697df82f637b83e9fc5930d0b36aedcc3f977e271fe2ab6a2ad8e557"
+      ]
+    }
+  }
+}

@@ -1,0 +1,26 @@
+' Kiki ScoreView example. This table tests the controller display and audio.
+' It has no simulated switches or playfield hardware.
+Option Explicit
+
+Const BallSize = 50, BallMass = 1
+Const UseSolenoids = 1, UseLamps = 0
+Dim Controller
+Set Controller = CreateObject("Kiki.Controller")
+LoadKiki "@PROFILE@"
+
+Sub Table1_Init
+    KikiInit Me
+    KikiStartGame True
+End Sub
+
+Sub Table1_KeyDown(ByVal keycode)
+    vpmKeyDown keycode
+End Sub
+
+Sub Table1_KeyUp(ByVal keycode)
+    vpmKeyUp keycode
+End Sub
+
+Sub Table1_Exit
+    KikiExit
+End Sub

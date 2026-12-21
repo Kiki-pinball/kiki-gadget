@@ -1,0 +1,3 @@
+KIKI_WEBVIEW2_LOADER RCDATA "third_party/webview2/WebView2Loader.dll"
+KIKI_WEBVIEW2_LICENSE RCDATA "third_party/webview2/LICENSE.txt"
+KIKI_WEBVIEW2_NOTICE RCDATA "third_party/webview2/NOTICE.txt"

@@ -1,0 +1,46 @@
+# Reuse the same read-only playfield store, documents and client scripts as
+# the Windows WebView. The playfield resources are JSON only.
+set(tooling "${gadget}/modules/workspace/tooling")
+target_sources(lite_ui PRIVATE
+  "${tooling}/PlayfieldBundleStore.cpp" "${tooling}/LayoutJson.cpp"
+  "${gadget}/modules/launchpad/controls/QuickSwitch.cpp")
+if(APPLE)
+  enable_language(OBJCXX)
+  set_target_properties(lite_ui PROPERTIES OBJCXX_STANDARD 20 OBJCXX_STANDARD_REQUIRED ON)
+  target_sources(lite_ui PRIVATE src/MacView.mm)
+  set_source_files_properties(src/MacView.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  target_link_libraries(lite_ui PUBLIC "-framework WebKit" "-framework Cocoa")
+else()
+  target_sources(lite_ui PRIVATE src/GtkView.cpp)
+endif()
+set(editor "${gadget}/app/resources/layout_editor")
+set(metrics "${gadget}/modules/diagnostics/performance/web")
+set(KIKI_CATALOG_DIR "" CACHE PATH "Optional local playfield metadata")
+set(web_files "${editor}/editor.html" "${metrics}/index.html"
+    "${metrics}/performance.js" "${metrics}/performance.css" "${CMAKE_CURRENT_SOURCE_DIR}/src/DesktopBridge.js")
+file(GLOB scripts CONFIGURE_DEPENDS "${editor}/static/*.js" "${editor}/static/*.css")
+list(APPEND web_files ${scripts})
+if(KIKI_CATALOG_DIR)
+  file(GLOB layouts CONFIGURE_DEPENDS RELATIVE "${KIKI_CATALOG_DIR}/playfields"
+    "${KIKI_CATALOG_DIR}/playfields/*/source.json"
+    "${KIKI_CATALOG_DIR}/playfields/*/inventory.json"
+    "${KIKI_CATALOG_DIR}/playfields/*/layout.json")
+endif()
+include("${gadget}/cmake/PlayfieldDefaults.cmake")
+list(REMOVE_ITEM layouts ${KIKI_PLAYFIELD_DEFAULTS})
+set(embed "")
+foreach(path IN LISTS web_files layouts KIKI_PLAYFIELD_DEFAULTS)
+  if(IS_ABSOLUTE "${path}")
+    get_filename_component(key "${path}" NAME)
+  elseif(path IN_LIST KIKI_PLAYFIELD_DEFAULTS)
+    set(key "${path}")
+    set(path "${KIKI_PLAYFIELD_DEFAULT_DIR}/${path}")
+  else()
+    set(key "${path}")
+    set(path "${KIKI_CATALOG_DIR}/playfields/${path}")
+  endif()
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${path}")
+  file(READ "${path}" content)
+  string(APPEND embed "{\"${key}\", R\"kiki_resource(${content})kiki_resource\"},\n")
+endforeach()
+file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/DesktopAssets.inc" CONTENT "${embed}" @ONLY)

@@ -1,0 +1,34 @@
+#include "KikiVersion.h"
+
+1 VERSIONINFO
+  FILEVERSION KIKI_GADGET_FILE_VERSION_RESOURCE
+  PRODUCTVERSION KIKI_GADGET_FILE_VERSION_RESOURCE
+  FILEFLAGSMASK 0x3fL
+  FILEFLAGS 0x0L
+  FILEOS 0x40004L
+  FILETYPE 0x1L
+  FILESUBTYPE 0x0L
+  BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+      BLOCK "040904b0"
+      BEGIN
+        VALUE "CompanyName", "Kiki Pinball\0"
+        VALUE "FileDescription", KIKI_PRODUCT_NAME
+        VALUE "FileVersion", KIKI_GADGET_VERSION_RESOURCE
+        VALUE "InternalName", KIKI_PRODUCT_NAME
+        VALUE "LegalCopyright", "(c) 2026 Kiki Pinball\0"
+#ifdef KIKI_LITE_FILENAME
+        VALUE "OriginalFilename", KIKI_LITE_FILENAME
+#else
+        VALUE "OriginalFilename", "kiki-gadget.exe\0"
+#endif
+        VALUE "ProductName", KIKI_PRODUCT_NAME
+        VALUE "ProductVersion", KIKI_GADGET_VERSION_RESOURCE
+      END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+      VALUE "Translation", 0x0409, 1200
+    END
+  END

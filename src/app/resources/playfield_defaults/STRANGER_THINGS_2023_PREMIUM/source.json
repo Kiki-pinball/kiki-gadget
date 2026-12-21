@@ -1,0 +1,42 @@
+{
+  "game_id": "STRANGER_THINGS_2023_PREMIUM",
+  "title": "Stranger Things",
+  "edition": "Premium 2023",
+  "platform": "spike2",
+  "profile_id": null,
+  "artwork": {
+    "playfield.png": "playfield.png"
+  },
+  "device_keys": "manual",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2024/07/StrangerThings2023_Pre_web.pdf",
+  "manual_sha256": "af3a3970c441562f532ca005fef9e84921ffe9eab58e11ad3797d12eb1157f29",
+  "manual_pages": {
+    "drivers": 13,
+    "switches": 17,
+    "lamps": 22,
+    "artwork": 36
+  },
+  "manual_bytes": 12227466,
+  "drawings": {
+    "playfield.png": {
+      "width": 525,
+      "height": 1248,
+      "input": [
+        525,
+        1248
+      ],
+      "pixels": [
+        6671528,
+        183438
+      ],
+      "palette": [
+        662579,
+        768
+      ],
+      "sha256": "80c460d91f04ba72e81d03bc34b84817b955c80e1fb33fb55ac0f476d45f0239",
+      "legacy_sha256": [
+        "9767975b0f39642e66a0ef139a409ba9b658a0733fb537c114b60a3e363135c5"
+      ]
+    }
+  }
+}

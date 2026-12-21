@@ -1,0 +1,9 @@
+Width: 16
+Height: 9
+Fit: Contain
+Visuals:
+  - Screen:
+    Rect: [0,0,16,9]
+    Src: ctrl://kiki/display?id=1
+    Style: LCD
+    Size: [16,9]

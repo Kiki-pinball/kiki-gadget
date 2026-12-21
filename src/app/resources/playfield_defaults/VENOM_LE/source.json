@@ -1,0 +1,45 @@
+{
+  "game_id": "VENOM_LE",
+  "title": "Venom",
+  "edition": "LE / Premium",
+  "platform": "spike2",
+  "profile_id": "VENOM_LE/1.07.0",
+  "artwork": {
+    "playfield.png": "playfield.png"
+  },
+  "device_keys": "address",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2024/01/Venom_LE_Pre_web.pdf",
+  "manual_sha256": "20718561feee6416bb415e39cdad400f7aa314182884a3554d3c79a44d31429f",
+  "manual_pages": {
+    "lamps": 24,
+    "switches": 17,
+    "drivers": 13,
+    "artwork": 40
+  },
+  "manual_bytes": 12818156,
+  "drawings": {
+    "playfield.png": {
+      "width": 450,
+      "height": 1074,
+      "input": [
+        698,
+        1074
+      ],
+      "pixels": [
+        4936790,
+        106183
+      ],
+      "left": 132,
+      "sheet": [
+        698,
+        1076
+      ],
+      "top": 1,
+      "sha256": "480e60aa6edb631624ea2bf6009ceb81d933ff9822651269286c294312f93eb0",
+      "legacy_sha256": [
+        "d05f9745984242f1ed7a33e9dd37927d6c7830cd0103a96490aeb5c31356ef76",
+        "9830785d1e17d7b94a0fdd3098ec77c8562709477ae4b1986a120150b4fd2cef"
+      ]
+    }
+  }
+}

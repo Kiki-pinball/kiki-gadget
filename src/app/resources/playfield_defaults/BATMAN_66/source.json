@@ -1,0 +1,50 @@
+{
+  "game_id": "BATMAN_66",
+  "title": "Batman '66",
+  "edition": "LE / Premium",
+  "platform": "spike2",
+  "profile_id": "BATMAN_66/1.14.0",
+  "artwork": {
+    "playfield.png": "playfield.png"
+  },
+  "device_keys": "address",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2023/01/Batman_LE_Pre_web.pdf",
+  "manual_sha256": "8f87c8d42debddd07057fd6508c03a774a1310f5d8b6cf9971937df5db106427",
+  "manual_pages": {
+    "drivers": 13,
+    "switches": 15,
+    "lamps": 19,
+    "artwork": 32
+  },
+  "manual_bytes": 10370260,
+  "drawings": {
+    "playfield.png": {
+      "width": 425,
+      "height": 975,
+      "input": [
+        425,
+        975
+      ],
+      "pixels": [
+        3836799,
+        427
+      ],
+      "palette": [
+        9978926,
+        3
+      ],
+      "alpha": [
+        3701328,
+        135246
+      ],
+      "mask_size": [
+        509,
+        1170
+      ],
+      "sha256": "6b8d1b3f9b8f131dfeabb13a2659d40d40d7cfe9fccced1fdaadcd4b028a61e4",
+      "legacy_sha256": [
+        "bd466c2cf43c7707bb0ae75eb373eba99a1a573c1af7dc87f9f39a97f641646e"
+      ]
+    }
+  }
+}

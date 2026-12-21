@@ -1,0 +1,104 @@
+#include "KikiGadgetOperations.h"
+#include "vps/VpsFeedbackDialog.h"
+#include "modules/runtime/packages/SystemTableSetup.h"
+#include "PinMameRomFlow.h"
+#include "modules/runtime/host/SystemRetirement.h"
+#include "modules/launchpad/backglass/BackglassWindow.h"
+#include "modules/vpx/table_script/PinMameRoms.h"
+
+namespace kiki::gadget_app {
+namespace {
+namespace roms = kiki::native::pinmame_roms;
+}
+
+void refreshRomAction(AppState *state) {
+    const auto *table = selectedSimpleTable(state);
+    HWND button = GetDlgItem(state->window, IdSimpleRunRom);
+    // A system start that is still waiting can be abandoned from here, whatever
+    // the selected table's integration; a stopped one may still be shutting down.
+    if (state->romStart.busy() && state->romStartAbort && !state->romStartAbort->load()) {
+        SetWindowTextW(button, L"Cancel start");
+        EnableWindow(button, TRUE);
+        return;
+    }
+    if (!state->runtime->running() && kiki::native::system_retirement::pending()) {
+        SetWindowTextW(button, L"Stopping game...");
+        EnableWindow(button, FALSE);
+        return;
+    }
+    if (!table) { EnableWindow(button, FALSE); return; }
+    if (table->integration == TableIntegration::Kiki) {
+        const bool loading = state->romStart.busy() || (state->vpxSaveSnapshot.busy() || state->vpxLaunchPreparation.busy()) || state->gamePreparationStatus.loading();
+        SetWindowTextW(button, state->runtime->running() ? L"Stop ROM"
+            : loading ? L"Loading game data..." : selectedRomReady(state) ? L"Run ROM" : L"Set up ROM");
+        EnableWindow(button, state->runtime->running() || !loading);
+        return;
+    }
+    if (table->integration == TableIntegration::PinFusion) {
+        SetWindowTextW(button, L"");
+        EnableWindow(button, FALSE);
+        return;
+    }
+    using kiki::native::table_script::RomRequirement;
+    const bool needed = table->pinMameRom.requirement == RomRequirement::Required;
+    const bool present = needed && roms::availableCached(selectedTableFile(state, *table), table->pinMameRom);
+    SetWindowTextW(button, present ? L"ROM found" : table->pinMameRom.requirement == RomRequirement::None
+        ? L"No ROM needed" : L"Find ROM");
+    EnableWindow(button, table->integration == TableIntegration::Vpx && !present &&
+        table->pinMameRom.requirement != RomRequirement::None);
+}
+
+/* The ROM window is the Backglass tool in MediaKind::Rom. This only builds
+ * its context, the way TopperWindowContext.cpp does for toppers; listing,
+ * sign-in, download, browser hand-off and install live in the window. */
+void findSelectedPinMameRom(AppState *state) {
+    const auto *table = selectedSimpleTable(state);
+    if (!table || table->integration != TableIntegration::Vpx) return;
+    if (table->pinMameRom.requirement != kiki::native::table_script::RomRequirement::Required) {
+        kiki::native::notice::show(state->window,
+            L"Gadget could not resolve this script's required VPinMAME ROM name. Choose Table type > PinMAME table from the table's menu to name the ROM set yourself.",
+            L"ROM name could not be identified", MB_OK | MB_ICONINFORMATION);
+        return;
+    }
+    namespace backglass = kiki::native::backglass;
+    backglass::BackglassContext context;
+    context.kind = backglass::MediaKind::Rom;
+    context.tablePath = selectedTableFile(state, *table);
+    if (context.tablePath.empty()) {
+        kiki::native::notice::show(state->window,
+            L"Choose this game's .vpx table first; the ROM is installed beside the table file.",
+            L"No table chosen", MB_OK | MB_ICONINFORMATION);
+        return;
+    }
+    context.requestedRomName = kiki::native::wide(table->pinMameRom.name);
+    context.romName = kiki::native::wide(roms::resolvedName(context.tablePath, table->pinMameRom.name));
+    if (context.romName.empty()) {
+        kiki::native::notice::show(state->window,
+            L"Check this table's pinmame\\alias.txt: its matching ROM alias has an invalid target.",
+            L"Invalid ROM alias", MB_OK | MB_ICONWARNING);
+        return;
+    }
+    context.gameDisplayName = selectedDashboardDisplayName(state);
+    const SelectedGameIdentity identity = selectedGameIdentity(state);
+    context.gameId = identity.gameId;
+    if (identity.known()) {
+        context.sternTitle = identity.title;
+        context.edition = identity.edition;
+        context.year = identity.year;
+    } else {
+        context.sternTitle = context.gameDisplayName;
+    }
+    context.launchpadPalette = state->workbench.launchpadPalette;
+    context.paths = &state->paths;
+    context.showFeedback = vps_ui::feedbackHandler(state->paths.configDirectory, context.launchpadPalette);
+    context.log = &state->log;
+    /* An install or removal changes the table's launch readiness and the
+     * ROM button's state. */
+    context.reportStatus = [state](const std::wstring &text) {
+        appendStatus(state, text);
+        refreshSelectedTableReadiness(state);
+        refreshSimpleSelection(state);
+    };
+    backglass::showBackglassWindow(state->window, GetModuleHandleW(nullptr), context);
+}
+} // namespace kiki::gadget_app

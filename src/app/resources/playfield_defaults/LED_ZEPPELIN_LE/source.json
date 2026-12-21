@@ -1,0 +1,55 @@
+{
+  "game_id": "LED_ZEPPELIN_LE",
+  "title": "Led Zeppelin",
+  "edition": "LE / Premium",
+  "platform": "spike2",
+  "profile_id": null,
+  "artwork": {
+    "playfield.png": "playfield.png"
+  },
+  "device_keys": "manual",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2021/01/LedZeppelin_LE_Pre_web.pdf",
+  "manual_sha256": "665c261894623d3af8ba3e7e4bf8f29da4de580667b98ab4c13d7042bf2ea52c",
+  "manual_pages": {
+    "lamps": 28,
+    "switches": 17,
+    "drivers": 13,
+    "artwork": 44
+  },
+  "manual_bytes": 8774247,
+  "drawings": {
+    "playfield.png": {
+      "width": 451,
+      "height": 1033,
+      "input": [
+        451,
+        1033
+      ],
+      "pixels": [
+        3893971,
+        140562
+      ],
+      "palette": [
+        70256,
+        768
+      ],
+      "alpha": [
+        3889708,
+        4018
+      ],
+      "mask_size": [
+        541,
+        1239
+      ],
+      "sheet": [
+        452,
+        1033
+      ],
+      "sha256": "4bc4194d1b223213d6e5040d89da7827275a61c85832b0b130e32cff1c32927d",
+      "legacy_sha256": [
+        "e86ef26468b9ba8ccd35bc8680fb29cf0cfeee5e8169e60757bb96d1812f899a",
+        "d2665dc55f6e030647b4f8e8f2e4f0a5c1858feae404eee8907f53416552ff65"
+      ]
+    }
+  }
+}

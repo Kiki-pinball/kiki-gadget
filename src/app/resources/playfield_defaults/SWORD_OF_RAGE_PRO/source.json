@@ -1,0 +1,55 @@
+{
+  "game_id": "SWORD_OF_RAGE_PRO",
+  "title": "Black Knight: Sword of Rage",
+  "edition": "Pro",
+  "platform": "spike2",
+  "profile_id": "SWORD_OF_RAGE_PRO/1.19.0",
+  "artwork": {
+    "playfield.png": "playfield.png"
+  },
+  "device_keys": "address",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2019/05/BlackKnight_Pro_web.pdf",
+  "manual_sha256": "ccf7b05e5e2ae82786a7e15806a66dbd813ee59812edc271d5d03440181ee575",
+  "manual_pages": {
+    "drivers": 13,
+    "switches": 16,
+    "lamps": 19,
+    "artwork": 36
+  },
+  "manual_bytes": 8599253,
+  "drawings": {
+    "playfield.png": {
+      "width": 426,
+      "height": 1004,
+      "input": [
+        426,
+        1004
+      ],
+      "pixels": [
+        3926064,
+        125338
+      ],
+      "palette": [
+        3920294,
+        762
+      ],
+      "alpha": [
+        3922215,
+        3604
+      ],
+      "mask_size": [
+        512,
+        1204
+      ],
+      "sheet": [
+        427,
+        1005
+      ],
+      "sha256": "3a57488a8fb5d413657b5402b4e149f83bfa7006228bd0a38da798bb6f5c7c6c",
+      "legacy_sha256": [
+        "5441064b7f3db49947a62945764dab7df29fc00ffad05b6f72f5cddb36e4e581",
+        "52aeffc69defe5e2b29a68a2ec48aaf87da75c7ffb281b494bbac05b95d0b5cc"
+      ]
+    }
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "game_id": "KISS_LE",
+  "title": "KISS",
+  "edition": "LE",
+  "platform": "spike2",
+  "profile_id": null,
+  "artwork": {
+    "playfield.png": "playfield.png"
+  },
+  "device_keys": "manual",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2018/11/KissLEweb.pdf",
+  "manual_sha256": "a091af04322e78e966867b18bbe8131887a8bc6f5157c842065f4b21603610b9",
+  "manual_pages": {
+    "drivers": 11,
+    "switches": 14,
+    "lamps": 17,
+    "artwork": 32
+  },
+  "manual_bytes": 7702962,
+  "drawings": {
+    "playfield.png": {
+      "width": 371,
+      "height": 831,
+      "input": [
+        371,
+        831
+      ],
+      "pixels": [
+        4112921,
+        323
+      ],
+      "palette": [
+        7575669,
+        3
+      ],
+      "alpha": [
+        3891452,
+        221228
+      ],
+      "mask_size": [
+        556,
+        1246
+      ],
+      "sha256": "627431aa52d3d198c8599cfa8c50e27843e4bc38ce0ef9dca46448617dfb3801",
+      "legacy_sha256": [
+        "14fcd8871c063138af85c19d458239bbb59b426338bfd7dd26579fe919d6abe9"
+      ]
+    }
+  }
+}

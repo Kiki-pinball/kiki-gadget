@@ -1,0 +1,43 @@
+{
+  "game_id": "RUSH_LE",
+  "title": "Rush",
+  "edition": "LE / Premium",
+  "platform": "spike2",
+  "profile_id": "RUSH_LE/1.19.0",
+  "artwork": {
+    "playfield.png": "playfield.png"
+  },
+  "device_keys": "address",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2022/08/Rush_LE_Pre_web.pdf",
+  "manual_sha256": "84f833ca030cd377a137406a2454bae52f53753955c1cc629f860183d339c647",
+  "manual_pages": {
+    "drivers": 13,
+    "switches": 17,
+    "lamps": 22,
+    "artwork": 37
+  },
+  "manual_bytes": 10149114,
+  "drawings": {
+    "playfield.png": {
+      "width": 430,
+      "height": 963,
+      "input": [
+        430,
+        963
+      ],
+      "pixels": [
+        4094824,
+        269656
+      ],
+      "sheet": [
+        431,
+        964
+      ],
+      "sha256": "903fde26711ff9d4dacba983a3b3637a1c4e15c7889620e6348d462ff66a076f",
+      "legacy_sha256": [
+        "eae7846cba35db225e3e47838bb9f42d51adcef614db02cedb05f9eaffe7a2aa",
+        "88352bc397437668261f7284ee4595cf58c8454cbeccac1bb4bdd3a92dbe28be"
+      ]
+    }
+  }
+}
