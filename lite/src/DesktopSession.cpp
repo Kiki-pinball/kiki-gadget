@@ -15,7 +15,6 @@ DesktopSession::~DesktopSession() { stop(); }
 
 void DesktopSession::stop() {
     startupWindow_ = {};
-    observed_ = native::startup::Banner::Hidden;
     // Uninit joins the only PCM reader before the runtime or code can go away.
     if (device_) {
         ma_device_uninit(device_);
@@ -156,12 +155,13 @@ std::wstring DesktopSession::stateText(bool *failed) const {
     return why && *why ? wide(why) : strings::runtimeFailed;
 }
 native::startup::Banner DesktopSession::startupBanner() {
+    if (!runtime_) return native::startup::Banner::Hidden;
     kiki_runtime_startup_status_t snapshot{};
-    int32_t result{};
-    observed_ = native::startup::observe(api_.getStartupStatus,runtime_,running(),observed_,snapshot,result);
+    snapshot.struct_size = sizeof(snapshot);
     using namespace std::chrono;
-    return startupWindow_.filter(observed_,snapshot,
-        duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count());
+    const auto now = duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+    const auto result = engine_->api().spike_startup_status(runtime_, &snapshot, sizeof(snapshot));
+    return startupWindow_.update(result, snapshot, now);
 }
 
 bool DesktopSession::pollPrimaryDisplay() {

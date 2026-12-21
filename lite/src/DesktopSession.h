@@ -41,7 +41,6 @@ public:
 private:
     bool openAudio();
     native::startup::StartupWindow startupWindow_;
-    native::startup::Banner observed_ = native::startup::Banner::Hidden;
     std::unique_ptr<engine::Engine> engine_;
     uint64_t lightsAfter_ = UINT64_MAX;
     int lease_ = -1;

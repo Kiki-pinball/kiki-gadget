@@ -13,7 +13,7 @@ bool RuntimeHost::startOutputAcquisition(std::wstring *error) {
         return false;
     }
     observedRunning_ = true;
-    startupBanner_ = api_.getStartupStatus ? startup::Banner::Unknown : startup::Banner::Hidden;
+    startupBanner_ = startup::Banner::Unknown;
     // A normal Windows timer can coalesce a 1 ms request to about 16 ms.
     // Require the high-resolution timer instead of silently degrading capture.
     constexpr DWORD highResolution = 0x00000002;
@@ -67,12 +67,16 @@ bool RuntimeHost::startOutputAcquisition(std::wstring *error) {
                 try {
                     observedRunning_ = running();
                     kiki_runtime_startup_status_t s{};
-                    int32_t result{};
+                    s.struct_size = sizeof(s);
                     const auto started = GetTickCount64();
-                    const auto next = startup::observe(api_.getStartupStatus, runtime_, observedRunning_.load(),
-                                                       startupBanner_.load(), s, result);
-                    startupBanner_ = startupWindow.filter(next, s, started);
-                    startupSampleMs_ = started;
+                    const int32_t result = observedRunning_.load()
+                        ? engine_->api().spike_startup_status(session_, &s, sizeof(s))
+                        : KIKI_HOST_WRONG_STATE;
+                    const auto next = startupWindow.update(result, s, started);
+                    if (result != KIKI_HOST_BUSY) {
+                        startupSampleMs_ = startupWindow.sampledAt;
+                        startupBanner_ = next;
+                    }
                     if (startupTiming_ && startupTiming_->active() && observedRunning_.load()) {
                         startupTiming_->status(result, s);
                         kiki_runtime_start_diagnostics_t d{};

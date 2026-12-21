@@ -193,7 +193,7 @@ void serviceMainWindowTimer(AppState *state, WPARAM wParam) {
         if (state->storageMove.busy()) { finishStorageMove(state); return; }
         finishRuntimeStart(state);
         // Service the player's display before library, account and update work.
-        if (state->runtime->running() && state->runtime->pollPrimaryDisplay())
+        if (state->runtime->pollPrimaryDisplay())
             state->workspaceWindows.presentPrimary();
         if (state->dashboardArtwork.service()) {
             InvalidateRect(GetDlgItem(window, IdSimpleTableList), nullptr, FALSE);

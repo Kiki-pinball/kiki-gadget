@@ -81,17 +81,19 @@ FramePaint paintRom(Context *context, HDC device, const RECT &bounds) {
         ? context->owner->runtime->displaySnapshot() : nullptr;
     if (frame && !completeFrame(*frame)) return FramePaint::Failed;
     const bool hasFrame = bool(frame);
+    // Use the observer's cache. Painting must not claim the runtime status
+    // lane while the startup observer or the diagnostics tools are reading it.
+    const bool running = context->owner->runtime && context->owner->runtime->observedRunning();
     if (hasFrame) {
         if (!paintRomFrame(device, client, frame->bgra.data(),
                            frame->width, frame->height)) return FramePaint::Failed;
     } else if ((context->owner->playtestGameStarting && context->owner->playtestGameStarting()) ||
-               (context->owner->runtime && context->owner->runtime->running())) {
+               running) {
         paintLoadingBanner(device, client);
     } else {
         displayPlaceholder(context, device, client, false);
     }
-    if (context->owner->runtime && context->owner->runtime->running() &&
-        (!context->owner->settings || context->owner->settings->showFps)) {
+    if (running && (!context->owner->settings || context->owner->settings->showFps)) {
         const RuntimeDisplayRates rates =
             context->owner->runtime->displayRates();
         const auto rateText = [](double rate, bool available) {
@@ -129,18 +131,18 @@ FramePaint paintRom(Context *context, HDC device, const RECT &bounds) {
         SelectObject(device, oldFont);
         DeleteObject(font);
     }
-    if (hasFrame && context->owner->runtime) {
+    if (hasFrame) {
+        const auto banner = context->owner->runtime->startupBanner();
+        if (banner != startup::Banner::Initializing) return FramePaint::Ready;
         RECT display = client;
-        if (hasFrame) {
-            const double scale = std::min(double(client.right - client.left) / frame->width,
-                                          double(client.bottom - client.top) / frame->height);
-            const LONG width = static_cast<LONG>(frame->width * scale);
-            const LONG height = static_cast<LONG>(frame->height * scale);
-            display.left += ((client.right - client.left) - width) / 2;
-            display.top += ((client.bottom - client.top) - height) / 2;
-            display.right = display.left + width; display.bottom = display.top + height;
-        }
-        paintStartupBanner(device, display, context->owner->runtime->startupBanner());
+        const double scale = std::min(double(client.right - client.left) / frame->width,
+                                      double(client.bottom - client.top) / frame->height);
+        const LONG width = static_cast<LONG>(frame->width * scale);
+        const LONG height = static_cast<LONG>(frame->height * scale);
+        display.left += ((client.right - client.left) - width) / 2;
+        display.top += ((client.bottom - client.top) - height) / 2;
+        display.right = display.left + width; display.bottom = display.top + height;
+        paintStartupBanner(device, display, banner);
     }
     return hasFrame ? FramePaint::Ready : FramePaint::Placeholder;
 }
@@ -154,7 +156,8 @@ FramePaint paintSecondDisplay(Context *context, HDC device, const RECT &bounds) 
     const auto frame = context->owner->runtime
         ? context->owner->runtime->secondaryDisplaySnapshot() : nullptr;
     const auto &topper = context->owner->liveTopper;
-    if (!context->owner->bareScreen && topper && topper->ready() && context->owner->runtime && context->owner->runtime->running()) {
+    const bool running = context->owner->runtime && context->owner->runtime->observedRunning();
+    if (!context->owner->bareScreen && topper && topper->ready() && running) {
         if (!topper->paint(device, bounds, client)) return FramePaint::Failed;
         if (topper->dnd || !frame) return FramePaint::Ready;
         FillRect(device, &client, reinterpret_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
@@ -178,7 +181,7 @@ FramePaint paintSecondDisplay(Context *context, HDC device, const RECT &bounds) 
                 return FramePaint::Failed;
         }
     } else if ((context->owner->playtestGameStarting && context->owner->playtestGameStarting()) ||
-               (context->owner->runtime && context->owner->runtime->running())) {
+               running) {
         paintLoadingBanner(device, client);
     } else {
         displayPlaceholder(context, device, client, true);

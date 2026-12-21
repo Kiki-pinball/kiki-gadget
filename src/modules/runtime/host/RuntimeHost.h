@@ -119,9 +119,9 @@ public:
     startup::Banner startupBanner() const {
         if (!showStartupMessages_.load()) return startup::Banner::Hidden;
         const auto banner = startupBanner_.load();
-        if (banner == startup::Banner::Initializing && GetTickCount64() - startupSampleMs_.load() > 1000)
-            return startup::Banner::Unknown;
-        return banner;
+        if (banner != startup::Banner::Initializing) return banner;
+        const auto sampled = startupSampleMs_.load();
+        return startup::current(banner, sampled, GetTickCount64());
     }
     void setShowStartupMessages(bool show) { showStartupMessages_ = show; }
     switch_history::Batch switchHistoryAfter(std::uint64_t after) const;

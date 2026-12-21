@@ -131,7 +131,7 @@ bool RuntimeHost::pollPrimaryDisplay() {
     const auto banner = startupBanner();
     const bool bannerChanged = banner != observedStartupBanner_;
     observedStartupBanner_ = banner;
-    if (!running()) return bannerChanged;
+    if (!observedRunning()) return bannerChanged;
     // SystemSession already owns frame acquisition. Sample its counters through
     // the ordinary host poll, including when no new frame arrives.
     if (system_) sampleDisplayRates();
