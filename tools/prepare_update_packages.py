@@ -7,7 +7,7 @@ import re
 import zipfile
 
 
-A32_DYNARMIC = "5bd3520dd244deb48ce9f7cc9cb865893c215772"
+A32_DYNARMIC = "a5566d60f5f71982cf2d4b7a265f2d62bc2429fa"
 
 
 def verify_windows_runtime(source, records):

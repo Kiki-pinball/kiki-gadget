@@ -34,7 +34,7 @@ def archive(repository="kiki", **changes):
     dll = binary("kiki", PIN)
     meta = dict(runtime_abi=3, plugin_revision=SHA, sources=SOURCES, channel="public",
                 systems=["spike2"], build_id="a"*64, kiki_revision=PIN, header_sha256=header,
-                frontends="A32", dynarmic_revision="5bd3520dd244deb48ce9f7cc9cb865893c215772",
+                frontends="A32", dynarmic_revision="a5566d60f5f71982cf2d4b7a265f2d62bc2429fa",
                 files={"kiki_runtime.dll": digest(dll)}, unstripped_sha256=digest(b"debug"))
     meta.update(changes)
     files = {"kiki-plugin.dll": binary("kiki-vpx-plugin", SHA), "kiki_runtime.dll": dll,
