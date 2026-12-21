@@ -35,6 +35,18 @@ int main(int argc, char **argv) {
     check(packageName("p-", "1.0.0-alpha1") == L"p-v1.0.0-alpha1-x64.zip", "package name");
 
     Package chosen;
+    std::vector<File> upgrade{package("old", "1.0.0-alpha7"), package("previous", "1.0.0-alpha9.1"),
+                              named("foreign", "other-v1.0.0-alpha9.3-x64.zip"),
+                              named("partial", prefix + "v1.0.0-alpha9.3-x64.zip.part"),
+                              package("update", "1.0.0-alpha9.2", 'd')};
+    check(newest(upgrade, prefix, &chosen) == Choice::Found && chosen.id == L"update" &&
+              chosen.version == "1.0.0-alpha9.2" && chosen.sha256 == std::string(64, 'd'),
+          "a dotted update wins over earlier releases and ignores other editions and partial files");
+    upgrade.push_back(package("duplicate", "1.0.0-alpha9.2", 'e'));
+    check(newest(upgrade, prefix, &chosen) == Choice::Ambiguous &&
+              exact(upgrade, prefix, "1.0.0-alpha9.2", &chosen) == Choice::Ambiguous,
+          "duplicate newest version cannot be installed automatically or by exact version");
+
     check(newest({package("a1", "1.0.0-alpha1", 'b')}, prefix, &chosen) == Choice::Found && chosen.id == L"a1" &&
               chosen.version == "1.0.0-alpha1" && chosen.sha256 == std::string(64, 'b') &&
               chosen.name == packageName(prefix, "1.0.0-alpha1"),
