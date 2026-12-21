@@ -10,7 +10,7 @@ class UpdatePackagesTest(unittest.TestCase):
     def test_gadget_version_grammar_and_order(self):
         ordered = ("0.294", "1.0.0-2", "1.0.0-10", "1.0.0-a", "1.0.0-alpha.1", "1.0.0-alpha1",
                    "1.0.0-alpha10", "1.0.0-alpha2", "1.0.0-alpha7", "1.0.0-alpha8", "1.0.0-alpha9",
-                   "1.0.0-beta.1", "1.0.0-beta.9", "1.0.0-beta.10", "1.0.0-beta1", "1.0.0-rc1", "1.0.0", "1.0.1-alpha1")
+                   "1.0.0-alpha9.1", "1.0.0-alpha9.2", "1.0.0-beta.1", "1.0.0-beta.9", "1.0.0-beta.10", "1.0.0-beta1", "1.0.0-rc1", "1.0.0", "1.0.1-alpha1")
         for lower, higher in zip(ordered, ordered[1:]):
             with self.subTest(lower=lower, higher=higher):
                 self.assertLess(gadget_version_key(lower), gadget_version_key(higher))

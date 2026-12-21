@@ -1,15 +1,15 @@
 {
   "gadget": {
-    "version": "1.0.0-alpha9",
+    "version": "1.0.0-alpha9.1",
     "plain": [
-      "Gadget Lite now shows your games, ROM status and linked VPX tables together, with guidance for missing files.",
-      "Windows Full adds live D&D and Venom toppers during Run ROM and shows progress while preparing playfield drawings.",
-      "Experimental Gadget Lite kits are available for Linux x64, Intel Macs and Apple silicon Macs."
+      "Windows users of Gadget Lite should download kiki-gadget.exe and select their existing Visual Pinball installation. The final Windows Lite update displays a retirement notice and leaves games, tables, settings and saves in place.",
+      "If you already use Gadget for Windows, install this update to keep receiving future releases.",
+      "Gadget on Linux and macOS remains available in the experimental kits."
     ],
     "technical": [
-      "Windows Full prepares D&D lighting and chest transitions in the background and caches the Venom frame.",
-      "Topper photos can be downloaded from public sources without a Shared Library account.",
-      "The experimental kits include the matching VPX plugin and runtime. The Mac builds are ad hoc signed and have not been notarized by Apple."
+      "This release includes both Windows executables so earlier versions can find the update. Gadget for Windows can now accept future releases without a Windows Lite executable.",
+      "Windows Lite finishes any pending update before showing the download link. It no longer opens setup or runs games.",
+      "The Linux and macOS kits keep their existing filenames and include the matching VPX plugin and runtime. The macOS builds are ad hoc signed and have not been notarized by Apple."
     ]
   },
   "plugin": {
