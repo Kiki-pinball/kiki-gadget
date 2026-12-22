@@ -51,6 +51,11 @@ std::vector<SternDownloadChoice> planDownloadChoices(
     const std::vector<stern::SdImage> &catalog,
     const std::vector<std::wstring> &supportedProfileIds);
 
+/* Keep every current link for the newest version per game and platform, but
+ * never offer an older release for ordinary download. */
+std::vector<SternDownloadChoice> latestDownloadChoices(
+    const std::vector<SternDownloadChoice> &choices);
+
 // Independent offers share transfer planning without entering Stern's catalog
 // or inventing a Stern machine profile. A downloadable system is not a gameplay gate.
 std::vector<SternDownloadChoice> independentChoices();

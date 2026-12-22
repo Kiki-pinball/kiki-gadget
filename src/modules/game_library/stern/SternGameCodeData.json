@@ -104,6 +104,16 @@
     "sha1": "c0b4a7b2ff7cc82cd0f6ddfcecb3943ca1ee8eae",
     "checked": "2026-09-08T05:08:50+00:00"
   },
+  "https://f002.backblazeb2.com/file/gamecode/foo_fighters_121_1.06.0_1797367547893575590/foo_fighters_le-1_06_0_spike2.Release.16G.sdcard.raw.zip": {
+    "bytes": 5002712886,
+    "sha1": "f1c789954aeb621e54302dbae3f5596fb11911ed",
+    "checked": "2026-12-22T21:17:27+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/foo_fighters_121_1.06.0_1797367547893575590/foo_fighters_pro-1_06_0_spike2.Release.16G.sdcard.raw.zip": {
+    "bytes": 5002471748,
+    "sha1": "8132c9ad93e480b84874d910228669c910d88248",
+    "checked": "2026-12-22T21:17:27+00:00"
+  },
   "https://f002.backblazeb2.com/file/gamecode/foo_fighters_95_1.04.0_1782519075476856380/foo_fighters_le-1_04_0.Release.16G.sdcard.raw.zip": {
     "bytes": 5094656112,
     "sha1": "9390ad04c2ecfd0894a28956814e96ab393ebcc4",
@@ -193,6 +203,16 @@
     "bytes": 1030585123,
     "sha1": "3d4d3a73b6da56c1627a69872f9ebd9697bde9c4",
     "checked": "2026-09-08T05:08:52+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/king_kong_180_1.03.0_1797553817473949535/king_kong_le-1_03_0_spike2.Release.16G.sdcard.raw.zip": {
+    "bytes": 3933185916,
+    "sha1": "d4ca6e1740610b5cd63d7516d562b416110b3970",
+    "checked": "2026-12-22T21:17:27+00:00"
+  },
+  "https://f002.backblazeb2.com/file/gamecode/king_kong_180_1.03.0_1797553817473949535/king_kong_pro-1_03_0_spike2.Release.16G.sdcard.raw.zip": {
+    "bytes": 3933323922,
+    "sha1": "70ef16c46a03ece23a816c086dca4fce4fdd1ef0",
+    "checked": "2026-12-22T21:17:27+00:00"
   },
   "https://f002.backblazeb2.com/file/gamecode/king_kong_154_0.97.0_1782517074590861428/king_kong_le-0_97_0.Release.16G.sdcard.raw.zip": {
     "bytes": 3846683063,

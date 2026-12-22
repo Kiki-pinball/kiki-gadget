@@ -92,6 +92,13 @@ if(BUILD_TESTING)
   target_include_directories(table_registration_test PRIVATE "${KIKI_GADGET_SOURCE_DIR}")
   target_link_options(table_registration_test PRIVATE -static -static-libgcc -static-libstdc++)
   add_test(NAME table_registration COMMAND table_registration_test)
+  add_executable(stern_catalog_test
+    "${KIKI_GADGET_SOURCE_DIR}/modules/game_library/stern/SternGameCodeData.cpp"
+    "${KIKI_GADGET_SOURCE_DIR}/modules/game_library/stern/SternCatalogTest.cpp")
+  target_compile_features(stern_catalog_test PRIVATE cxx_std_17)
+  target_include_directories(stern_catalog_test PRIVATE "${KIKI_GADGET_SOURCE_DIR}")
+  target_link_options(stern_catalog_test PRIVATE -static -static-libgcc -static-libstdc++)
+  add_test(NAME stern_catalog COMMAND stern_catalog_test)
   add_executable(topper_display_test
     "${KIKI_GADGET_SOURCE_DIR}/app/workspace/TopperDisplayTest.cpp"
     "${KIKI_GADGET_SOURCE_DIR}/app/workspace/DndPhotoScene.cpp" ${KIKI_JSON_OBJECTS})

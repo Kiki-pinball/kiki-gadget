@@ -56,6 +56,10 @@ LRESULT CALLBACK windowProcedure(HWND window, UINT message, WPARAM wParam,
             /* The probe fills the list with its placeholder until the
              * runtime's inventory arrives. */
             state->probeRuntimeProfiles();
+            /* Refresh the publisher catalog on every window open, not only
+             * when Check Stern is pressed. The embedded rows remain the
+             * offline fallback while this asynchronous request is pending. */
+            state->checkSternManifest();
             state->checkTableAvailability();
             return 0;
         case WM_TIMER:

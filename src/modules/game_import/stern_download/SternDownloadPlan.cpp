@@ -259,6 +259,30 @@ std::vector<SternDownloadChoice> planDownloadChoices(
     return choices;
 }
 
+std::vector<SternDownloadChoice> latestDownloadChoices(
+    const std::vector<SternDownloadChoice> &choices) {
+    std::vector<SternDownloadChoice> latest;
+    for (const auto &choice : choices) {
+        if (!choice.image) continue;
+        auto existing = std::find_if(latest.begin(), latest.end(), [&](const auto &candidate) {
+            return candidate.image->gameId == choice.image->gameId &&
+                   candidate.image->platform == choice.image->platform;
+        });
+        if (existing == latest.end()) {
+            latest.push_back(choice);
+            continue;
+        }
+        const int comparison = compareVersions(existing->image->version, choice.image->version);
+        if (comparison < 0) {
+            *existing = choice;
+        } else if (comparison == 0) {
+            /* Distinct current files for one game/version remain visible. */
+            latest.push_back(choice);
+        }
+    }
+    return latest;
+}
+
 std::vector<SternDownloadChoice> matchingChoices(
     const std::vector<SternDownloadChoice> &choices,
     std::wstring_view titleQuery) {

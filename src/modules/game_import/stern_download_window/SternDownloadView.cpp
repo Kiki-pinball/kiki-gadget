@@ -237,7 +237,8 @@ void State::planChoices() {
             image.packageSha256 = offer->checksum;
         }
     }
-    choices = stern_download::planDownloadChoices(sessionCatalog, profileIds);
+    choices = stern_download::latestDownloadChoices(
+        stern_download::planDownloadChoices(sessionCatalog, profileIds));
 }
 
 bool State::allowsDownload(const stern::SdImage &image) const {

@@ -323,22 +323,29 @@ void State::sternManifestArrived(std::unique_ptr<SternManifestResult> result) {
     rows.clear();
     rowCopies.clear();
     choices.clear();
-    sessionCatalog = stern::sdImageCatalog();
-    /* A file the embedded catalog already lists keeps its verified facts.
-     * A new release keeps every edition anchor Stern listed for its file,
-     * so the plan can collapse them into one Premium/LE choice. */
-    const auto embeddedCount = sessionCatalog.size();
+    /* A successful publisher refresh is the release inventory, not an append
+     * to history. Use only links Stern lists now, enriching them with any
+     * verified facts already held by the embedded catalog. */
+    sessionCatalog.clear();
+    const auto &embedded = stern::sdImageCatalog();
     for (stern::SdImage &image : result->images) {
         if (image.platform == L"spike1") continue;
-        const auto embeddedEnd = sessionCatalog.begin() +
-            static_cast<std::ptrdiff_t>(embeddedCount);
-        const auto known = std::find_if(sessionCatalog.begin(), embeddedEnd,
+        const auto known = std::find_if(embedded.begin(), embedded.end(),
             [&](const stern::SdImage &candidate) { return candidate.url == image.url; });
-        if (known != embeddedEnd) continue;
+        if (known != embedded.end()) {
+            image.profileId = known->profileId;
+            image.bytes = known->bytes;
+            image.sha1Hex = known->sha1Hex;
+            image.driveFileId = known->driveFileId;
+            image.packageDriveFileId = known->packageDriveFileId;
+            image.packageFileName = known->packageFileName;
+            image.packageBytes = known->packageBytes;
+            image.packageSha256 = known->packageSha256;
+        }
         sessionCatalog.push_back(std::move(image));
     }
     sternManifestLoaded = true;
-    supportFilter = plan::SupportFilter::All;
+    supportFilter = plan::SupportFilter::Supported;
     refreshFilters();
     planChoices();
     refreshCatalogNote();
