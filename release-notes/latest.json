@@ -10,7 +10,7 @@
     ]
   },
   "plugin": {
-    "version": "3330e93",
+    "version": "5c5dcbc",
     "plain": [
       "Visual Pinball plays SPIKE 2 tables through the Kiki plugin."
     ],
@@ -19,7 +19,7 @@
     ]
   },
   "runtime": {
-    "version": "dbac0b1",
+    "version": "62d1b19",
     "plain": [
       "The base emulator supports 65 SPIKE 2 game versions."
     ],
