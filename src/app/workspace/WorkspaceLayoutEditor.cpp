@@ -1,5 +1,6 @@
 #include "WorkspaceWindowOperations.h"
 #include "WorkspaceBrowserDiagnostics.h"
+#include "modules/workspace/tooling/FirmwareArtworkProvider.h"
 #include "modules/workspace/tooling/LayoutEditorServer.h"
 #include "modules/workspace/tooling/LayoutViewActions.h"
 #include "modules/workspace/tooling/PlayfieldBundleResources.h"
@@ -42,6 +43,7 @@ struct ToolView {
 // Their HTTP channels share one server, provider and layout store (and origin).
 struct Host {
     std::unique_ptr<pb::Provider> provider;
+    pb::FirmwareArtworkProvider *firmware = nullptr;
     std::unique_ptr<pb::Store> store;
     std::unique_ptr<les::Server> server;
     std::map<std::string, std::unique_ptr<ToolView>> views;
@@ -104,13 +106,20 @@ bool ensureHost(Context *context) {
     host->owner = context->owner;
     const auto bundles = developerBundles(context);
     const auto root = (fs::path(context->owner->paths->dataRoot) / "playfield-layouts").wstring();
+    std::unique_ptr<pb::Provider> base;
     if (!bundles.empty()) {
-        host->provider = std::make_unique<pb::OverlayProvider>(std::make_unique<pb::DirectoryProvider>(bundles), root);
-        host->store = std::make_unique<pb::Store>(host->provider.get(), bundles, root);
+        base = std::make_unique<pb::OverlayProvider>(
+            std::make_unique<pb::DirectoryProvider>(bundles), root);
     } else {
-        host->provider = std::make_unique<pb::OverlayProvider>(&pb::applicationProvider(), root);
-        host->store = std::make_unique<pb::Store>(host->provider.get(), root);
+        base = std::make_unique<pb::OverlayProvider>(&pb::applicationProvider(), root);
     }
+    auto firmware = std::make_unique<pb::FirmwareArtworkProvider>(
+        std::move(base), context->owner->playfieldSettings.gamePath);
+    host->firmware = firmware.get();
+    host->provider = std::move(firmware);
+    host->store = bundles.empty()
+        ? std::make_unique<pb::Store>(host->provider.get(), root)
+        : std::make_unique<pb::Store>(host->provider.get(), bundles, root);
     host->server = std::make_unique<les::Server>(host->store.get(), les::embeddedAssets(), pb::prepareDrawing);
     std::wstring error;
     if (!host->server->start(8733, &error)) {
@@ -258,6 +267,7 @@ bool Windows::deferPlayfieldToolsClose() {
 void refreshLayoutViews(Windows::Impl *owner) {
     if (!g_host || !owner || g_host->dispatching) return;
     const DispatchGuard guard(*g_host);
+    g_host->firmware->setGamePath(owner->playfieldSettings.gamePath);
     if (g_host->closePending && !g_host->checkingClose.empty() &&
         !g_host->views.at(g_host->checkingClose)->window->handle()) {
         g_host->confirmedClose.insert(g_host->checkingClose);
@@ -355,10 +365,16 @@ std::unique_ptr<pb::Provider> bundleProviderForViews(Context *context) {
     if (context->owner->paths)
         overrideRoot = (fs::path(context->owner->paths->dataRoot) /
                         "playfield-layouts").wstring();
-    if (!devBundles.empty())
-        return std::make_unique<pb::OverlayProvider>(std::make_unique<pb::DirectoryProvider>(devBundles), overrideRoot);
-    return std::make_unique<pb::OverlayProvider>(&pb::applicationProvider(),
-                                                 overrideRoot);
+    std::unique_ptr<pb::Provider> base;
+    if (!devBundles.empty()) {
+        base = std::make_unique<pb::OverlayProvider>(
+            std::make_unique<pb::DirectoryProvider>(devBundles), overrideRoot);
+    } else {
+        base = std::make_unique<pb::OverlayProvider>(&pb::applicationProvider(),
+                                                     overrideRoot);
+    }
+    return std::make_unique<pb::FirmwareArtworkProvider>(
+        std::move(base), context->owner->playfieldSettings.gamePath);
 }
 
 }  // namespace kiki::native::workspace

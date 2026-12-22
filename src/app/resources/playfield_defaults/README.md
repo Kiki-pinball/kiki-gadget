@@ -75,11 +75,19 @@ separate upper and main images. Generated PNGs must match `sha256` before
 saving. The `legacy_sha256` list applies only to existing cached files.
 Keep manuals and images out of Git and release packages.
 
+King Kong uses the exact service-menu drawing in the selected game instead of
+a manual-derived image. Its `artwork` value starts with `firmware:` and names
+the same PNG inside an extracted game or a verified ROM set. Gadget reads only
+that declared image, with the usual cache and user artwork taking priority;
+no game artwork is stored in this directory or embedded in the executable.
+
 ## Device positions
 
 Kiki's first-pass positions use the referenced service pages.
 Positions are approximate. A pair gives the fraction across and down the
-drawing. A list of pairs represents several locations for one device.
+drawing. A list of pairs represents several locations for one device. The
+King Kong maps are different: their manual IDs and normalized positions come
+unchanged from the exact `ui_profile_firmware.json` named by `kiki_layout`.
 
 * **Address maps** use wire addresses from a known profile. The inventory
   supplies the corresponding manual numbers for live diagnostics.

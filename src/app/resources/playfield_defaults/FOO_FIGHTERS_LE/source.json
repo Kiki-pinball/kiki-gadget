@@ -3,7 +3,7 @@
   "title": "Foo Fighters",
   "edition": "LE / Premium",
   "platform": "spike2",
-  "profile_id": "FOO_FIGHTERS_LE/1.04.0",
+  "profile_id": "FOO_FIGHTERS_LE/1.06.0",
   "artwork": {
     "playfield.png": "playfield.png"
   },

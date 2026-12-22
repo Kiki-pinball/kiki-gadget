@@ -141,6 +141,23 @@ if(BUILD_TESTING)
   target_compile_features(playfield_store_test PRIVATE cxx_std_17)
   target_link_options(playfield_store_test PRIVATE -static -static-libgcc -static-libstdc++)
   add_test(NAME playfield_store COMMAND playfield_store_test)
+  add_executable(firmware_artwork_provider_test
+    "${playfield_store}/FirmwareArtworkProvider.cpp"
+    "${playfield_store}/FirmwareArtworkProviderTest.cpp"
+    "${playfield_store}/PlayfieldBundleStore.cpp"
+    "${playfield_store}/PlayfieldBundleLayouts.cpp"
+    "${playfield_store}/LayoutJson.cpp"
+    "${KIKI_GADGET_SOURCE_DIR}/modules/game_library/playfield/BuiltInPlayfieldLayout.cpp"
+    "${KIKI_GADGET_SOURCE_DIR}/modules/game_library/playfield/PlayfieldLayout.cpp"
+    "${KIKI_GADGET_SOURCE_DIR}/modules/game_library/playfield/PlayfieldLayoutSerialization.cpp"
+    "${KIKI_GADGET_EDITION_SOURCE}"
+    ${KIKI_ROM_SET_OBJECTS} ${KIKI_ZIP_OBJECTS} ${KIKI_JSON_OBJECTS}
+    ${KIKI_PLATFORM_SUPPORT_OBJECTS})
+  target_include_directories(firmware_artwork_provider_test PRIVATE "${KIKI_GADGET_SOURCE_DIR}")
+  target_compile_features(firmware_artwork_provider_test PRIVATE cxx_std_17)
+  target_link_options(firmware_artwork_provider_test PRIVATE -static -static-libgcc -static-libstdc++)
+  target_link_libraries(firmware_artwork_provider_test PRIVATE bcrypt)
+  add_test(NAME firmware_artwork_provider COMMAND firmware_artwork_provider_test)
   add_executable(product_edition "${KIKI_GADGET_SOURCE_DIR}/core/ProductEditionTest.cpp"
     "${KIKI_GADGET_EDITION_SOURCE}" ${KIKI_JSON_OBJECTS})
   target_include_directories(product_edition PRIVATE "${KIKI_GADGET_SOURCE_DIR}" "${KIKI_RUNTIME_INCLUDE_DIR}")

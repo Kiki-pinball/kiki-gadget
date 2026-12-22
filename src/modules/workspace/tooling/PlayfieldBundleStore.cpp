@@ -85,7 +85,7 @@ bool localHeader(const fs::path &path, std::string *header) {
 }
 
 struct Source {
-    std::string platform, profileId, kikiLayout, syncedAt;
+    std::string platform, profileId, kikiLayout, syncedAt, deviceKeys;
     core::Value drawings;
     struct Artwork {
         std::string key, relative;
@@ -115,6 +115,8 @@ bool readSource(const Provider &provider, const std::string &model, Source *out,
         out->kikiLayout = v->string();
     if (const core::Value *v = document.find("synced_at"); v && v->isString())
         out->syncedAt = v->string();
+    if (const core::Value *v = document.find("device_keys"); v && v->isString())
+        out->deviceKeys = v->string();
     if (const core::Value *v = document.find("artwork"); v && v->isObject()) {
         for (const auto &entry : v->object()) {
             std::string relative = entry.second.isString() ? entry.second.string() : std::string();
@@ -122,7 +124,7 @@ bool readSource(const Provider &provider, const std::string &model, Source *out,
             if (probeArtwork && !relative.empty() &&
                 !provider.artworkHeader(model, "artwork/" + relative, &header))
                 relative.clear();
-            out->artwork.push_back({entry.first, std::move(relative), pngSize(header)});
+            out->artwork.push_back({imageKey(entry.first), std::move(relative), pngSize(header)});
         }
     }
     return true;
@@ -251,11 +253,11 @@ std::optional<std::string> Store::bundleJson(const std::string &model) const {
         inventoryError = "the bundle's device names could not be read; sync "
                          "the model from Kiki again";
     }
-    // Devices are keyed by wire address, which is unique, while the manual id
-    // is only a per-board label. The editor keys everything by the row's id,
-    // so publish the address there and keep the manual id under "manual" for
-    // display.
-    auto keyedByAddress = [](const core::Value &row) -> core::Value {
+    // Address maps use the unique wire address as the editor's id. Firmware
+    // service maps instead retain their manual ids; in both forms "manual"
+    // remains the runtime lookup and "address" keeps the reviewed wiring.
+    const bool addressKeys = source.deviceKeys != "manual";
+    auto keyedForLayout = [addressKeys](const core::Value &row) -> core::Value {
         if (!row.isObject()) return row;
         core::Value::Object out;
         std::string address, manual;
@@ -264,7 +266,7 @@ std::optional<std::string> Store::bundleJson(const std::string &model) const {
         if (const core::Value *v = row.find("id"); v && v->isString())
             manual = v->string();
         for (const auto &field : row.object()) out[field.first] = field.second;
-        out["id"] = stringValue(address.empty() ? manual : address);
+        out["id"] = stringValue(addressKeys && !address.empty() ? address : manual);
         out["manual"] = stringValue(manual);
         out["address"] = stringValue(address);
         return core::Value(std::move(out));
@@ -274,7 +276,7 @@ std::optional<std::string> Store::bundleJson(const std::string &model) const {
         core::Value::Array rows;
         if (v && v->isArray())
             for (const core::Value &row : v->array())
-                rows.push_back(keyedByAddress(row));
+                rows.push_back(keyedForLayout(row));
         return rows;
     };
     core::Value::Object catalog;

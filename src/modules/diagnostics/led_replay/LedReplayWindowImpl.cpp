@@ -12,6 +12,7 @@
 #include "../logs/LogLocations.h"
 #include "modules/game_library/discovery/GameDiscovery.h"
 #include "modules/game_library/inspection/RootInspection.h"
+#include "modules/workspace/tooling/FirmwareArtworkProvider.h"
 #include "modules/workspace/tooling/PlayfieldBundleLayouts.h"
 #include "modules/workspace/tooling/PlayfieldBundleResources.h"
 #include "platform/windows/GdiplusImageFromBytes.h"
@@ -248,18 +249,21 @@ void Window::Impl::loadPlayfield() {
     playfieldError.clear();
     std::wstring source;
     namespace pb = playfield_bundles;
-    // The embedded bundles, under the viewer's saved layout edits.
-    const pb::OverlayProvider userBundles(
-        &pb::applicationProvider(),
-        paths ? (std::filesystem::path(paths->dataRoot) / "playfield-layouts").wstring()
-              : std::wstring());
+    // The embedded bundles, under the viewer's saved layout edits, with the
+    // selected game's declared service artwork available in either install form.
     const auto developerRoot = pb::developerBundleRoot(
         settings ? settings->layoutEditorGadgetRoot : L"",
         paths ? paths->applicationDirectory : L"");
-    const pb::DirectoryProvider developerBundles(developerRoot);
-    const pb::Provider &bundles = developerRoot.empty()
-        ? static_cast<const pb::Provider &>(userBundles)
-        : static_cast<const pb::Provider &>(developerBundles);
+    std::unique_ptr<pb::Provider> base;
+    if (developerRoot.empty()) {
+        base = std::make_unique<pb::OverlayProvider>(
+            &pb::applicationProvider(),
+            paths ? (std::filesystem::path(paths->dataRoot) / "playfield-layouts").wstring()
+                  : std::wstring());
+    } else {
+        base = std::make_unique<pb::DirectoryProvider>(developerRoot);
+    }
+    const pb::FirmwareArtworkProvider bundles(std::move(base), replayGame.gamePath);
     bool fromBundle = false;
     std::string bundlePlatform;
     if (source.empty() && playfieldError.empty() && !replayGame.profile.empty()) {

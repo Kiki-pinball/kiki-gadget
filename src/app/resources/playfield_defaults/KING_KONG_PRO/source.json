@@ -1,0 +1,13 @@
+{
+  "game_id": "KING_KONG_PRO",
+  "title": "King Kong: Myth of Terror Island",
+  "edition": "Pro",
+  "platform": "spike2",
+  "profile_id": "KING_KONG_PRO/1.03.0",
+  "kiki_layout": "systems/spike2/src/games/spike2/KING_KONG_PRO/1.03.0/ui_profile_firmware.json",
+  "synced_at": "2026-12-22",
+  "artwork": {
+    "assets/nuk/images/TestMode/Rodeo_PRO_Service_Playfield_Wireframe_300dpi_cropped.png": "firmware:assets/nuk/images/TestMode/Rodeo_PRO_Service_Playfield_Wireframe_300dpi_cropped.png"
+  },
+  "device_keys": "manual"
+}
