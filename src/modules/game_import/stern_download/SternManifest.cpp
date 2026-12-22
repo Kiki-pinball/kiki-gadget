@@ -47,8 +47,8 @@ bool parseImage(const std::string &url, const std::string &label,
     std::wstring text = wide(htmlText(label));
     std::wstring edition;
     const std::pair<const wchar_t *, const wchar_t *> suffixes[] = {
-        {L" Premium v", L"Pre"}, {L" Limited Edition v", L"LE"},
-        {L" LE v", L"LE"}, {L" Pro v", L"Pro"}};
+        {L" Premium", L"Pre"}, {L" Limited Edition", L"LE"},
+        {L" LE", L"LE"}, {L" Pro", L"Pro"}};
     for (const auto &[suffix, value] : suffixes) {
         const std::size_t at = text.rfind(suffix);
         if (at == std::wstring::npos) continue;

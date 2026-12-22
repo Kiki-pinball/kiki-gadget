@@ -99,6 +99,16 @@ if(BUILD_TESTING)
   target_include_directories(stern_catalog_test PRIVATE "${KIKI_GADGET_SOURCE_DIR}")
   target_link_options(stern_catalog_test PRIVATE -static -static-libgcc -static-libstdc++)
   add_test(NAME stern_catalog COMMAND stern_catalog_test)
+  add_executable(stern_manifest_test
+    "${KIKI_GADGET_SOURCE_DIR}/modules/game_import/stern_download/SternManifest.cpp"
+    "${KIKI_GADGET_SOURCE_DIR}/modules/game_import/stern_download/SternManifestTest.cpp"
+    "${KIKI_GADGET_SOURCE_DIR}/modules/game_library/stern/SternGameCode.cpp"
+    "${KIKI_GADGET_SOURCE_DIR}/modules/game_library/stern/SternGameCodeData.cpp")
+  target_compile_features(stern_manifest_test PRIVATE cxx_std_17)
+  target_include_directories(stern_manifest_test PRIVATE "${KIKI_GADGET_SOURCE_DIR}" "${KIKI_RUNTIME_INCLUDE_DIR}")
+  target_link_options(stern_manifest_test PRIVATE -static -static-libgcc -static-libstdc++)
+  target_link_libraries(stern_manifest_test PRIVATE winhttp)
+  add_test(NAME stern_manifest COMMAND stern_manifest_test)
   add_executable(topper_display_test
     "${KIKI_GADGET_SOURCE_DIR}/app/workspace/TopperDisplayTest.cpp"
     "${KIKI_GADGET_SOURCE_DIR}/app/workspace/DndPhotoScene.cpp" ${KIKI_JSON_OBJECTS})

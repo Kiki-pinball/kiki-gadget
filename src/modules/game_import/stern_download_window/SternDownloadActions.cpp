@@ -334,6 +334,7 @@ void State::sternManifestArrived(std::unique_ptr<SternManifestResult> result) {
             [&](const stern::SdImage &candidate) { return candidate.url == image.url; });
         if (known != embedded.end()) {
             image.profileId = known->profileId;
+            if (image.edition.empty()) image.edition = known->edition;
             image.bytes = known->bytes;
             image.sha1Hex = known->sha1Hex;
             image.driveFileId = known->driveFileId;

@@ -231,10 +231,16 @@ std::vector<SternDownloadChoice> planDownloadChoices(
                          : newerThanProfile ? Support::NewerThanProfile
                                             : Support::NoProfile;
 
+        const bool lePremium = choice.editions.size() == 2 &&
+            contains(choice.editions, L"Pre") && contains(choice.editions, L"LE");
         choice.displayName = choice.image->title;
-        for (std::size_t index = 0; index < choice.editions.size(); ++index)
-            choice.displayName += (index == 0 ? L" " : L"/") +
-                                  editionLabel(choice.editions[index]);
+        if (lePremium) {
+            choice.displayName += L" LE/Premium";
+        } else {
+            for (std::size_t index = 0; index < choice.editions.size(); ++index)
+                choice.displayName += (index == 0 ? L" " : L"/") +
+                                      editionLabel(choice.editions[index]);
+        }
         choices.push_back(std::move(choice));
     }
 
