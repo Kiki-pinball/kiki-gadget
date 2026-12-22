@@ -1,17 +1,13 @@
 {
   "gadget": {
-    "version": "1.0.0-alpha9.2",
+    "version": "1.0.0-alpha9.3",
     "plain": [
-      "Run ROM keeps the startup message visible during brief interruptions while the game initializes.",
-      "Gadget downloads missing photos for the Dungeons & Dragons live topper in the background when you enable it. Venom's live topper works with or without sign-in.",
-      "Batman '66 can start without optional TV images. You can cancel a download and try again without registering a partial game.",
-      "Published Windows releases use Microsoft Azure Artifact Signing so you can verify the publisher.",
-      "On Windows, use Gadget Full with your existing Visual Pinball installation. Linux and macOS remain experimental."
+      "Table Guidance now explains how to keep your VPX layout or copy camera and display settings from another table.",
+      "If you already use alpha 9.2, you can keep your current table settings."
     ],
     "technical": [
-      "The display uses cached startup status. A busy reader cannot extend an expired message or block the next frame.",
-      "Game selection checks the installed profile and paths before launch. The playfield picker reads only the headers of local layout images.",
-      "Windows Lite remains retired. Experimental macOS builds are ad hoc signed and have not been notarized by Apple."
+      "This maintenance release uses the same SPIKE 2 runtime and VPX plugin source revisions as alpha 9.2.",
+      "Use Gadget Full on Windows. Linux and macOS builds remain experimental."
     ]
   },
   "plugin": {

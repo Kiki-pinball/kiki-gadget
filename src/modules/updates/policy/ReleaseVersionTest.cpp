@@ -40,7 +40,7 @@ int main() {
                                 L"1.0.0-alpha", L"1.0.0-alpha.1", L"1.0.0-alpha.beta",
                                 L"1.0.0-alpha1", L"1.0.0-alpha10", L"1.0.0-alpha2",
                                 L"1.0.0-alpha7", L"1.0.0-alpha8", L"1.0.0-alpha9",
-                                L"1.0.0-alpha9.1", L"1.0.0-alpha9.2", L"1.0.0-alpha9.10",
+                                L"1.0.0-alpha9.1", L"1.0.0-alpha9.2", L"1.0.0-alpha9.3", L"1.0.0-alpha9.10",
                                 L"1.0.0-beta.1", L"1.0.0-beta.9",
                                 L"1.0.0-beta.10", L"1.0.0-beta1",
                                 L"1.0.0-rc1", L"1.0.0", L"1.0.1-alpha1", L"1.0.1", L"1.10"};
