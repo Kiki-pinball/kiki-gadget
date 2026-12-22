@@ -19,7 +19,7 @@
     ]
   },
   "runtime": {
-    "version": "7521dd8",
+    "version": "dbac0b1",
     "plain": [
       "The base emulator supports 65 SPIKE 2 game versions."
     ],
