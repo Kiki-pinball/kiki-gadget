@@ -32,9 +32,9 @@ def archive(repository="kiki", **changes):
                 f"api_header_sha256={header}\n").encode()
 
     dll = binary("kiki", PIN)
-    meta = dict(runtime_abi=3, plugin_revision=SHA, sources=SOURCES, channel="public",
+    meta = dict(runtime_abi=4, plugin_revision=SHA, sources=SOURCES, channel="public",
                 systems=["spike2"], build_id="a"*64, kiki_revision=PIN, header_sha256=header,
-                frontends="A32", dynarmic_revision="a5566d60f5f71982cf2d4b7a265f2d62bc2429fa",
+                frontends="A32", dynarmic_revision="c46734c341471234e2f247e6153b27e6b2f4769b",
                 files={"kiki_runtime.dll": digest(dll)}, unstripped_sha256=digest(b"debug"))
     meta.update(changes)
     files = {"kiki-plugin.dll": binary("kiki-vpx-plugin", SHA), "kiki_runtime.dll": dll,
@@ -168,7 +168,7 @@ class Distribution(unittest.TestCase):
 
     def test_truncated_linux_artifact_does_not_hide_the_approved_one(self):
         elf = b"\x7fELF\x02\x01" + b"\0" * 12 + b"\x3e\x00" + b"\0" * 44
-        meta = dict(runtime_abi=3, plugin_revision=SHA, sources=SOURCES, channel="public",
+        meta = dict(runtime_abi=4, plugin_revision=SHA, sources=SOURCES, channel="public",
                     systems=["spike2"], build_id="a" * 64, kiki_revision=PIN, frontends="A32")
         files = {"kiki-plugin.so": elf, "kiki_runtime.so": elf + b"runtime", "plugin.cfg": b"cfg",
                  "assets/kikicontroller.vbs": b"vbs", "KIKI_CHANNEL": b"public", "VPX_VERSION": b"10.9",

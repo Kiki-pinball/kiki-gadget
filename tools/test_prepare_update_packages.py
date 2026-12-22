@@ -47,7 +47,7 @@ class UpdatePackagesTest(unittest.TestCase):
             runtime = "kiki_runtime.dll"
             files["KIKI_CHANNEL"] = b"public\n"
             stack = {"channel":"public", "systems":["spike2"], "build_id":"a"*64,
-                     "runtime_abi": 3, "kiki_revision": "a" * 40, "header_sha256": "b" * 64,
+                     "runtime_abi": 4, "kiki_revision": "a" * 40, "header_sha256": "b" * 64,
                      "frontends": "A32", "dynarmic_revision": A32_DYNARMIC,
                      "unstripped_sha256": "c" * 64,
                      "files": {runtime: hashlib.sha256(files[runtime]).hexdigest()}}

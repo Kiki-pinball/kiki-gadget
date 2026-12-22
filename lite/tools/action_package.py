@@ -20,7 +20,7 @@ import tarfile
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
-from prepare_update_packages import verify_windows_runtime
+from prepare_update_packages import HOST_ABI, verify_windows_runtime
 
 REPO = "Kiki-pinball/kiki-vpx-plugin"
 PLATFORMS = {"windows-mingw-x64": ".zip", "linux-x64": ".tar.gz"}
@@ -96,7 +96,7 @@ def verify(data, platform, pin, sha):
     meta = json.loads(files["kiki/runtime-source.json"])
     require(not meta.get("local_preview") and meta["sources"] == {"kiki": pin} and meta["plugin_revision"] == sha
             and meta["channel"] == "public" and meta["systems"] == ["spike2"]
-            and meta["kiki_revision"] == pin and meta["runtime_abi"] == 3 and meta["frontends"] == "A32"
+            and meta["kiki_revision"] == pin and meta["runtime_abi"] == HOST_ABI and meta["frontends"] == "A32"
             and files["kiki/KIKI_CHANNEL"].strip() == b"public"
             and re.fullmatch("[0-9a-f]{64}", meta["build_id"]), "Unexpected runtime composition")
     if not windows:
@@ -109,8 +109,7 @@ def verify(data, platform, pin, sha):
         return
     verify_windows_runtime(meta, files)
     runtime = "kiki_runtime.dll"
-    require(meta["kiki_revision"] == pin and meta["runtime_abi"] == 3
-            and meta["files"] == {runtime: manifest[runtime]}
+    require(meta["files"] == {runtime: manifest[runtime]}
             and re.fullmatch("[0-9a-f]{64}", meta["unstripped_sha256"])
             and meta["unstripped_sha256"] != manifest[runtime], "Expected a stripped Release pair")
     for name, component, revision in [(runtime, "kiki", pin), ("kiki-plugin.dll", "kiki-vpx-plugin", sha)]:

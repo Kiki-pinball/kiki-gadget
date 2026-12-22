@@ -7,7 +7,8 @@ import re
 import zipfile
 
 
-A32_DYNARMIC = "a5566d60f5f71982cf2d4b7a265f2d62bc2429fa"
+HOST_ABI = 4
+A32_DYNARMIC = "c46734c341471234e2f247e6153b27e6b2f4769b"
 
 
 def verify_windows_runtime(source, records):
@@ -91,7 +92,7 @@ def prepare(package, destination, minimum):
     if (source.get("channel") != "public" or records.get("kiki/KIKI_CHANNEL",b"").strip() != b"public" or
             source.get("systems") != ["spike2"] or not re.fullmatch(r"[0-9a-f]{64}",source.get("build_id",""))):
         raise ValueError("wrong package channel or system identity")
-    if (source.get("runtime_abi") != 3 or not re.fullmatch(r"[0-9a-f]{40}", source.get("kiki_revision", "")) or
+    if (source.get("runtime_abi") != HOST_ABI or not re.fullmatch(r"[0-9a-f]{40}", source.get("kiki_revision", "")) or
             not re.fullmatch(r"[0-9a-f]{64}", source.get("header_sha256", ""))):
         raise ValueError("invalid runtime-source.json provenance")
     if source.get("files") != {"kiki_runtime.dll": manifest["kiki_runtime.dll"]}:
