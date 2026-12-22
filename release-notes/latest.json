@@ -1,12 +1,11 @@
 {
   "gadget": {
-    "version": "1.0.0-alpha9.3",
+    "version": "1.0.0-alpha9.4",
     "plain": [
-      "Table Guidance now explains how to keep your VPX layout or copy camera and display settings from another table.",
-      "If you already use alpha 9.2, you can keep your current table settings."
+      "This release updates the Kiki runtime used by Gadget and the Visual Pinball plugin."
     ],
     "technical": [
-      "This maintenance release uses the same SPIKE 2 runtime and VPX plugin source revisions as alpha 9.2.",
+      "This release builds Gadget and the Visual Pinball plugin against SPIKE runtime host ABI 4.",
       "Use Gadget Full on Windows. Linux and macOS builds remain experimental."
     ]
   },
@@ -20,12 +19,12 @@
     ]
   },
   "runtime": {
-    "version": "6f2d3c67",
+    "version": "b0e85ec",
     "plain": [
       "The base emulator supports 65 SPIKE 2 game versions."
     ],
     "technical": [
-      "The Windows runtime reports support for the full Batman '66 TV image bank. The base package uses the Dynarmic A32 frontend."
+      "Host ABI 4 adds per-display GPU sharing on Windows. The runtime also uses less memory for guest stacks."
     ]
   }
 }
