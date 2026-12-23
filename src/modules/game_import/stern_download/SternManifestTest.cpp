@@ -82,7 +82,7 @@ int main() {
     const rom_launch::ProfileInventory profiles{
         {L"METALLICA_REMASTERED_LE/1.05.0", L"1.05.0", L"metallica_spike", L"spike2"},
         {L"KING_KONG_LE/1.03.0", L"1.03.0", L"king_kong_le", L"spike2"},
-        {L"KING_KONG_PRO/1.03.0", L"1.03.0", L"king_kong_pro", L"spike3"}};
+        {L"KING_KONG_PRO/1.03.0", L"1.03.0", L"king_kong_pro", L"other-platform"}};
     const auto choices = planDownloadChoices(catalog, profiles);
     CHECK(filterChoices(choices, {}).size() == choices.size());
     const auto metallica = matchingChoices(choices, L"metallica remastered");
