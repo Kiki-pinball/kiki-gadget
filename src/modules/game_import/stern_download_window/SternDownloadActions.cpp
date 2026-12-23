@@ -103,15 +103,11 @@ bool downloadMemberRomSet(HWND target, const stern::SdImage &image, const std::w
 }  // namespace
 
 void State::retarget(const SternDownloadContext &next) {
-    checkTableAvailability();
-    const bool runtimeChanged =
-        next.runtimeLibraryPath != probedRuntimePath;
     const bool wasUpdate = !context.updateGameId.empty();
     context = next;
     if (wasUpdate && context.updateGameId.empty()) platformFilter = plan::PlatformFilter::All;
     if (!context.matchingGameDirectory.empty() || !context.updateGameId.empty()) {
         preferKikiDrive = context.preferKikiDrive && allowedFiles.hasDownloads();
-        supportFilter = plan::SupportFilter::All;
         editionFilter = plan::EditionFilter::All;
         platformFilter = updatePlatform(context.updateGameId);
         SetWindowTextW(GetDlgItem(window, IdSearch), L"");
@@ -121,121 +117,79 @@ void State::retarget(const SternDownloadContext &next) {
     refreshFilters();
     refreshCatalogNote();
     refreshDestination();
-    /* A different runtime has a different profile inventory; anything else
-     * (palette, library root) only changes how the rows read. */
-    if (runtimeChanged && !downloading)
-        probeRuntimeProfiles();
-    else
-        refreshRows();
+    // An update can replace the runtime in place without changing its path.
+    if (!downloading) probeRuntimeProfiles();
+    checkDownloadGrants(true);
     InvalidateRect(window, nullptr, FALSE);
 }
 
-void State::checkTableAvailability(bool force) {
+void State::checkDownloadGrants(bool force) {
     const auto identity = google_drive::Session(centralDataRoot()).account();
-    if (tableLookup.busy() && !force && tableAccount == identity.name && tableSignedIn == identity.signedIn) return;
-    tableAccount = identity.name;
-    tableSignedIn = identity.signedIn;
-    tableAccess = false;
-    tableInventory = {};
+    if (grantLookup.busy() && !force && downloadAccount == identity.name && downloadSignedIn == identity.signedIn) return;
+    downloadAccount = identity.name;
+    downloadSignedIn = identity.signedIn;
     allowedFiles = {};
     allowedSystems = {};
-    planChoices();
     preferKikiDrive = false;
+    planChoices();
     rebuildPlatforms();
     refreshFilters();
     refreshCatalogNote();
     refreshRows();
-    tableProgress = std::make_shared<TableProgress>();
-    tableLookup.request([identity, progress = tableProgress](const auto &cancel) {
-        drive_tables::TableAvailability result;
-        if (!identity.signedIn) return result;
+    if (!identity.signedIn) {
+        grantLookup.cancel();
+        return;
+    }
+    grantLookup.request([identity](const auto &cancel) {
+        DownloadGrants grants;
         google_drive::Session session(centralDataRoot());
         std::wstring error;
         bool needsSignIn = false;
-        if (!session.checkMembership(&error, &needsSignIn) || cancel) return result;
-        auto files = google_drive::gameFiles(session);
-        if (cancel) return result;
-        auto systems = google_drive::systemGrants(session);
-        if (cancel || session.account().name != identity.name) return result;
-        {
-            std::lock_guard<std::mutex> lock(progress->mutex);
-            progress->files = std::move(files);
-            progress->systems = std::move(systems);
-            progress->grantsReady = true;
-        }
-        result = drive_tables::scanTableAvailability([](const auto &id, auto *entries) {
-            std::wstring error;
-            return google_drive::listGoogleFolder(id, entries, &error);
-        }, cancel, [progress](const auto &inventory) {
-            std::lock_guard<std::mutex> lock(progress->mutex);
-            progress->inventory = inventory; progress->changed = true;
-        });
-        return result;
+        if (!session.checkMembership(&error, &needsSignIn) || cancel) return grants;
+        grants.files = google_drive::gameFiles(session);
+        if (cancel) return DownloadGrants{};
+        grants.systems = google_drive::systemGrants(session);
+        if (cancel || session.account().name != identity.name) return DownloadGrants{};
+        return grants;
     });
-    EnableWindow(GetDlgItem(window, IdRefreshTables), FALSE);
     SetTimer(window, 741, 250, nullptr);
     InvalidateRect(GetDlgItem(window, IdList), nullptr, FALSE);
 }
 
-void State::tableAvailabilityArrived() {
+void State::downloadGrantsArrived() {
     const auto identity = google_drive::Session(centralDataRoot()).account();
-    if (identity.name != tableAccount || identity.signedIn != tableSignedIn) {
-        checkTableAvailability(true);
+    if (identity.name != downloadAccount || identity.signedIn != downloadSignedIn) {
+        checkDownloadGrants(true);
         return;
     }
-    // Take completion first so a final progress publication cannot get lost
-    // between reading the snapshot and stopping the timer.
-    bool finished = false;
+    std::unique_ptr<DownloadGrants> grants;
     try {
-        if (auto result = tableLookup.take()) {
-            tableInventory = std::move(*result);
-            finished = true;
+        grants = grantLookup.take();
+        if (!grants) {
+            if (!grantLookup.busy()) KillTimer(window, 741);
+            return;
         }
-    } catch (const std::exception &) { tableInventory = {}; finished = true; }
-    bool refresh = false;
-    if (tableProgress) {
-        std::lock_guard<std::mutex> lock(tableProgress->mutex);
-        if (tableProgress->grantsReady) {
-            tableAccess = true;
-            allowedFiles = std::move(tableProgress->files);
-            allowedSystems = std::move(tableProgress->systems);
-            tableProgress->grantsReady = false;
-            refresh = true;
-        }
-        if (!finished && tableProgress->changed) {
-            tableInventory = tableProgress->inventory;
-            tableProgress->changed = false;
-            InvalidateRect(GetDlgItem(window, IdList), nullptr, FALSE);
-        }
+    } catch (const std::exception &) {
+        // Keep the publisher catalog usable without account access.
     }
-    if (refresh) {
-        planChoices();
-        preferKikiDrive = context.preferKikiDrive && allowedFiles.hasDownloads();
-        rebuildPlatforms();
-        refreshFilters();
-        refreshCatalogNote();
-        refreshRows();
-    }
-    if (!finished) return;
     KillTimer(window, 741);
-    EnableWindow(GetDlgItem(window, IdRefreshTables), TRUE);
+    if (!grants) return;
+    allowedFiles = std::move(grants->files);
+    allowedSystems = std::move(grants->systems);
+    preferKikiDrive = context.preferKikiDrive && allowedFiles.hasDownloads();
+    planChoices();
+    rebuildPlatforms();
+    refreshFilters();
+    refreshCatalogNote();
     refreshRows();
-}
-
-drive_tables::TableStatus State::tableStatus(const SternDownloadChoice &choice) const {
-    const auto &image = *choice.image;
-    const auto result = drive_tables::tableAvailability(tableInventory, {image.title, image.edition, 0, image.gameId});
-    if (result != drive_tables::TableStatus::Unknown) return result;
-    if (!tableSignedIn) return drive_tables::TableStatus::SignedOut;
-    return tableLookup.busy() ? drive_tables::TableStatus::Checking : result;
 }
 
 void State::probeRuntimeProfiles() {
+    choicesReady = false;
+    profiles.clear();
     if (probing) return;
     probing = true;
-    choicesReady = false;
     probedRuntimePath = context.runtimeLibraryPath;
-    refreshRows();
     setNotice({});
     /* Which catalog versions will run is a property of the installed
      * runtime, so its profile inventory is read rather than guessed from
@@ -245,8 +199,8 @@ void State::probeRuntimeProfiles() {
     const std::wstring runtimePath = context.runtimeLibraryPath;
     workers.run([target, runtimePath](const CancelToken &) {
         auto result = std::make_unique<ProbeResult>();
-        result->ok = probeRuntimeMachineProfileIds(
-            runtimePath, &result->profileIds, &result->error);
+        result->ok = kiki::native::probeRuntimeProfiles(
+            runtimePath, &result->profiles, &result->error);
         postResult(target, kChoicesReady, 0, std::move(result));
     });
 }
@@ -254,28 +208,16 @@ void State::probeRuntimeProfiles() {
 void State::choicesArrived(std::unique_ptr<ProbeResult> result) {
     probing = false;
     workers.reap();
-    if (!result) return;
-    profileIds = result->ok ? std::move(result->profileIds)
-                            : std::vector<std::wstring>();
-    planChoices();
-    choicesReady = true;
-    if (!result->ok) {
-        /* Without the inventory every row reads as unsupported, so the
-         * "Supported only" filter would hide the whole catalog. */
-        supportFilter = plan::SupportFilter::All;
-        refreshFilters();
+    if (probedRuntimePath != context.runtimeLibraryPath) {
+        probeRuntimeProfiles();
+        return;
     }
+    if (result && result->ok) profiles = std::move(result->profiles);
+    choicesReady = true;
+    planChoices();
     refreshCatalogNote();
     refreshRows();
     if (plan::systemFilter(platformFilter)) return;
-    if (!result->ok) {
-        setNotice({L"Kiki could not read which game versions the installed "
-                   L"runtime supports: " + result->error +
-                   L"  Set up the Kiki runtime first; until then every "
-                   L"download is listed as unsupported.",
-                   true});
-        return;
-    }
     if (!rows.empty() && selectedRow() < 0) {
         SendMessageW(GetDlgItem(window, IdList), LB_SETCURSEL, 0, 0);
         refreshSelection();
@@ -287,11 +229,11 @@ void State::checkSternManifest() {
     checkingStern = true;
     refreshActions();
     setStatus(L"Checking Stern's public SD-card releases...");
-    setNotice({L"Checking Stern for releases. Kiki flags any that lack a matching runtime profile.", false});
     HWND target = window;
-    workers.run([target](const CancelToken &) {
+    const auto cache = context.paths ? context.paths->cacheDirectory : std::wstring{};
+    workers.run([target, cache](const CancelToken &) {
         auto result = std::make_unique<SternManifestResult>();
-        result->ok = stern_manifest::fetchSdCards(&result->images, &result->error);
+        result->ok = stern_manifest::fetchSdCards(&result->images, &result->error, cache);
         postResult(target, kSternManifestReady, 0, std::move(result));
     });
 }
@@ -320,39 +262,14 @@ void State::sternManifestArrived(std::unique_ptr<SternManifestResult> result) {
         refreshActions();
         return;
     }
-    rows.clear();
-    rowCopies.clear();
-    choices.clear();
-    /* A successful publisher refresh is the release inventory, not an append
-     * to history. Use only links Stern lists now, enriching them with any
-     * verified facts already held by the embedded catalog. */
-    sessionCatalog.clear();
-    const auto &embedded = stern::sdImageCatalog();
-    for (stern::SdImage &image : result->images) {
-        if (image.platform == L"spike1") continue;
-        const auto known = std::find_if(embedded.begin(), embedded.end(),
-            [&](const stern::SdImage &candidate) { return candidate.url == image.url; });
-        if (known != embedded.end()) {
-            image.profileId = known->profileId;
-            if (image.edition.empty()) image.edition = known->edition;
-            image.bytes = known->bytes;
-            image.sha1Hex = known->sha1Hex;
-            image.driveFileId = known->driveFileId;
-            image.packageDriveFileId = known->packageDriveFileId;
-            image.packageFileName = known->packageFileName;
-            image.packageBytes = known->packageBytes;
-            image.packageSha256 = known->packageSha256;
-        }
-        sessionCatalog.push_back(std::move(image));
-    }
+    releases = std::move(result->images);
     sternManifestLoaded = true;
-    supportFilter = plan::SupportFilter::Supported;
-    refreshFilters();
     planChoices();
+    rebuildPlatforms();
+    refreshFilters();
     refreshCatalogNote();
     refreshRows();
-    setStatus(L"Stern releases checked. Unsupported versions are shown for review.");
-    setNotice({L"Releases shown in red need a matching Kiki runtime profile before you can play them.", true});
+    setStatus(L"Stern releases checked.");
 }
 
 plan::PrimaryInputs State::primaryInputs() const {
@@ -364,14 +281,14 @@ plan::PrimaryInputs State::primaryInputs() const {
     const int row = selectedRow();
     if (row >= 0) {
         const auto &image = *rows[static_cast<std::size_t>(row)].image;
-        if (!plan::planTransfer(image, preferKikiDrive).unavailableReason.empty()) return inputs;
+        if (!allowsDownload(image) || !plan::planTransfer(image, preferKikiDrive).unavailableReason.empty()) return inputs;
         inputs.rowSelected = true;
         inputs.archiveBytes = plan::downloadBytesForTransfer(
             image, preferKikiDrive);
         inputs.copy = rowCopies[static_cast<std::size_t>(row)];
         inputs.installedGame = inputs.copy.installed && context.onInstalledGame &&
             context.updateGameId.empty() && context.matchingGameDirectory.empty() &&
-            !image.profileId.empty();
+            !rows[static_cast<std::size_t>(row)].runtimeProfileId.empty();
     }
     return inputs;
 }
@@ -392,13 +309,13 @@ void State::runPrimaryAction() {
     choice.image = &image;
     if (primary.action == plan::PrimaryAction::UseInstalledGame) {
         auto reuse = context.onInstalledGame;
-        if (reuse && reuse(image.profileId)) PostMessageW(window, WM_CLOSE, 0, 0);
+        if (reuse && reuse(choice.runtimeProfileId)) PostMessageW(window, WM_CLOSE, 0, 0);
         else setNotice({L"Finish current work, then select the installed game in the library.", true});
         return;
     }
-    const auto account = tableAccount;
+    const auto account = downloadAccount;
     const bool drive = preferKikiDrive;
-    if (!confirmSternImage(choice) || account != tableAccount || drive != preferKikiDrive) return;
+    if (!confirmSternImage(choice) || account != downloadAccount || drive != preferKikiDrive) return;
     switch (primary.action) {
         case plan::PrimaryAction::Download:
         case plan::PrimaryAction::ResumeDownload:
@@ -416,24 +333,12 @@ void State::runPrimaryAction() {
 
 void State::startDownload(const SternDownloadChoice &choice, bool localCopy) {
     if (downloading) return;
-    const auto accountName = tableAccount;
-    const bool drive = preferKikiDrive;
+    const auto accountName = downloadAccount;
     const stern::SdImage &image = *choice.image;
     if (localCopy && plan::usesRomSet(image)) {
         setNotice({L"This ROM set requires a fresh download.", true});
         return;
     }
-    if (!localCopy && tableAccess && !plan::usesIndependentPackage(image) && tableStatus(choice) == drive_tables::TableStatus::Missing &&
-        kiki::native::notice::show(window, L"No VPX table for this game is shared with your Google account. You can still download the ROM and use Run ROM with a supported Kiki profile. Playing in VPX requires a table.\r\n\r\nDownload the ROM?",
-            L"ROM download without a table", MB_YESNO | MB_ICONINFORMATION) != IDYES) return;
-    if (!localCopy && !choice.supported() &&
-        kiki::native::notice::show(window,
-            (choice.displayName + L" v" + image.version +
-             L" needs a matching Kiki runtime profile before you can play. Download anyway?").c_str(),
-            L"No Kiki profile for this release",
-            MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
-        return;
-    if (downloading || accountName != tableAccount || drive != preferKikiDrive) return;
     const std::wstring destination =
         plan::downloadDestinationForTransfer(
             context.libraryRoot, image,
@@ -646,7 +551,7 @@ void State::downloadFinished(std::unique_ptr<DownloadResult> result) {
         return;
     }
     if (result->ok && result->fromKikiDrive &&
-        (!tableSignedIn || tableAccount != result->accountName || !allowsDownload(*result->image))) {
+        (!downloadSignedIn || downloadAccount != result->accountName || !allowsDownload(*result->image))) {
         setStatus(L"");
         setNotice({L"Access changed. Refresh the list and try again.", true});
         return;

@@ -6,9 +6,8 @@
 #include <string_view>
 #include <vector>
 
-/* The public page is queried only from the explicit "Check Stern" action.
- * Its entries are intentionally session-only: Kiki's shipped catalog remains
- * the offline default and is never silently replaced by web data. */
+// The cached publisher listing supplements the embedded catalog. Account
+// grants and runtime support are always evaluated separately.
 namespace kiki::native::stern_manifest {
 
 inline constexpr wchar_t kSdCardsUrl[] =
@@ -18,6 +17,9 @@ bool parseSdCardsHtml(std::string_view html,
                       std::vector<stern::SdImage> *images,
                       std::wstring *error);
 
-bool fetchSdCards(std::vector<stern::SdImage> *images, std::wstring *error);
+std::vector<stern::SdImage> publisherImages(const std::vector<stern::SdImage> &releases);
+std::vector<stern::SdImage> cachedSdCards(const std::wstring &directory);
+bool fetchSdCards(std::vector<stern::SdImage> *images, std::wstring *error,
+                  const std::wstring &cacheDirectory = {});
 
 }  // namespace kiki::native::stern_manifest

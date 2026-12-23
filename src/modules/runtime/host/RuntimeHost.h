@@ -50,7 +50,9 @@ bool probeRuntimeMachineProfileIds(const std::wstring &runtimePath,
                                    std::wstring *error);
 
 // A snapshot owns its strings after the selected runtime has been unloaded.
-using MachineProfiles = std::vector<rom_launch::RuntimeProfileCatalogEntry>;
+using MachineProfiles = rom_launch::ProfileInventory;
+bool probeRuntimeProfiles(const std::wstring &runtimePath, MachineProfiles *profiles,
+                          std::wstring *error);
 std::shared_ptr<const MachineProfiles> runtimeMachineProfiles(const std::wstring &runtimePath);
 
 class WasapiAudioSink {

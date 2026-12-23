@@ -24,11 +24,6 @@ namespace {
 
 constexpr wchar_t kSeparator[] = L" · ";
 
-constexpr wchar_t kUnsupportedNewer[] =
-    L"newer than any Kiki profile. It will not run until a matching profile is available";
-constexpr wchar_t kUnsupportedMissing[] =
-    L"missing a Kiki profile for this edition. It will not run until one is available";
-
 std::wstring folded(std::wstring_view value) {
     std::wstring result;
     result.reserve(value.size());
@@ -38,23 +33,6 @@ std::wstring folded(std::wstring_view value) {
         result.push_back(character);
     }
     return result;
-}
-
-std::wstring uppercase(std::wstring_view value) {
-    std::wstring result(value);
-    for (wchar_t &character : result)
-        character = static_cast<wchar_t>(std::towupper(character));
-    return result;
-}
-
-std::wstring_view gamePart(std::wstring_view profileId) {
-    return profileId.substr(0, profileId.find(L'/'));
-}
-
-std::wstring_view versionPart(std::wstring_view profileId) {
-    const std::size_t slash = profileId.find(L'/');
-    return slash == std::wstring_view::npos ? std::wstring_view()
-                                            : profileId.substr(slash + 1);
 }
 
 // The catalog spells editions as Stern's site does; the app's display
@@ -75,16 +53,23 @@ int editionRank(std::wstring_view edition) {
     return 3;
 }
 
-// Profile ids this image would run under: the id the catalog recorded and
-// the GAME/VERSION shape derived from its game id, which also recognizes a
-// profile added to the runtime after the catalog was captured.
-std::vector<std::wstring> candidateProfileIds(const stern::SdImage &image) {
-    std::vector<std::wstring> ids;
-    if (!image.profileId.empty()) ids.push_back(image.profileId);
-    const std::wstring derived = uppercase(image.gameId) + L"/" + image.version;
-    if (std::find(ids.begin(), ids.end(), derived) == ids.end())
-        ids.push_back(derived);
-    return ids;
+// The release filename identifies the directory found inside the game.
+// For example metallica_spike maps to METALLICA_REMASTERED_LE. An explicit
+// catalog ID can disambiguate trims that share a directory.
+std::wstring installedProfile(const stern::SdImage &image,
+                              const rom_launch::ProfileInventory &profiles) {
+    const auto directory = imageGameDirectory(image);
+    const rom_launch::RuntimeProfileCatalogEntry *match = nullptr;
+    bool ambiguous = false;
+    for (const auto &profile : profiles) {
+        if (profile.platform != image.platform || profile.gameVersion != image.version ||
+            profile.profileId.empty()) continue;
+        if (profile.profileId == image.profileId) return profile.profileId;
+        if (directory.empty() || folded(profile.gameDirectory) != directory) continue;
+        if (match && match->profileId != profile.profileId) ambiguous = true;
+        match = &profile;
+    }
+    return match && !ambiguous ? match->profileId : std::wstring{};
 }
 
 bool contains(const std::vector<std::wstring> &values,
@@ -182,7 +167,7 @@ std::vector<SternDownloadChoice> independentChoices() {
 
 std::vector<SternDownloadChoice> planDownloadChoices(
     const std::vector<stern::SdImage> &catalog,
-    const std::vector<std::wstring> &supportedProfileIds) {
+    const rom_launch::ProfileInventory &profiles) {
     // Group by download URL in first-seen order: Premium and LE (and the
     // Beatles trims) list one shared file.
     std::vector<std::wstring> urls;
@@ -209,27 +194,26 @@ std::vector<SternDownloadChoice> planDownloadChoices(
                 choice.image = row;
             if (row->edition == L"LE") break;
         }
-        bool supported = false;
-        bool newerThanProfile = false;
         for (const stern::SdImage *row : rows) {
             if (!row->edition.empty() && !contains(choice.editions, row->edition))
                 choice.editions.push_back(row->edition);
-            for (const std::wstring &candidate : candidateProfileIds(*row)) {
-                if (contains(supportedProfileIds, candidate)) supported = true;
-                for (const std::wstring &known : supportedProfileIds) {
-                    if (gamePart(known) == gamePart(candidate) &&
-                        compareVersions(versionPart(known), versionPart(candidate)) < 0)
-                        newerThanProfile = true;
-                }
+            const auto id = installedProfile(*row, profiles);
+            if (!id.empty() && (choice.runtimeProfileId.empty() || row->edition == L"LE")) {
+                choice.image = row;
+                choice.runtimeProfileId = id;
             }
         }
         std::stable_sort(choice.editions.begin(), choice.editions.end(),
                          [](const std::wstring &left, const std::wstring &right) {
                              return editionRank(left) < editionRank(right);
                          });
-        choice.support = supported          ? Support::Supported
-                         : newerThanProfile ? Support::NewerThanProfile
-                                            : Support::NoProfile;
+        if (usesIndependentPackage(*choice.image)) {
+            choice.support = Support::InstallableSystem;
+            choice.runtimeProfileId = choice.image->profileId;
+        } else if (!choice.runtimeProfileId.empty())
+            choice.support = Support::Supported;
+        else if (!profiles.empty())
+            choice.support = Support::NoProfile;
 
         const bool lePremium = choice.editions.size() == 2 &&
             contains(choice.editions, L"Pre") && contains(choice.editions, L"LE");
@@ -265,30 +249,6 @@ std::vector<SternDownloadChoice> planDownloadChoices(
     return choices;
 }
 
-std::vector<SternDownloadChoice> latestDownloadChoices(
-    const std::vector<SternDownloadChoice> &choices) {
-    std::vector<SternDownloadChoice> latest;
-    for (const auto &choice : choices) {
-        if (!choice.image) continue;
-        auto existing = std::find_if(latest.begin(), latest.end(), [&](const auto &candidate) {
-            return candidate.image->gameId == choice.image->gameId &&
-                   candidate.image->platform == choice.image->platform;
-        });
-        if (existing == latest.end()) {
-            latest.push_back(choice);
-            continue;
-        }
-        const int comparison = compareVersions(existing->image->version, choice.image->version);
-        if (comparison < 0) {
-            *existing = choice;
-        } else if (comparison == 0) {
-            /* Distinct current files for one game/version remain visible. */
-            latest.push_back(choice);
-        }
-    }
-    return latest;
-}
-
 std::vector<SternDownloadChoice> matchingChoices(
     const std::vector<SternDownloadChoice> &choices,
     std::wstring_view titleQuery) {
@@ -320,18 +280,6 @@ std::vector<SternDownloadChoice> filterChoices(
                 return !choice.image || platformFor(choice.image->platform) != filter.platform;
             }), result.end());
     }
-    if (filter.support == SupportFilter::Supported)
-        result.erase(std::remove_if(result.begin(), result.end(),
-                                    [](const SternDownloadChoice &choice) {
-                                        return !choice.supported();
-                                    }),
-                     result.end());
-    else if (filter.support == SupportFilter::Unsupported)
-        result.erase(std::remove_if(result.begin(), result.end(),
-                                    [](const SternDownloadChoice &choice) {
-                                        return choice.supported();
-                                    }),
-                     result.end());
     if (filter.edition != EditionFilter::All) {
         const bool pro = filter.edition == EditionFilter::Pro;
         result.erase(std::remove_if(result.begin(), result.end(),
@@ -534,11 +482,11 @@ std::vector<RowBadge> rowBadges(const SternDownloadChoice &choice,
         case Support::Supported:
             badges.push_back({L"Supported", BadgeTone::Accent});
             break;
-        case Support::NewerThanProfile:
-            badges.push_back({L"Newer than any profile", BadgeTone::Warning});
+        case Support::Unknown:
+            badges.push_back({L"Profile unknown", BadgeTone::Neutral});
             break;
         case Support::NoProfile:
-            badges.push_back({L"No profile yet", BadgeTone::Warning});
+            badges.push_back({L"No exact profile", BadgeTone::Neutral});
             break;
     }
     const bool package = preferKikiDrive && romSetAvailable(*choice.image);
@@ -560,7 +508,7 @@ std::vector<RowBadge> rowBadges(const SternDownloadChoice &choice,
 }
 
 BadgeTone rowTone(const SternDownloadChoice &choice, bool preferKikiDrive) {
-    if (!choice.image || !choice.supported()) return BadgeTone::Warning;
+    if (!choice.image || !choice.supported()) return BadgeTone::Neutral;
     if (usesRomSet(*choice.image) && preferKikiDrive)
         return romSetAvailable(*choice.image) ? BadgeTone::Accent : BadgeTone::Warning;
     return choice.image->secure ? BadgeTone::Warning : BadgeTone::Accent;
@@ -606,13 +554,6 @@ RowNotice rowNotice(const SternDownloadChoice &choice,
         if (!notice.text.empty()) notice.text += L"  ";
         notice.text += sentence;
     };
-    if (!choice.supported()) {
-        add(choice.displayName + L" v" + choice.image->version + L" is " +
-            (choice.support == Support::NewerThanProfile ? kUnsupportedNewer
-                                                         : kUnsupportedMissing) +
-            L".");
-        notice.warning = true;
-    }
     if (copy.downloaded) {
         add(L"A local copy is available. Kiki will verify it before installation.");
     } else if (!enoughFreeSpace(

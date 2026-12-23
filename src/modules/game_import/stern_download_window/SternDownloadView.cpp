@@ -23,9 +23,6 @@ namespace {
 
 using tool_chrome::scaled;
 
-constexpr wchar_t kProbingPlaceholder[] =
-    L"Reading which versions the installed runtime supports...";
-
 HWND add(const State &state, const wchar_t *className, const wchar_t *text,
          DWORD style, int id) {
     return tool_chrome::addChild(state.window, state.instance, className,
@@ -100,11 +97,6 @@ void State::createControls() {
                  reinterpret_cast<LPARAM>(L"Search games and ROMs"));
     add(*this, L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP, IdPlatformFilter);
     rebuildPlatforms();
-    HWND support = add(*this, L"COMBOBOX", L"",
-                       CBS_DROPDOWNLIST | WS_TABSTOP, IdSupportFilter);
-    for (const wchar_t *label : {L"Supported by Kiki", L"Needs Kiki profile",
-                                 L"All compatibility"})
-        SendMessageW(support, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label));
     HWND edition = add(*this, L"COMBOBOX", L"",
                        CBS_DROPDOWNLIST | WS_TABSTOP, IdEditionFilter);
     for (const wchar_t *label : {L"All editions", L"Pro only", L"Premium/LE only"})
@@ -130,7 +122,6 @@ void State::createControls() {
     add(*this, L"BUTTON", L"Open downloads folder", BS_PUSHBUTTON | WS_TABSTOP,
         IdOpenFolder);
     add(*this, L"BUTTON", L"Close", BS_PUSHBUTTON | WS_TABSTOP, IdCloseButton);
-    add(*this, L"BUTTON", L"Refresh tables", BS_PUSHBUTTON | WS_TABSTOP, IdRefreshTables);
     dialog_chrome::watchButtons(window);
 }
 
@@ -152,12 +143,10 @@ void State::layout() const {
     const int right = margin + contentWidth, lineHeight = b.lineHeight;
     const int top = px(filterTop);
     dialog_chrome::layoutCaption(window, {IdPin, IdClose});
-    const int platform = px(140), support = px(180), edition = px(156);
+    const int platform = px(140), edition = px(156);
     MoveWindow(GetDlgItem(window, IdPlatformFilter), margin, top, platform, px(300), TRUE);
     text_input_style::place(GetDlgItem(window, IdSearch), margin + platform + gap, top,
-        contentWidth - platform - support - edition - 3*gap, px(38));
-    MoveWindow(GetDlgItem(window, IdSupportFilter), right - edition - gap - support,
-               top, support, px(260), TRUE);
+        contentWidth - platform - edition - 2*gap, px(38));
     MoveWindow(GetDlgItem(window, IdEditionFilter), right - edition, top, edition, px(260), TRUE);
     // Source and refresh stay on their own line even at minimum width.
     const int checkWidth = px(202);
@@ -174,7 +163,6 @@ void State::layout() const {
                contentWidth, lineHeight * 2, TRUE);
 
     MoveWindow(GetDlgItem(window, IdOpenFolder), margin, b.actionsTop, px(200), px(dialog_chrome::actionHeight), TRUE);
-    MoveWindow(GetDlgItem(window, IdRefreshTables), margin + px(212), b.actionsTop, px(142), px(dialog_chrome::actionHeight), TRUE);
     dialog_chrome::layoutActions(window, {{IdCloseButton, 90}, {IdPrimary, 220}});
 }
 
@@ -221,7 +209,13 @@ void State::setStatus(const std::wstring &text) const {
 }
 
 void State::planChoices() {
-    if (sessionCatalog.empty()) sessionCatalog = stern::sdImageCatalog();
+    // Rows borrow pointers from the session catalog. Preserve the selection
+    // by value while publisher releases or account grants are replaced.
+    if (const auto *selection = selectedChoice()) previousImage = *selection->image;
+    rows.clear();
+    rowCopies.clear();
+    choices.clear();
+    sessionCatalog = stern_manifest::publisherImages(releases);
     for (auto &image : sessionCatalog) {
         if (!stern_download::usesRomSet(image)) continue;
         // Old private catalogs can still carry static package metadata. Only
@@ -237,8 +231,12 @@ void State::planChoices() {
             image.packageSha256 = offer->checksum;
         }
     }
-    choices = stern_download::latestDownloadChoices(
-        stern_download::planDownloadChoices(sessionCatalog, profileIds));
+    // A missing mirror grant must never hide a public Stern URL.
+    for (auto &image : sessionCatalog)
+        if (image.platform == L"spike2" && !image.driveFileId.empty() &&
+            !allowedFiles.allowsFile(image.driveFileId, image.bytes, image.sha1Hex))
+            image.driveFileId.clear();
+    choices = stern_download::planDownloadChoices(sessionCatalog, profiles);
 }
 
 bool State::allowsDownload(const stern::SdImage &image) const {
@@ -270,7 +268,7 @@ void State::rebuildPlatforms() {
     append(Filter::Spike2,L"Spike 2");
     std::vector<Filter> added;
     for (const auto &offer : stern_download::systemOffers()) {
-        if (!allowsDownload(offer.image)) continue;
+        if (offer.image.url.empty() && !allowsDownload(offer.image)) continue;
         const auto filter = stern_download::platformFor(offer.image.platform);
         if (std::find(added.begin(), added.end(), filter) != added.end()) continue;
         append(filter, offer.label.c_str());
@@ -280,29 +278,13 @@ void State::rebuildPlatforms() {
 }
 
 void State::refreshCatalogNote() const {
-    if (platformFilter != stern_download::PlatformFilter::Spike2) {
-        tool_chrome::setTextIfChanged(GetDlgItem(window, IdCatalogNote), preferKikiDrive ? L"Available downloads from Kiki's Google Drive" : L"Available downloads from the original publisher");
+    if (stern_download::systemFilter(platformFilter)) {
+        tool_chrome::setTextIfChanged(GetDlgItem(window, IdCatalogNote), L"Game downloads");
         return;
     }
-    const auto count = std::count_if(choices.begin(), choices.end(), [](const auto &c) {
-        return c.image->platform == L"spike2";
-    });
-    if (sternManifestLoaded) {
-        const auto downloads = count;
-        const std::wstring line = L"Stern checked this session" +
-            std::wstring(L" Â· ") + std::to_wstring(downloads) +
-            (downloads == 1 ? L" download" : L" downloads") +
-            L" Â· unsupported releases shown for review";
-        tool_chrome::setTextIfChanged(GetDlgItem(window, IdCatalogNote),
-                                      line.c_str());
-        return;
-    }
-    const auto downloads = count;
-    const std::wstring line = stern_download::catalogLine(
-        stern::catalogCapturedUtc(), downloads,
-        preferKikiDrive ? L"Kiki's Google Drive" : L"Manufacturer");
-    tool_chrome::setTextIfChanged(GetDlgItem(window, IdCatalogNote),
-                                  line.c_str());
+    const auto *source = sternManifestLoaded ? L"Stern checked this session" :
+        !releases.empty() ? L"Saved Stern releases" : L"Bundled Stern releases";
+    tool_chrome::setTextIfChanged(GetDlgItem(window, IdCatalogNote), source);
 }
 
 void State::refreshDestination() {
@@ -327,19 +309,14 @@ void State::refreshFilters() const {
     for (int i=0; i<SendMessageW(combo, CB_GETCOUNT, 0, 0); ++i)
         if (SendMessageW(combo, CB_GETITEMDATA, i, 0) == static_cast<LRESULT>(platformFilter))
             SendMessageW(combo, CB_SETCURSEL, i, 0);
-    EnableWindow(GetDlgItem(window, IdSupportFilter), !independent);
     EnableWindow(GetDlgItem(window, IdEditionFilter), !independent);
-    ShowWindow(GetDlgItem(window, IdRefreshTables), tableAccess ? SW_SHOW : SW_HIDE);
     ShowWindow(GetDlgItem(window, IdUseKikiDrive), allowedFiles.hasDownloads() ? SW_SHOW : SW_HIDE);
     tool_chrome::setTextIfChanged(GetDlgItem(window, IdCheckStern),
         independent ? L"Manufacturer website" : L"Check Stern for releases");
-    SendMessageW(GetDlgItem(window, IdSupportFilter), CB_SETCURSEL,
-                 static_cast<WPARAM>(supportFilter), 0);
     SendMessageW(GetDlgItem(window, IdEditionFilter), CB_SETCURSEL,
                  static_cast<WPARAM>(editionFilter), 0);
     SendMessageW(GetDlgItem(window, IdUseKikiDrive), BM_SETCHECK,
                  (preferKikiDrive || stern_download::driveOnlyFilter(platformFilter)) ? BST_CHECKED : BST_UNCHECKED, 0);
-    InvalidateRect(GetDlgItem(window, IdSupportFilter), nullptr, FALSE);
     InvalidateRect(GetDlgItem(window, IdEditionFilter), nullptr, FALSE);
     InvalidateRect(GetDlgItem(window, IdUseKikiDrive), nullptr, FALSE);
 }
@@ -352,9 +329,7 @@ void State::refreshRows() {
     rowCopies.clear();
     placeholder.clear();
     const bool independent = stern_download::systemFilter(platformFilter);
-    if (!choicesReady && !independent) {
-        placeholder = kProbingPlaceholder;
-    } else {
+    {
         auto available = independent ? stern_download::independentChoices() : choices;
         if (platformFilter == stern_download::PlatformFilter::All) {
             const auto native = stern_download::independentChoices();
@@ -365,10 +340,9 @@ void State::refreshRows() {
         }
         rows = stern_download::filterChoices(
             available,
-            {query, independent ? stern_download::SupportFilter::All : supportFilter,
-             independent ? stern_download::EditionFilter::All : editionFilter, platformFilter});
+            {query, independent ? stern_download::EditionFilter::All : editionFilter, platformFilter});
         rows.erase(std::remove_if(rows.begin(), rows.end(), [&](const SternDownloadChoice &choice) {
-            if (!allowsDownload(*choice.image)) return true;
+            if (choice.image->url.empty() && !allowsDownload(*choice.image)) return true;
             if (!context.updateGameId.empty()) {
                 const auto &image = *choice.image;
                 const auto matches = [&](const std::wstring &id) {
@@ -376,7 +350,8 @@ void State::refreshRows() {
                 };
                 // Some Stern files serve multiple editions or a renamed profile.
                 const bool spike = stern::supportsSdImage(image.platform, image.secure);
-                if (!matches(image.gameId) && !(spike && matches(stern::imageGameDirectory(image))))
+                if (!matches(image.gameId) && !(spike && (matches(stern::imageGameDirectory(image)) ||
+                    matches(choice.runtimeProfileId.substr(0, choice.runtimeProfileId.find(L'/'))))))
                     return true;
             }
             return !stern_download::matchesRequestedRelease(*choice.image,
@@ -390,10 +365,10 @@ void State::refreshRows() {
             else
                 rowCopies.push_back(measureLocalCopy(stern_download::downloadDestinationForTransfer(
                     context.libraryRoot, *choice.image, preferKikiDrive)));
-            rowCopies.back().installed = !choice.image->profileId.empty() &&
+            rowCopies.back().installed = !choice.runtimeProfileId.empty() &&
                 std::any_of(context.installedProfiles.begin(), context.installedProfiles.end(),
                     [&](const auto &profile) {
-                        return _wcsicmp(profile.c_str(), choice.image->profileId.c_str()) == 0;
+                        return _wcsicmp(profile.c_str(), choice.runtimeProfileId.c_str()) == 0;
                     });
         }
         if (rows.empty() && !context.updateGameId.empty())
@@ -420,6 +395,17 @@ void State::refreshRows() {
     SendMessageW(list, WM_SETREDRAW, TRUE, 0);
     InvalidateRect(list, nullptr, TRUE);
     if (keep) selectImage(keep);
+    if (previousImage) {
+        for (const auto &row : rows) {
+            const auto &image = *row.image;
+            if (image.platform == previousImage->platform && image.gameId == previousImage->gameId &&
+                image.version == previousImage->version && image.url == previousImage->url) {
+                selectImage(row.image);
+                break;
+            }
+        }
+        previousImage.reset();
+    }
     if ((!context.matchingGameDirectory.empty() || !context.updateGameId.empty()) && !rows.empty() && selectedRow() < 0)
         SendMessageW(list, LB_SETCURSEL, 0, 0);
     refreshSelection();
@@ -460,7 +446,7 @@ void State::refreshActions() const {
      * remain in view, but nothing else can be picked until it ends. */
     EnableWindow(GetDlgItem(window, IdList), !downloading);
     EnableWindow(GetDlgItem(window, IdPlatformFilter), !downloading &&
-                 !checkingStern && context.matchingGameDirectory.empty() && context.updateGameId.empty());
+                 context.matchingGameDirectory.empty() && context.updateGameId.empty());
     const auto *choice = selectedChoice();
     const bool driveOnly = stern_download::driveOnlyFilter(platformFilter) ||
         (choice && stern_download::usesDriveOnlyPackage(*choice->image));
@@ -562,8 +548,8 @@ void State::drawRow(const DRAWITEMSTRUCT *item) const {
     }
 
     const stern_download::RowText text = stern_download::rowText(choice, preferKikiDrive);
-    const int lineHeight = scaled(list, tableAccess ? 18 : 23);
-    const int lineTop = card.top + scaled(list, tableAccess ? 4 : 8);
+    const int lineHeight = scaled(list, 23);
+    const int lineTop = card.top + scaled(list, 8);
     {
         HGDIOBJ previous = titleFont ? SelectObject(item->hDC, titleFont) : nullptr;
         SetTextColor(item->hDC, theme.text);
@@ -579,15 +565,6 @@ void State::drawRow(const DRAWITEMSTRUCT *item) const {
                     RECT{textLeft, lineTop + lineHeight, textRight,
                          lineTop + 2 * lineHeight},
                     DT_LEFT | DT_VCENTER);
-        if (previous) SelectObject(item->hDC, previous);
-    }
-    if (tableAccess) {
-        HGDIOBJ previous = smallFont ? SelectObject(item->hDC, smallFont) : nullptr;
-        const auto availability = tableStatus(choice);
-        SetTextColor(item->hDC, availability == drive_tables::TableStatus::Available ? ui_style::color::success :
-            availability == drive_tables::TableStatus::Missing ? ui_style::color::danger : ui_style::color::pending);
-        drawClipped(item->hDC, drive_tables::tableStatusLabel(availability),
-            RECT{textLeft, lineTop + 2 * lineHeight, card.right - scaled(list, ui_style::form::rowPadding), lineTop + 3 * lineHeight}, DT_LEFT | DT_VCENTER);
         if (previous) SelectObject(item->hDC, previous);
     }
 }

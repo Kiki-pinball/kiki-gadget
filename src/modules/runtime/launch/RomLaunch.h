@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ProfileInventory.h"
+
 #include "../../../platform/windows/PortableEnvironment.h"
 #include "../../game_library/inspection/RootInspection.h"
 #include "../../game_library/workbench/Workbench.h"
@@ -9,12 +11,6 @@
 #include <vector>
 
 namespace kiki::native::rom_launch {
-
-struct RuntimeProfileCatalogEntry {
-    std::wstring profileId;
-    std::wstring gameVersion;
-    std::wstring gameDirectory;
-};
 
 struct RuntimeOptionsEnvironment {
     struct SavedValue {

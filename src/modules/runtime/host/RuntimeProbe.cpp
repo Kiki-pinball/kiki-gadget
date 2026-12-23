@@ -79,24 +79,42 @@ RuntimeProbe probeRuntime(const PortablePaths &paths,
     return result;
 }
 
-static void collectMachineInventory(const RuntimeApi &api, std::vector<std::wstring> *profileIds,
-                                    MachineProfiles *profiles) {
+bool probeRuntimeProfiles(const std::wstring &runtimePath, MachineProfiles *profiles,
+                          std::wstring *error) {
+    profiles->clear();
+    engine::Engine host;
+    std::string reason;
+    RuntimeApi api{};
+    if (runtimePath.empty() || !host.load(runtimePath, reason) ||
+        host.api().spike_tools(&api, sizeof(api)) || api.revision != 1 ||
+        api.size != sizeof(api) || !api.machineProfileCount || !api.machineProfileGetInfo) {
+        if (error) *error = reason.empty() ? L"Profile inventory unavailable." : wide(reason);
+        return false;
+    }
+    bool complete = true;
     const auto count = api.machineProfileCount();
     for (size_t index = 0; index < count; ++index) {
         kiki_machine_profile_info_t info{};
         info.struct_size = sizeof(info);
         if (api.machineProfileGetInfo(index, &info) != KIKI_STATUS_OK ||
-            !info.profile_id_utf8 || !linked::supports(info.platform)) continue;
-        if (profileIds) profileIds->push_back(wide(info.profile_id_utf8));
-        if (profiles && info.game_version_utf8 && info.game_dir_name_utf8)
+            !info.profile_id_utf8 || !info.game_version_utf8 || !info.game_dir_name_utf8) {
+            complete = false;
+            continue;
+        }
+        if (const auto *platform = linked::find(info.platform))
             profiles->push_back({wide(info.profile_id_utf8), wide(info.game_version_utf8),
-                                 wide(info.game_dir_name_utf8)});
+                                 wide(info.game_dir_name_utf8), wide(std::string(platform->name))});
     }
+    if (!complete || profiles->empty()) {
+        if (error) *error = L"Incomplete runtime profile inventory.";
+        return false;
+    }
+    return true;
 }
 
-static bool probeMachineInventory(const std::wstring &runtimePath,
-                                  std::vector<std::wstring> *profileIds,
-                                  MachineProfiles *profiles, std::wstring *error) {
+bool probeRuntimeMachineProfileIds(const std::wstring &runtimePath,
+                                   std::vector<std::wstring> *profileIds,
+                                   std::wstring *error) {
     if (profileIds) profileIds->clear();
     if (runtimePath.empty()) {
         if (error) *error = L"No runtime DLL is configured.";
@@ -110,12 +128,6 @@ static bool probeMachineInventory(const std::wstring &runtimePath,
         for (const auto& machine : host.catalog()) profileIds->push_back(wide(machine.id));
     } else if (!ok && error) *error = wide(reason);
     return ok;
-}
-
-bool probeRuntimeMachineProfileIds(const std::wstring &runtimePath,
-                                   std::vector<std::wstring> *profileIds,
-                                   std::wstring *error) {
-    return probeMachineInventory(runtimePath, profileIds, nullptr, error);
 }
 
 std::shared_ptr<const MachineProfiles> runtimeMachineProfiles(const std::wstring &runtimePath) {
@@ -135,15 +147,9 @@ std::shared_ptr<const MachineProfiles> runtimeMachineProfiles(const std::wstring
         CompareFileTime(&file.ftLastWriteTime, &previous.ftLastWriteTime) == 0)
         return cached;
     auto profiles = std::make_shared<MachineProfiles>();
-    // The host's display catalog contains game IDs. Directory names are
-    // provided by the same machine tools used during play.
-    engine::Engine host;
-    std::string reason;
-    RuntimeApi api{};
-    if (!host.load(runtimePath, reason) || host.api().spike_tools(&api, sizeof(api)) ||
-        api.revision != 1 || api.size != sizeof(api) ||
-        !api.machineProfileCount || !api.machineProfileGetInfo) return empty;
-    collectMachineInventory(api, nullptr, profiles.get());
+    // Existing launch lookups can still use valid entries from a partial
+    // snapshot. Download badges require a complete inventory.
+    if (!probeRuntimeProfiles(runtimePath, profiles.get(), nullptr)) return profiles;
     path = runtimePath;
     previous = file;
     cached = profiles;

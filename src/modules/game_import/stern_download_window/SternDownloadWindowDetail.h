@@ -3,7 +3,6 @@
 #include "SternDownloadWindow.h"
 #include "modules/updates/download/Download.h"
 #include "core/AsyncSnapshot.h"
-#include "modules/launchpad/drive_tables/TableAvailability.h"
 #include "platform/windows/style/SemanticColors.h"
 #include "modules/game_import/stern_download/SternDownloadPlan.h"
 #include "modules/game_import/stern_download/SternManifest.h"
@@ -14,6 +13,7 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include "modules/download_accounts/SharedLibraryAccess.h"
 #include <string>
 #include <vector>
@@ -47,15 +47,12 @@ inline constexpr tool_placement::Defaults kPlacementDefaults{
     900, 680, 760, 520, 12};
 inline constexpr int kRowHeight = 96;
 inline constexpr int kProgressBarHeight = 10;
-/* The launchpad's amber status colour, for the warning notice and the
- * badges that say a version will not run. */
 inline constexpr COLORREF kWarningColor = kiki::native::ui_style::color::warning;
 
 enum ControlId {
     IdPin = 7300,
     IdClose,
     IdSearch,
-    IdSupportFilter,
     IdEditionFilter,
     IdCatalogNote,
     IdUseKikiDrive,
@@ -67,7 +64,6 @@ enum ControlId {
     IdPrimary,
     IdOpenFolder,
     IdCloseButton,
-    IdRefreshTables,
     IdPlatformFilter,
 };
 
@@ -86,7 +82,7 @@ enum WorkerMessage : UINT {
 
 struct ProbeResult {
     bool ok = false;
-    std::vector<std::wstring> profileIds;
+    rom_launch::ProfileInventory profiles;
     std::wstring error;
 };
 
@@ -118,34 +114,26 @@ struct State {
     HFONT titleFont = nullptr;
     HFONT smallFont = nullptr;
 
-    /* The runtime's profile inventory, read once on a worker. Until it
-     * arrives the list shows a placeholder; if it fails, every row reads as
-     * unsupported. */
+    // Catalog visibility is independent of the runtime probe.
     bool probing = false;
     bool choicesReady = false;
     std::wstring probedRuntimePath;
-    std::vector<std::wstring> profileIds;
+    rom_launch::ProfileInventory profiles;
     std::vector<SternDownloadChoice> choices;
-    std::vector<stern::SdImage> sessionCatalog;
+    std::vector<stern::SdImage> sessionCatalog, releases;
+    std::optional<stern::SdImage> previousImage;
     bool checkingStern = false;
-    kiki::AsyncSnapshot<drive_tables::TableAvailability> tableLookup;
-    drive_tables::TableAvailability tableInventory;
-    std::wstring tableAccount;
-    bool tableSignedIn = false;
-    bool tableAccess = false;
+    struct DownloadGrants {
+        google_drive::GameFiles files;
+        google_drive::Grants systems;
+    };
+    kiki::AsyncSnapshot<DownloadGrants> grantLookup;
+    std::wstring downloadAccount;
+    bool downloadSignedIn = false;
     google_drive::GameFiles allowedFiles;
     google_drive::Grants allowedSystems;
     bool allowsDownload(const stern::SdImage &image) const;
     void rebuildPlatforms();
-    struct TableProgress {
-        std::mutex mutex;
-        google_drive::GameFiles files;
-        google_drive::Grants systems;
-        bool grantsReady = false;
-        drive_tables::TableAvailability inventory;
-        bool changed = false;
-    };
-    std::shared_ptr<TableProgress> tableProgress;
     bool sternManifestLoaded = false;
 
     /* What the list shows after the filter, with each row's on-disk state
@@ -153,7 +141,6 @@ struct State {
     std::vector<SternDownloadChoice> rows;
     std::vector<LocalCopy> rowCopies;
     std::wstring placeholder;  // shown as the only row while rows is empty
-    stern_download::SupportFilter supportFilter = stern_download::SupportFilter::Supported;
     stern_download::EditionFilter editionFilter = stern_download::EditionFilter::All;
     stern_download::PlatformFilter platformFilter = stern_download::PlatformFilter::All;
     FreeSpace freeSpace;
@@ -196,9 +183,8 @@ struct State {
     /* Actions (SternDownloadActions.cpp). */
     void retarget(const SternDownloadContext &next);
     void planChoices();
-    void checkTableAvailability(bool force = false);
-    void tableAvailabilityArrived();
-    drive_tables::TableStatus tableStatus(const SternDownloadChoice &choice) const;
+    void checkDownloadGrants(bool force = false);
+    void downloadGrantsArrived();
     void probeRuntimeProfiles();
     void choicesArrived(std::unique_ptr<ProbeResult> result);
     void checkSternManifest();

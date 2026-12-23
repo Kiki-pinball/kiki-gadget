@@ -83,14 +83,4 @@ inline TableStatus tableAvailability(const TableAvailability &inventory, const G
     const auto found = inventory.folderStatus.find(inventory.folders[best].id);
     return found == inventory.folderStatus.end() ? TableStatus::Unknown : found->second;
 }
-inline const wchar_t *tableStatusLabel(TableStatus status) {
-    switch (status) {
-        case TableStatus::Checking: return L"VPX table: checking Drive...";
-        case TableStatus::Available: return L"VPX table available on Drive";
-        case TableStatus::Missing: return L"No table shared with your account - ROM available";
-        case TableStatus::Ambiguous: return L"VPX table: folder match needs checking";
-        case TableStatus::SignedOut: return L"VPX table: sign in to Google Drive to check";
-        default: return L"VPX table: could not check Drive - retry";
-    }
-}
 } // namespace kiki::native::drive_tables

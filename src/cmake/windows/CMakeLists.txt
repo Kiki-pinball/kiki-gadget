@@ -100,6 +100,12 @@ if(BUILD_TESTING)
   target_link_options(stern_catalog_test PRIVATE -static -static-libgcc -static-libstdc++)
   add_test(NAME stern_catalog COMMAND stern_catalog_test)
   add_executable(stern_manifest_test
+    "${KIKI_GADGET_SOURCE_DIR}/modules/game_library/stern/SternReleaseCatalog.cpp"
+    "${KIKI_GADGET_SOURCE_DIR}/modules/game_library/stern/SternReleaseMatching.cpp"
+    "${KIKI_GADGET_SOURCE_DIR}/modules/game_library/stern/SternReleaseNames.cpp"
+    "${KIKI_GADGET_SOURCE_DIR}/modules/game_library/stern/SternReleasePresentation.cpp"
+    "${KIKI_GADGET_SOURCE_DIR}/modules/game_import/stern_download/SternDownloadPlan.cpp"
+    "${KIKI_GADGET_SOURCE_DIR}/modules/game_import/archive/rom_set/RomSetNames.cpp"
     "${KIKI_GADGET_SOURCE_DIR}/modules/game_import/stern_download/SternManifest.cpp"
     "${KIKI_GADGET_SOURCE_DIR}/modules/game_import/stern_download/SternManifestTest.cpp"
     "${KIKI_GADGET_SOURCE_DIR}/modules/game_library/stern/SternGameCode.cpp"

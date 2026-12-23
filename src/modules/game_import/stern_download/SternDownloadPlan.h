@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../../runtime/launch/ProfileInventory.h"
+
 #include "../../game_library/stern/SternGameCode.h"
 
 #include <cstdint>
@@ -24,10 +26,8 @@ inline constexpr std::wstring_view kDownloadHost = L"f002.backblazeb2.com";
 // the archive itself, the expanded raw image, and the finished ROM set.
 inline constexpr std::uint64_t kFreeSpaceMultiplier = 3;
 
-/* Whether the installed runtime can run an image. The two unsupported
- * shapes read differently to a user: a version the runtime has not caught
- * up with, or an edition nobody wrote a profile for. */
-enum class Support { Supported, NewerThanProfile, NoProfile, InstallableSystem };
+// A missing inventory says nothing about whether a release has a profile.
+enum class Support { Supported, Unknown, NoProfile, InstallableSystem };
 
 struct SternDownloadChoice {
     /* The catalog row to download. Premium and LE share one file (Stern
@@ -39,7 +39,8 @@ struct SternDownloadChoice {
     // Every catalog edition token the file covers, Pro/Premium/LE order.
     std::vector<std::wstring> editions;
     std::wstring displayName;  // "Foo Fighters Premium/LE"
-    Support support = Support::NoProfile;
+    Support support = Support::Unknown;
+    std::wstring runtimeProfileId{};  // Never change the transfer's game ID or grant.
     bool supported() const { return support == Support::Supported || support == Support::InstallableSystem; }
     bool coversEdition(std::wstring_view edition) const;
 };
@@ -49,12 +50,7 @@ struct SternDownloadChoice {
  * of its rows runs on the installed runtime. */
 std::vector<SternDownloadChoice> planDownloadChoices(
     const std::vector<stern::SdImage> &catalog,
-    const std::vector<std::wstring> &supportedProfileIds);
-
-/* Keep every current link for the newest version per game and platform, but
- * never offer an older release for ordinary download. */
-std::vector<SternDownloadChoice> latestDownloadChoices(
-    const std::vector<SternDownloadChoice> &choices);
+    const rom_launch::ProfileInventory &profiles);
 
 // Independent offers share transfer planning without entering Stern's catalog
 // or inventing a Stern machine profile. A downloadable system is not a gameplay gate.
@@ -63,7 +59,7 @@ bool usesIndependentPackage(const stern::SdImage &image);
 bool usesDriveOnlyPackage(const stern::SdImage &image);
 
 // An empty request leaves ordinary downloads unchanged; conversion requires
-// both the directory and exact release, independently of runtime support filters.
+// both the directory and exact release, independently of runtime support.
 bool matchesRequestedRelease(const stern::SdImage &image,
                              std::wstring_view gameDirectory,
                              std::wstring_view version);
@@ -74,7 +70,6 @@ std::vector<SternDownloadChoice> matchingChoices(
     const std::vector<SternDownloadChoice> &choices,
     std::wstring_view titleQuery);
 
-enum class SupportFilter { Supported, Unsupported, All };
 // Premium and LE are one edition class: they share the file and the profile.
 enum class EditionFilter { All, Pro, PremiumLE };
 // Catalog grouping only; a manufacturer selection does not imply one runtime.
@@ -94,7 +89,6 @@ bool driveOnlyFilter(PlatformFilter filter);
 /* The window's live filters. Applying them keeps the planning order. */
 struct ChoiceFilter {
     std::wstring titleQuery;
-    SupportFilter support = SupportFilter::Supported;
     EditionFilter edition = EditionFilter::All;
     PlatformFilter platform = PlatformFilter::All;
 };
@@ -204,7 +198,7 @@ struct RowText {
 RowText rowText(const SternDownloadChoice &choice, bool preferKikiDrive = false);
 
 /* Badges are pills at the row's right edge. The tone picks the pill's
- * colours: accent for good news, warning for something that will not run,
+ * colours: accent for good news, warning for transfer issues,
  * neutral for plain facts. */
 enum class BadgeTone { Accent, Warning, Neutral };
 

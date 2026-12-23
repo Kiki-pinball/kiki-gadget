@@ -53,23 +53,23 @@ LRESULT CALLBACK windowProcedure(HWND window, UINT message, WPARAM wParam,
             state->refreshFilters();
             state->refreshCatalogNote();
             state->refreshDestination();
-            /* The probe fills the list with its placeholder until the
-             * runtime's inventory arrives. */
+            if (state->context.paths)
+                state->releases = stern_manifest::cachedSdCards(state->context.paths->cacheDirectory);
             state->probeRuntimeProfiles();
+            state->checkDownloadGrants();
             /* Refresh the publisher catalog on every window open, not only
              * when Check Stern is pressed. The embedded rows remain the
              * offline fallback while this asynchronous request is pending. */
             state->checkSternManifest();
-            state->checkTableAvailability();
             return 0;
         case WM_TIMER:
-            if (wParam == 741) { state->tableAvailabilityArrived(); return 0; }
+            if (wParam == 741) { state->downloadGrantsArrived(); return 0; }
             break;
         case WM_ACTIVATE:
             if (LOWORD(wParam) != WA_INACTIVE) {
                 const auto account = google_drive::Session(centralDataRoot()).account();
-                if (account.name != state->tableAccount || account.signedIn != state->tableSignedIn)
-                    state->checkTableAvailability(true);
+                if (account.name != state->downloadAccount || account.signedIn != state->downloadSignedIn)
+                    state->checkDownloadGrants(true);
             }
             break;
         case WM_NCCALCSIZE:
@@ -181,13 +181,6 @@ LRESULT CALLBACK windowProcedure(HWND window, UINT message, WPARAM wParam,
                         }
                     }
                     return 0;
-                case IdSupportFilter:
-                    if (HIWORD(wParam) == CBN_SELCHANGE) {
-                        state->supportFilter = static_cast<stern_download::SupportFilter>(
-                            SendMessageW(reinterpret_cast<HWND>(lParam), CB_GETCURSEL, 0, 0));
-                        state->refreshRows();
-                    }
-                    return 0;
                 case IdEditionFilter:
                     if (HIWORD(wParam) == CBN_SELCHANGE) {
                         state->editionFilter = static_cast<stern_download::EditionFilter>(
@@ -201,7 +194,6 @@ LRESULT CALLBACK windowProcedure(HWND window, UINT message, WPARAM wParam,
                             GetDlgItem(window, IdUseKikiDrive), BM_GETCHECK, 0, 0) == BST_CHECKED);
                     return 0;
                 case IdCheckStern: state->checkSelectedPublisher(); return 0;
-                case IdRefreshTables: state->checkTableAvailability(true); return 0;
                 case IdPrimary: state->runPrimaryAction(); return 0;
                 case IdOpenFolder: state->openDownloadsFolder(); return 0;
             }
@@ -237,7 +229,7 @@ LRESULT CALLBACK windowProcedure(HWND window, UINT message, WPARAM wParam,
                 state->setNotice({L"Cancel the download before closing.", true});
                 return 0;
             }
-            state->tableLookup.cancel();
+            state->grantLookup.cancel();
             KillTimer(window, 741);
             state->savePlacement();
             DestroyWindow(window);
@@ -279,8 +271,6 @@ void showSternDownloadWindow(HWND owner, HINSTANCE instance,
     state->context = context;
     state->platformFilter = updatePlatform(context.updateGameId);
     state->preferKikiDrive = false;
-    if (!context.matchingGameDirectory.empty() || !context.updateGameId.empty())
-        state->supportFilter = stern_download::SupportFilter::All;
     State *raw = state.get();
     /* The window procedure owns the state from WM_NCCREATE on and deletes
      * it in WM_NCDESTROY. */
@@ -311,7 +301,7 @@ bool sternDownloadInProgress() {
 }
 
 void refreshSharedDownloads() {
-    if (g_open && g_open->window) g_open->checkTableAvailability(true);
+    if (g_open && g_open->window) g_open->checkDownloadGrants(true);
 }
 
 void cancelSternDownloadForShutdown() {

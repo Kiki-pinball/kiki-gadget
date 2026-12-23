@@ -1,4 +1,5 @@
 #include "SternManifest.h"
+#include "../images/CardSupport.h"
 
 #include "modules/updates/download/WindowsHttpRequest.h"
 #include "platform/windows/PortableEnvironment.h"
@@ -6,6 +7,10 @@
 #include <algorithm>
 #include <cstring>
 #include <regex>
+#include <filesystem>
+#include <fstream>
+#include <set>
+#include <tuple>
 
 namespace kiki::native::stern_manifest {
 namespace {
@@ -70,11 +75,52 @@ bool parseImage(const std::string &url, const std::string &label,
     return true;
 }
 
-}  // namespace
+constexpr size_t maxPage = 4 * 1024 * 1024;
 
-bool parseSdCardsHtml(std::string_view html,
-                      std::vector<stern::SdImage> *images,
-                      std::wstring *error) {
+std::filesystem::path cachePath(const std::wstring &directory) {
+    return std::filesystem::path(directory) /
+        (!card::hasFormat ? L"stern-sd-public.html" : L"stern-sd-full.html");
+}
+
+std::string readCache(const std::wstring &directory) {
+    if (directory.empty()) return {};
+    std::ifstream file(cachePath(directory), std::ios::binary | std::ios::ate);
+    if (!file || file.tellg() <= 0 || file.tellg() > std::streamoff(maxPage)) return {};
+    std::string data(static_cast<size_t>(file.tellg()), '\0');
+    file.seekg(0);
+    if (!file.read(data.data(), data.size())) return {};
+    return data;
+}
+
+void saveCache(const std::wstring &directory, const std::string &data) {
+    if (directory.empty() || data.empty() || data.size() > maxPage) return;
+    std::error_code ec;
+    const auto path = cachePath(directory);
+    std::filesystem::create_directories(path.parent_path(), ec);
+    if (ec) return;
+    auto temp = path;
+#ifdef _WIN32
+    temp += L"." + std::to_wstring(GetCurrentProcessId());
+#endif
+    temp += ".tmp";
+    std::ofstream file(temp, std::ios::binary | std::ios::trunc);
+    file.write(data.data(), data.size());
+    file.close();
+    if (file) {
+#ifdef _WIN32
+        if (MoveFileExW(temp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) return;
+#else
+        std::filesystem::rename(temp, path, ec);
+        if (!ec) return;
+#endif
+    }
+    std::filesystem::remove(temp, ec);
+}
+
+// Keep only public image anchors. New links replace earlier links for the
+// same edition and card size. Keep older versions that disappear from the page.
+bool parsePage(std::string_view html, std::vector<stern::SdImage> *images,
+               std::wstring *error, std::string *anchors) {
     if (!images) return false;
     images->clear();
     static const std::regex anchor(
@@ -83,15 +129,16 @@ bool parseSdCardsHtml(std::string_view html,
     const std::string page(html);
     // Premium and LE anchors name one shared file; keep one row per edition,
     // as the embedded catalog does, so the download plan can collapse them.
-    std::vector<std::pair<std::string, std::wstring>> seen;
+    std::set<std::tuple<std::wstring, std::wstring, std::wstring, std::wstring, std::wstring>> seen;
     for (std::sregex_iterator it(page.begin(), page.end(), anchor), end;
          it != end; ++it) {
         stern::SdImage image;
         const std::string url = htmlText((*it)[1].str());
         if (!parseImage(url, (*it)[2].str(), &image)) continue;
-        const auto key = std::make_pair(url, image.edition);
-        if (std::find(seen.begin(), seen.end(), key) != seen.end()) continue;
-        seen.push_back(key);
+        if (!seen.emplace(image.platform, image.gameId, image.version, image.edition, image.sizeLabel).second)
+            continue;
+        if (anchors)
+            *anchors += "<a data-url=\"" + (*it)[1].str() + "\">" + (*it)[2].str() + "</a>\n";
         images->push_back(std::move(image));
     }
     if (images->empty()) {
@@ -103,7 +150,44 @@ bool parseSdCardsHtml(std::string_view html,
     return true;
 }
 
-bool fetchSdCards(std::vector<stern::SdImage> *images, std::wstring *error) {
+}  // namespace
+
+bool parseSdCardsHtml(std::string_view html, std::vector<stern::SdImage> *images,
+                      std::wstring *error) {
+    return parsePage(html, images, error, nullptr);
+}
+
+std::vector<stern::SdImage> cachedSdCards(const std::wstring &directory) {
+    std::vector<stern::SdImage> images;
+    parseSdCardsHtml(readCache(directory), &images, nullptr);
+    return images;
+}
+
+std::vector<stern::SdImage> publisherImages(const std::vector<stern::SdImage> &releases) {
+    // Prefer the current URL for a reissued card, preserving offline pins
+    // only for byte sources we actually know. Match by directory since the
+    // stored game ID can differ from the publisher's filename.
+    std::vector<stern::SdImage> images;
+    for (const auto &row : stern::sdImageCatalog()) {
+        const auto directory = stern::imageGameDirectory(row);
+        const bool replaced = std::any_of(releases.begin(), releases.end(), [&](const auto &image) {
+            return image.platform == row.platform && image.version == row.version &&
+                   image.sizeLabel == row.sizeLabel && image.edition == row.edition &&
+                   image.url != row.url && stern::imageGameDirectory(image) == directory;
+        });
+        if (!replaced) images.push_back(row);
+    }
+    for (const auto &image : releases) {
+        const auto existing = std::find_if(images.begin(), images.end(), [&](const auto &row) {
+            return row.url == image.url && row.edition == image.edition;
+        });
+        if (existing == images.end()) images.push_back(image);
+    }
+    return images;
+}
+
+bool fetchSdCards(std::vector<stern::SdImage> *images, std::wstring *error,
+                  const std::wstring &cacheDirectory) {
     if (!images) return false;
     download_detail::InternetHandle session, connection, request;
     download_detail::HttpExchange exchange;
@@ -114,9 +198,15 @@ bool fetchSdCards(std::vector<stern::SdImage> *images, std::wstring *error) {
                                    &request, &response, error))
         return false;
     std::string html;
-    if (!download_detail::readBody(request.value, 4 * 1024 * 1024, &html, error))
+    if (!download_detail::readBody(request.value, maxPage, &html, error))
         return false;
-    return parseSdCardsHtml(html, images, error);
+    if (cacheDirectory.empty()) return parseSdCardsHtml(html, images, error);
+    std::string fresh;
+    if (!parsePage(html, images, error, &fresh)) return false;
+    std::string merged;
+    if (parsePage(fresh + readCache(cacheDirectory), images, nullptr, &merged))
+        saveCache(cacheDirectory, merged);
+    return true;
 }
 
 }  // namespace kiki::native::stern_manifest
