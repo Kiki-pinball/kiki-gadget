@@ -14,6 +14,7 @@
 #include "platform/windows/BrowserView.h"
 #include "platform/windows/DesktopFileOpen.h"
 #include <cstring>
+#include <filesystem>
 #include "modules/workspace/presentation/WorkspaceWindowTitle.h"
 #include "modules/workspace/shell/ThemedListBox.h"
 #include "modules/workspace/shell/ToolWindowChrome.h"
@@ -32,7 +33,7 @@ constexpr wchar_t kPlacementScope[] = L"global", kPlacementKey[] = L"table-autho
 constexpr tool_placement::Defaults kPlacement{1120, 820, 900, 680};
 enum ControlId { IdPin = 7200, IdClose, IdPlaying, IdCreating, IdSearch, IdTopics,
     IdPrompt = IdTopics + 2, IdCode, IdReview, IdText, IdStatus, IdNext,
-    IdCopy, IdContribute, IdReport, IdLibrary, IdMinimize, IdMaximize };
+    IdCopy, IdContribute, IdReport, IdLibrary, IdMinimize, IdMaximize, IdCompat };
 constexpr std::array<int, 4> kHeaderControls{IdPin, IdMinimize, IdMaximize, IdClose};
 std::wstring displayText(const std::string &text) {
     std::wstring result;
@@ -42,7 +43,18 @@ std::wstring displayText(const std::string &text) {
     }
     return result;
 }
+// The optional local converter lives beside this edition's executable.
+std::wstring converterPath() {
+    std::wstring path(32768, L'\0');
+    const DWORD count = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
+    if (!count || count >= path.size()) return {};
+    path.resize(count);
+    const auto exe = std::filesystem::path(path).parent_path() / L"kiki-vpx-compat.exe";
+    std::error_code error;
+    return std::filesystem::is_regular_file(exe, error) ? exe.wstring() : std::wstring{};
+}
 struct WindowState {
+    const std::wstring converter = converterPath();
     HINSTANCE instance = nullptr;
     HWND window = nullptr;
     WindowContext context;
@@ -225,6 +237,10 @@ struct WindowState {
             {IdReview,L"View source"},{IdCopy,L"Copy source"},{IdLibrary,L"Open on website"},
             {IdReport,L"Report an issue"},{IdContribute,L"Contribute"},{IdNext,L"Next topic"}})
             add(L"BUTTON", label, WS_TABSTOP, id);
+        if (!converter.empty()) {
+            add(L"BUTTON", L"VPX Compatibility", WS_TABSTOP, IdCompat);
+            ShowWindow(GetDlgItem(window, IdCompat), SW_SHOW);
+        }
         add(L"STATIC", L"", SS_LEFT | SS_NOPREFIX | SS_ENDELLIPSIS, IdStatus);
         add(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, IdSearch);
         SendDlgItemMessageW(window, IdSearch, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(L"Search this section"));
@@ -256,7 +272,9 @@ struct WindowState {
         move(IdPlaying,margin,top,half,action);
         move(IdCreating,margin+half+gap,top,half,action);
         move(IdSearch,margin,content,side,action);
-        move(IdTopics,margin,content+action+gap,side,actions-content-action-2*gap);
+        const int toolsHeight = converter.empty() ? 0 : action + gap;
+        move(IdTopics,margin,content+action+gap,side,actions-content-action-2*gap-toolsHeight);
+        if (!converter.empty()) move(IdCompat,margin,actions-toolsHeight,side,action);
         move(IdStatus,margin,actions+px(8),side,px(26));
         move(IdPrompt,x,top,px(92),action);
         move(IdCode,x+px(100),top,px(82),action);
@@ -407,6 +425,10 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wParam, LPARAM lPar
                     return 0;
                 case IdReview:
                     state->sourceView = !state->sourceView; state->showView(); return 0;
+                case IdCompat:
+                    if (FAILED(desktop_file::open(state->converter)))
+                        state->setStatus(L"Could not open VPX Compatibility.");
+                    return 0;
                 case IdCopy: state->copySource(); return 0;
                 case IdLibrary: case IdReport: case IdContribute: {
                     const std::wstring url = LOWORD(wParam) == IdLibrary ? state->website() :
