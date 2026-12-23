@@ -1,10 +1,12 @@
 {
   "gadget": {
-    "version": "1.0.0-alpha9.4.1",
+    "version": "1.0.0",
     "plain": [
-      "Gadget now supports Foo Fighters 1.06 and King Kong 1.03 for Pro and LE. This update fixes Stern Premium and LE download selection and adds playfield layouts for the new versions."
+      "Download ROMs now lists all available releases and checks Stern for new versions. You can browse saved listings offline and see which releases match a profile in your installed runtime.",
+      "To check a game manually, right-click its card and open Game files and setup. The game card no longer shows an update button."
     ],
     "technical": [
+      "Profile matching uses the installed runtime, platform and exact game version. A missing exact match does not rule out experimental play.",
       "Gadget and the Visual Pinball plugin use runtime host ABI 4.",
       "Use Gadget Full on Windows. Linux and macOS builds remain experimental."
     ]

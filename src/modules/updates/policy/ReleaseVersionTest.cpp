@@ -104,6 +104,10 @@ int main() {
               L"the next dotted series works in both directions");
     }
     check(available::newerGadget(L"1.0.0-alpha2", L"1.0.0-alpha1"), L"newer pre-release offered");
+    check(available::newerGadget(L"1.0.0", L"1.0.0-alpha9.4.1") &&
+          classifyFeedReleaseVersion(L"1.0.0-alpha9.4.1", L"1.0.0") == FeedDecision::Allowed &&
+          classifyFeedReleaseVersion(L"1.0.0", L"1.0.0-alpha9.4.1") == FeedDecision::Downgrade,
+          L"offer the stable release to the last alpha and guard against downgrade");
     check(available::newerGadget(L"1.0.0", L"1.0.0-rc1"), L"release offered over its pre-release");
     check(!available::newerGadget(L"1.0.0-rc1", L"1.0.0"), L"pre-release not offered over the release");
     check(!available::newerGadget(L"1.0.0", L"development"), L"development build is never offered updates");
