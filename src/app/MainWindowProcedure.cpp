@@ -131,7 +131,7 @@ LRESULT CALLBACK windowProcedure(HWND window, UINT message, WPARAM wParam,
                 return SendDlgItemMessageW(window, IdSimpleTableList, WM_CONTEXTMENU, wParam, MAKELPARAM(-1,-1));
             }
             if (!state || !state->sharedAccess || !selectedSimpleTable(state) ||
-                (source != GetDlgItem(window, kMaintainDriveTables) && source != GetDlgItem(window, kMaintainGameUpdates) &&
+                (source != GetDlgItem(window, kMaintainDriveTables) &&
                  source != GetDlgItem(window, IdSimpleAddGameCard))) break;
             POINT point{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
             if (point.x == -1 && point.y == -1) {

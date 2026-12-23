@@ -2,7 +2,6 @@
 #include "platform/windows/style/ControlSurface.h"
 #include "modules/launchpad/dashboard/GameCardActions.h"
 #include "modules/game_library/workbench/NewerTable.h"
-#include "modules/updates/availability/UpdateBadge.h"
 #include "platform/windows/style/Style.h"
 #include "platform/windows/style/SpecialtyColors.h"
 #include "platform/windows/style/SemanticColors.h"
@@ -78,9 +77,6 @@ void drawGameCard(const DRAWITEMSTRUCT *item) {
                                 ? state->smallFont
                                 : GetStockObject(DEFAULT_GUI_FONT));
     SetTextColor(item->hDC, colors.muted);
-    if (selectedGame) {
-        headingRect.right -= dpiPixels(dpi,72);
-    }
     if (heading.showLabel && mixed && selectedGame) {
         const auto requirement = selectedGame->pinMameRom.requirement;
         const int width = std::min(static_cast<int>(headingRect.right-headingRect.left),
@@ -95,7 +91,6 @@ void drawGameCard(const DRAWITEMSTRUCT *item) {
     RECT nameRect = area;
     nameRect.top = heading.showLabel ? headingRect.bottom + dpiPixels(dpi, 2)
                                      : topBlock.top + dpiPixels(dpi, 4);
-    if (selectedGame && !heading.showLabel) nameRect.right -= dpiPixels(dpi, 72);
     nameRect.bottom = topBlock.bottom - dpiPixels(dpi, 8);
     SelectObject(item->hDC, state && state->cardTitleFont
                                 ? state->cardTitleFont

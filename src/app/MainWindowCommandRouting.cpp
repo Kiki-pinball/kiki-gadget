@@ -13,7 +13,7 @@ bool isMaintenanceCommand(int id) {
         case kMaintainConfigureVpx: case kMaintainRepair:
         case kMaintainDebug: case kMaintainRuntimeOptions:
         case kMaintainVideoGstreamer: case kMaintainVideoDirect:
-        case kMaintainSpike2Serialized: case kMaintainRadiumScenes: case kMaintainGameUpdates:
+        case kMaintainSpike2Serialized: case kMaintainRomVersions: case kMaintainTableUpdates:
         case kMaintainRemove: case kMaintainOpenManual:
         case kMaintainBackglass: case kMaintainTopper:
         case kMaintainBugs: case kMaintainDriveTables: case kMaintainTableType: case kMaintainTableAuthoring:

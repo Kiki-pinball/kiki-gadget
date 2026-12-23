@@ -15,16 +15,6 @@
 
 namespace kiki::gadget_app {
 
-void invalidateGameUpdateBadges(AppState *state) {
-    const auto window = GetDlgItem(state->window, IdSimpleTableList);
-    if (!window || !IsWindowVisible(window)) return;
-    for (size_t index = 0; index < state->tables.size(); ++index) {
-        RECT badge = availableUpdateBadgeRect(galleryCardRect(window, static_cast<int>(index)), state->dpi);
-        InvalidateRect(window, &badge, FALSE);
-    }
-}
-
-
 namespace {
 constexpr int kGallerySearch = 1;
 constexpr int kGalleryClear = 2;
@@ -434,14 +424,15 @@ LRESULT CALLBACK gameGalleryProcedure(HWND window, UINT message,
                     (savedTable && savedTable->manualTableSelection ? MF_ENABLED : MF_GRAYED),
                     kMaintainAutomaticTable, state->workbench.newerTablePreference == L"always"
                         ? L"Use automatic selection" : L"Use global table-selection setting");
-                AppendMenuW(menu, MF_STRING, kMaintainGameUpdates, L"Update game...");
+                if (selectedTableUsesKiki(state))
+                    AppendMenuW(menu, MF_STRING, kMaintainRomVersions, L"Game and ROM versions...");
+                if (state->sharedAccess && !selectedTableFile(state, table).empty())
+                    AppendMenuW(menu, MF_STRING, kMaintainTableUpdates, L"Check for table updates...");
                 appendTableUpdateNotificationsMenu(state, menu);
                 AppendMenuW(menu, MF_STRING, kMaintainBugs, L"Bugs");
                 AppendMenuW(menu, MF_STRING, kMaintainTableType, L"Table type...");
                 AppendMenuW(menu, MF_STRING, kMaintainTableAuthoring, L"Table Guidance...");
                 if (table.integration == TableIntegration::Kiki) {
-                    AppendMenuW(menu, MF_STRING, kMaintainRadiumScenes,
-                                L"Open Radium scenes...");
                     if (!table.standaloneExtractedRoot)
                         AppendMenuW(menu, MF_STRING, kMaintainMoveStorage, L"Move ROM or save folder...");
                     AppendMenuW(menu, MF_STRING, kMaintainChooseRom,
@@ -531,13 +522,13 @@ LRESULT CALLBACK gameGalleryProcedure(HWND window, UINT message,
                             L"Remove from Kiki library");
                 if (HMENU grouped = CreatePopupMenu()) {
                     namespace groups = kiki::native::menu_groups;
-                    groups::move(menu, grouped, {kMaintainFavorite, kMaintainOpenFolder, kMaintainChooseTable, kMaintainGameUpdates});
+                    groups::move(menu, grouped, {kMaintainFavorite, kMaintainOpenFolder, kMaintainChooseTable});
                     AppendMenuW(grouped, MF_SEPARATOR, 0, nullptr);
                     groups::group(menu, grouped, L"Library appearance", {kMaintainRename, kMaintainFindArtwork, kMaintainChooseArtwork, kMaintainRemoveArtwork});
-                    groups::group(menu, grouped, L"Game files and setup", {kMaintainAutomaticTable, kMaintainChooseRom, kMaintainMoveStorage, kMaintainExtract, kMaintainConfigureVpx, kMaintainTableType});
+                    groups::group(menu, grouped, L"Game files and setup", {kMaintainAutomaticTable, kMaintainRomVersions, kMaintainTableUpdates, kMaintainChooseRom, kMaintainMoveStorage, kMaintainExtract, kMaintainConfigureVpx, kMaintainTableType});
                     groups::group(menu, grouped, L"Topper source", {kMaintainTopperAuto, kMaintainTopperKiki, kMaintainTopperDownloaded, kMaintainTopperOff});
                     groups::move(menu, grouped, {kMaintainTableAuthoring});
-                    groups::group(menu, grouped, L"Advanced tools", {kMaintainRuntimeOptions, kMaintainRadiumScenes, kMaintainDebug, kMaintainRepair, 0, kMaintainSpike2Serialized, kMaintainVideoGstreamer, kMaintainVideoDirect,
+                    groups::group(menu, grouped, L"Advanced tools", {kMaintainRuntimeOptions, kMaintainDebug, kMaintainRepair, 0, kMaintainSpike2Serialized, kMaintainVideoGstreamer, kMaintainVideoDirect,
                     });
                     groups::move(menu, grouped, {0, kToggleTableUpdateNotifications});
                     AppendMenuW(grouped, MF_SEPARATOR, 0, nullptr);
@@ -560,13 +551,13 @@ LRESULT CALLBACK gameGalleryProcedure(HWND window, UINT message,
                         case kMaintainFavorite: return Icon::Star;
                         case kMaintainOpenFolder: return Icon::Folder;
                         case kMaintainChooseTable: return Icon::Table;
-                        case kMaintainGameUpdates: return Icon::Update;
+                        case kMaintainTableUpdates: return Icon::Update;
+                        case kMaintainRomVersions: return Icon::Files;
                         case kMaintainRename: return Icon::Image;
                         case kMaintainAutomaticTable: return Icon::Files;
                         case kMaintainTopperAuto: return Icon::Display;
                         case kMaintainTableAuthoring: return Icon::Book;
                         case kMaintainRuntimeOptions:
-                        case kMaintainRadiumScenes:
                         case kMaintainDebug:
                         case kMaintainRepair: return Icon::Sliders;
                         case kToggleTableUpdateNotifications: return Icon::Bell;
@@ -600,8 +591,6 @@ LRESULT CALLBACK gameGalleryProcedure(HWND window, UINT message,
                             return 0;
                         }
                         selectCard(index);
-                        RECT badge = availableUpdateBadgeRect(card, state->dpi);
-                        if (PtInRect(&badge, point)) showAvailableUpdates(state, state->tables[index].directory);
                         break;
                     }
                 }
@@ -656,7 +645,6 @@ LRESULT CALLBACK gameGalleryProcedure(HWND window, UINT message,
                     item.hDC = device;
                     item.rcItem = card;
                     drawTableItem(&item);
-                    if (hasAvailableUpdates(state, state->tables[index].directory)) paintAvailableUpdateBadge(state, device, card);
                 }
             }
             if (auto *view = galleryView(window)) {

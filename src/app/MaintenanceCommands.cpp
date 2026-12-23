@@ -4,7 +4,6 @@
 #include "GameMaintenancePolicy.h"
 #include "PlatformMenuOptions.h"
 #include "modules/runtime/packages/SystemPackagesWindow.h"
-#include "RadiumViewerCommands.h"
 #include "../platform/windows/CentralDataRoot.h"
 #include "../platform/windows/DataManagement.h"
 #include "../modules/game_library/paths/NearbyFolder.h"
@@ -81,7 +80,6 @@ void handleMaintenanceCommand(AppState *state, int id) {
     if (id == kConvertLegacyLibrary) { convertLegacyLibrary(state); return; }
     if (id == kToggleUpdateNotifications) { setUpdateNotifications(state, !state->workbench.updateNotifications); return; }
     if (id == kToggleTableUpdateNotifications) { toggleSelectedTableUpdateNotifications(state); return; }
-    if (id == kMaintainGameUpdates) { showGameUpdates(state); return; }
     HWND window = state->window;
     if (kikiOnlyGameCommand(id) && !selectedTableUsesKiki(state)) return;
     if (id == kTroubleOptions || id == kTroubleKeybindings) {
@@ -97,8 +95,10 @@ void handleMaintenanceCommand(AppState *state, int id) {
         chooseSelectedTableIntegration(state);
     } else if (id == kMaintainTableAuthoring) {
         showSelectedTableAuthoring(state);
-    } else if (id == kMaintainRadiumScenes) {
-        openSelectedGameRadiumScenes(state);
+    } else if (id == kMaintainRomVersions) {
+        showSelectedRomVersions(state);
+    } else if (id == kMaintainTableUpdates) {
+        showSelectedTableUpdates(state);
     } else if (id == kTroubleOpenData) {
         if (reinterpret_cast<INT_PTR>(ShellExecuteW(window, L"open",
                 state->paths.dataRoot.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) <= 32)

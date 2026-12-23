@@ -102,7 +102,6 @@ void showLaunchpad(AppState *state) {
             id == IdSimpleGallerySmaller || id == IdSimpleGalleryFit || id == IdSimpleGalleryLarger ||
             id == IdSimpleGuidedSetup || id == IdSimpleTroubleshooting ||
             id == IdSimpleUpdate ||
-            (id == kMaintainGameUpdates && selectedTable) ||
             ((id == IdSimpleRefreshGame || id == kMaintainOpenFolder || id == kMaintainOpenManual ||
               id == kMaintainDriveTables || id == kMaintainBugs) &&
              selectedSimpleTable(state)) ||
@@ -193,11 +192,6 @@ void layoutControls(AppState *state) {
                     selectedCardX, listTop,
                     addGameCardWidth, addGameCardHeight);
         roundControlWindow(state->window, IdSimpleAddGameCard, 24);
-        moveControl(state->window, kMaintainGameUpdates,
-            selectedCardX + addGameCardWidth - 84, listTop + 24, 64, 22);
-        roundControlWindow(state->window, kMaintainGameUpdates, 10);
-        SetWindowPos(GetDlgItem(state->window, kMaintainGameUpdates), HWND_TOP, 0, 0, 0, 0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         const startup_presentation::SetupActions row{width-margin-56-206, width-margin-56-206-12-44, toolbar.actionsTop};
         moveControl(state->window, IdSimpleGuidedSetup, row.setupX, row.y, row.setupWidth, row.height);
         // The region matches the painted face's radius exactly, or slivers

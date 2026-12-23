@@ -91,8 +91,6 @@ set(KIKI_APPLICATION_SHELL_SOURCES
   ../../app/CardImageSearchWindow.cpp
   ../../modules/game_import/vps/VpxDownload.cpp
   ../../app/MaintenanceCommands.cpp
-  ../../app/RadiumViewerCommands.cpp
-  ../../modules/diagnostics/radium_viewer/RadiumViewerLaunch.cpp
   ../../app/DisplayCommands.cpp
   ../../app/GameResources.cpp
   ../../app/BackglassCommands.cpp

@@ -60,11 +60,6 @@ void drawNavigation(Surface &face, UINT id, const wchar_t *caption, float w, flo
 }  // namespace
 
 void drawButton(const DRAWITEMSTRUCT *item) {
-    if (item->CtlID == kMaintainGameUpdates) {
-        auto *owner = reinterpret_cast<AppState *>(GetWindowLongPtrW(GetParent(item->hwndItem), GWLP_USERDATA));
-        paintGameUpdateButton(owner, item);
-        return;
-    }
     const bool selected = GetWindowLongPtrW(item->hwndItem, GWLP_USERDATA) != 0;
     const bool pressed = (item->itemState & ODS_SELECTED) != 0;
     const bool disabled = (item->itemState & ODS_DISABLED) != 0;

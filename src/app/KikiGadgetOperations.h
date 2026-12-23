@@ -15,11 +15,7 @@ void appendTableUpdateNotificationsMenu(AppState *state, HMENU menu);
 void toggleSelectedTableUpdateNotifications(AppState *state);
 bool hasAvailableUpdates(const AppState *state, const std::wstring &directory = {}, bool driveOnly = false);
 bool showAvailableUpdates(AppState *state, const std::wstring &directory = {}, bool driveOnly = false);
-RECT availableUpdateBadgeRect(RECT bounds, UINT dpi);
-void paintAvailableUpdateBadge(AppState *state, HDC device, RECT bounds);
-void paintGameUpdateButton(AppState *state, const DRAWITEMSTRUCT *item);
 void invalidateAvailableUpdateBadges(AppState *state);
-void invalidateGameUpdateBadges(AppState *state);
 void completeAvailableUpdate(AppState *state, native::update_availability::Kind kind,
     const std::wstring &identity, const std::wstring &revision);
 void completeDriveTableUpdates(AppState *state, const std::wstring &directory, const std::wstring &path);

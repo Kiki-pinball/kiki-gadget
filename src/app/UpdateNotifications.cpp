@@ -4,7 +4,6 @@
 #include "GameUpdates.h"
 #include "UpdateChecklist.h"
 #include "modules/updates/availability/TableMetadata.h"
-#include "modules/updates/availability/UpdateBadge.h"
 #include "modules/updates/sources/RuntimeUpdates.h"
 #include "modules/updates/sources/FeedAccess.h"
 #include "core/ProductEdition.h"
@@ -495,9 +494,8 @@ void invalidateAvailableUpdateBadges(AppState *state) {
         SetTimer(state->window,update_preview::PulseTimer,100,nullptr);
     else KillTimer(state->window,update_preview::PulseTimer);
     // Availability changes the header label layout as well as its icon.
-    for (int id : {static_cast<int>(IdSimpleUpdate), kMaintainDriveTables, kMaintainGameUpdates})
+    for (int id : {static_cast<int>(IdSimpleUpdate), kMaintainDriveTables})
         if (const auto window=GetDlgItem(state->window,id)) InvalidateRect(window,nullptr,FALSE);
-    invalidateGameUpdateBadges(state);
 }
 void serviceAvailableUpdates(AppState *state) {
     if (state->startupLoading || state->checklistOpen) return;
@@ -607,29 +605,6 @@ void completeDriveTableUpdates(AppState *state, const std::wstring &directory, c
     for (const auto &offer : offers)
         if (available::installedDriveTable(offer,directory,name,native::wide(hash)))
             completeAvailableUpdate(state,offer.kind,offer.identity,offer.revision);
-}
-RECT availableUpdateBadgeRect(RECT bounds, UINT dpi) {
-    return available::badgeRect(bounds, dpi);
-}
-void paintAvailableUpdateBadge(AppState *state, HDC dc, RECT bounds) {
-    available::paintBadge(dc,bounds,state->dpi,
-        native::tool_theme::updateBadgeForPalette(state->workbench.launchpadPalette),highContrastEnabled());
-}
-void paintGameUpdateButton(AppState *state, const DRAWITEMSTRUCT *item) {
-    const bool contrast = highContrastEnabled();
-    const auto *table = selectedSimpleTable(state);
-    const bool pending = table && hasAvailableUpdates(state, table->directory);
-    const auto colors = launchpadColors(state);
-    const auto fill = pending ? native::tool_theme::updateBadgeForPalette(state->workbench.launchpadPalette)
-                              : colors.button;
-    const auto ink = pending ? native::ui_style::color::primaryText : colors.text;
-    if (!contrast && native::ui_style::drawAction(*item, colors.group,
-            native::ui_style::surface_style::actionFill(fill, ink, item->itemState & ODS_SELECTED),
-            pending ? fill : colors.line, ink, pending)) return;
-    available::paintUpdateButton(item->hDC, item->rcItem, state->dpi, state->smallFont,
-        fill, contrast,
-        (item->itemState & ODS_SELECTED) != 0, (item->itemState & ODS_FOCUS) != 0,
-        ink);
 }
 bool showAvailableUpdates(AppState *state, const std::wstring &directory, bool driveOnly) {
     if (!state->workbench.updateNotifications) return false;

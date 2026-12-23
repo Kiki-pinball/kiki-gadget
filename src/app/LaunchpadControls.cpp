@@ -69,7 +69,6 @@ void createControls(AppState *state) {
                      dpiPixels(state->dpi, 320));
     }
     pageButton(L"", IdSimpleAddGameCard);
-    pageButton(L"Update", kMaintainGameUpdates);
     // Icon buttons on the selected-game card explain themselves on hover.
     const auto iconButton = [&](const wchar_t *tooltipText, int id) {
         HWND button = pageButton(tooltipText, id);

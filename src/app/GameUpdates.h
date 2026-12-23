@@ -2,7 +2,8 @@
 #include "KikiGadgetState.h"
 
 namespace kiki::gadget_app {
-void showGameUpdates(AppState *state);
+void showSelectedRomVersions(AppState *state);
+void showSelectedTableUpdates(AppState *state);
 void clearTableUpdates(AppState *state);
 bool gameUpdateBusy(AppState *state);
 bool offerGameAccessRepair(AppState *state, const std::wstring &error);

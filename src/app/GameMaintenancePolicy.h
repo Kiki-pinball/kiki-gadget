@@ -12,7 +12,7 @@ inline bool kikiOnlyGameCommand(int command) {
         case kMaintainMoveStorage: case kMaintainChooseRom: case kMaintainExtract: case kMaintainConfigureVpx:
         case kMaintainRepair: case kMaintainDebug: case kMaintainRuntimeOptions:
         case kMaintainVideoGstreamer: case kMaintainVideoDirect:
-        case kMaintainSpike2Serialized: case kMaintainRadiumScenes:
+        case kMaintainSpike2Serialized: case kMaintainRomVersions:
         case kMaintainTopperKiki: case kMaintainOpenManual:
             return true;
         default: return false;
@@ -24,6 +24,7 @@ inline bool gameSettingLockedDuringRom(int command) {
         case kMaintainTableType:
         case kMaintainChooseTable:
         case kMaintainAutomaticTable:
+        case kMaintainRomVersions: case kMaintainTableUpdates:
         case kMaintainDriveTables:
         case kMaintainMoveStorage: case kMaintainChooseRom:
         case kMaintainExtract:

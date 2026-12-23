@@ -121,7 +121,6 @@ bool loadSettings(const PortablePaths &paths, Settings *settings,
     settings->publisherKeyOverride =
         iniValue(paths, L"publisher_key_override");
     settings->vpxExecutable = iniValue(paths, L"vpx_executable");
-    settings->radiumViewerDirectory = iniValue(paths, L"radium_viewer_directory");
     settings->layoutEditorGadgetRoot =
         iniValue(paths, L"layout_editor_gadget_root");
     settings->tableDirectories.clear();
@@ -398,8 +397,6 @@ bool saveSettings(const PortablePaths &paths, const Settings &settings,
            writeIni(paths, L"publisher_key_override",
                     settings.publisherKeyOverride, error) &&
            writeIni(paths, L"vpx_executable", settings.vpxExecutable, error) &&
-           writeIni(paths, L"radium_viewer_directory",
-                    settings.radiumViewerDirectory, error) &&
            writeIni(paths, L"layout_editor_gadget_root",
                     settings.layoutEditorGadgetRoot, error) &&
            saveRomPresentation(paths, settings, error) &&
