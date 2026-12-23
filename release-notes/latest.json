@@ -1,11 +1,11 @@
 {
   "gadget": {
-    "version": "1.0.0-alpha9.4",
+    "version": "1.0.0-alpha9.4.1",
     "plain": [
-      "This release updates the Kiki runtime used by Gadget and the Visual Pinball plugin."
+      "Gadget now supports Foo Fighters 1.06 and King Kong 1.03 for Pro and LE. This update fixes Stern Premium and LE download selection and adds playfield layouts for the new versions."
     ],
     "technical": [
-      "This release builds Gadget and the Visual Pinball plugin against SPIKE runtime host ABI 4.",
+      "Gadget and the Visual Pinball plugin use runtime host ABI 4.",
       "Use Gadget Full on Windows. Linux and macOS builds remain experimental."
     ]
   },
@@ -19,12 +19,12 @@
     ]
   },
   "runtime": {
-    "version": "62d1b19",
+    "version": "0d044b0",
     "plain": [
-      "The base emulator supports 65 SPIKE 2 game versions."
+      "The base emulator supports 69 SPIKE 2 game versions. Star Wars LE now moves the fork ramp to the requested switch position."
     ],
     "technical": [
-      "Host ABI 4 adds per-display GPU sharing on Windows. The runtime also uses less memory for guest stacks."
+      "The new Foo Fighters and King Kong profiles include lighting and output mappings. The Star Wars LE fork motor follows the Home, Mid and Up switches."
     ]
   }
 }
