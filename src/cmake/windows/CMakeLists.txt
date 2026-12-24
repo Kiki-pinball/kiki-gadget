@@ -138,6 +138,11 @@ if(BUILD_TESTING)
   add_executable(runtime_startup_status_test "${KIKI_GADGET_SOURCE_DIR}/modules/runtime/host/RuntimeStartupStatusTest.cpp")
   target_compile_features(runtime_startup_status_test PRIVATE cxx_std_17)
   add_test(NAME runtime_startup_status COMMAND runtime_startup_status_test)
+  add_executable(display_presenter_test "${KIKI_GADGET_SOURCE_DIR}/modules/runtime/host/DisplayPresenterTest.cpp")
+  target_compile_features(display_presenter_test PRIVATE cxx_std_17)
+  target_link_options(display_presenter_test PRIVATE -static -static-libgcc -static-libstdc++)
+  add_test(NAME display_presenter COMMAND display_presenter_test)
+  set_tests_properties(display_presenter PROPERTIES TIMEOUT 20)
   set(playfield_store "${KIKI_GADGET_SOURCE_DIR}/modules/workspace/tooling")
   set(playfield_hash_sources
     "${KIKI_GADGET_SOURCE_DIR}/core/SignedUpdateHashing.cpp"

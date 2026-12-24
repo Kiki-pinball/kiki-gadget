@@ -55,6 +55,10 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wParam,
             if (usesNativeFrame(context->kind)) releaseRequestedSwitches(context);
             break;
         case WM_SHOWWINDOW:
+            if (usesNativeFrame(context->kind)) {
+                if (!wParam) detachDisplayWindow(context);
+                else InvalidateRect(window, nullptr, FALSE);
+            }
             if (wParam && context->kind == Kind::Palette) updatePaletteGame(context);
             break;
         case WM_ACTIVATE:
@@ -85,6 +89,10 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wParam,
         case WM_NCHITTEST:
             return workspaceHitTest(context, wParam, lParam);
         case WM_SIZE:
+            if (usesNativeFrame(context->kind)) {
+                detachDisplayWindow(context);
+                if (wParam != SIZE_MINIMIZED) InvalidateRect(window, nullptr, FALSE);
+            }
             layoutWindowChildren(window, [&] { layout(context); });
             return 0;
         case WM_GETMINMAXINFO: {
@@ -228,6 +236,7 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wParam,
                              kRomWindowClosedMessage, 0, 0);
             return 0;
         case WM_DESTROY:
+            detachDisplayWindow(context);
             context->romControls = false;
             context->romControlsHeight = 0;
             context->playtestAwaitingRom = false;

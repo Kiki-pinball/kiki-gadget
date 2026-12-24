@@ -4,7 +4,6 @@ namespace kiki::native::workspace {
 
 void releaseRomBackbuffer(Context *context) {
     if (!context) return;
-    context->romBackbuffer.reset();
     context->placeholderBackbuffer.reset();
 }
 

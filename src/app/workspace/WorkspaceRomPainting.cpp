@@ -26,7 +26,6 @@ unsigned secondDisplayRotation(Context *context) {
         context->secondRotation = context->owner->paths
             ? workbench::loadWindowRotation(*context->owner->paths, context->owner->scope, framed ? L"topper-display" : L"second-display", fallback) : fallback;
         context->rotationScope = identity;
-        context->rotatedSource.reset();
     }
     return context->secondRotation;
 }
@@ -50,7 +49,6 @@ void showSecondDisplayRotationMenu(Context *context, POINT position) {
         kiki::native::notice::show(context->window, error.c_str(), L"Could not save screen rotation", MB_OK | MB_ICONERROR); return;
     }
     context->secondRotation = next;
-    context->rotatedSource.reset();
     InvalidateRect(context->window, nullptr, FALSE);
 }
 
@@ -72,119 +70,159 @@ static bool completeFrame(const DisplaySnapshot &frame) {
            frame.bgra.size() / 4 == std::uint64_t(frame.width) * frame.height;
 }
 
-FramePaint paintRom(Context *context, HDC device, const RECT &bounds,
-                    const std::shared_ptr<const DisplaySnapshot> &frame) {
-    FillRect(device, &bounds,
-             reinterpret_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
-    RECT client = bounds;
-    client.bottom = std::max<LONG>(1, bounds.bottom - context->romControlsHeight);
-    if (frame && !completeFrame(*frame)) return FramePaint::Failed;
-    const bool hasFrame = bool(frame);
-    // Use the observer's cache. Painting must not claim the runtime status
-    // lane while the startup observer or the diagnostics tools are reading it.
-    const bool running = context->owner->runtime && context->owner->runtime->observedRunning();
-    if (hasFrame) {
-        if (!paintRomFrame(device, client, frame->bgra.data(),
-                           frame->width, frame->height)) return FramePaint::Failed;
-    } else if ((context->owner->playtestGameStarting && context->owner->playtestGameStarting()) ||
-               running) {
-        paintLoadingBanner(device, client);
-    } else {
-        displayPlaceholder(context, device, client, false);
+static void paintRates(HDC device, const RECT &client, const RuntimeDisplayRates &rates,
+                       UINT dpi, const ToolTheme &theme) {
+    const auto rateText = [](double rate, bool available) {
+        wchar_t text[24]{};
+        if (available) swprintf_s(text, L"%.1f", rate);
+        else wcscpy_s(text, L"--");
+        return std::wstring(text);
+    };
+    const std::wstring first =
+        L"SRC  " + rateText(rates.sourceFps, rates.sourceAvailable) +
+        L"     HOST  " + rateText(rates.hostFps, rates.hostAvailable);
+    const std::wstring second =
+        L"RENDER  " + rateText(rates.renderFps, rates.renderAvailable) +
+        L"     DRAW  " + rateText(rates.drawFps, rates.drawAvailable);
+    RECT panel{dpi_scaling::pixels(dpi, 12), dpi_scaling::pixels(dpi, 12),
+               std::min<LONG>(client.right - dpi_scaling::pixels(dpi, 12),
+                              dpi_scaling::pixels(dpi, 290)),
+               dpi_scaling::pixels(dpi, 64)};
+    ui_style::fillSurface(device, panel, theme.well, theme.edge,
+                          dpi_scaling::pixels(dpi, 2 * ui_style::surface_style::launchpad::compactCorner));
+    SetBkMode(device, TRANSPARENT);
+    SetTextColor(device, theme.text);
+    HFONT font = ui_style::createPixelFont(-dpi_scaling::pixels(dpi, ui_style::font::codePixels), FW_SEMIBOLD, ui_style::font::fixedFace);
+    HGDIOBJ oldFont = SelectObject(device, font);
+    RECT line = panel;
+    InflateRect(&line, -dpi_scaling::pixels(dpi, 12),
+                -dpi_scaling::pixels(dpi, 5));
+    line.bottom = line.top + dpi_scaling::pixels(dpi, 23);
+    DrawTextW(device, first.c_str(), -1, &line,
+              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    OffsetRect(&line, 0, dpi_scaling::pixels(dpi, 21));
+    DrawTextW(device, second.c_str(), -1, &line,
+              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    SelectObject(device, oldFont);
+    DeleteObject(font);
+}
+
+// Constructed on the UI thread. The presenter owns the scratch bitmap and
+// rotation storage and never follows a Context or reads mutable UI settings.
+struct LiveDisplay {
+    HWND window;
+    RECT bounds;
+    int controls;
+    bool showRates;
+    UINT dpi;
+    ToolTheme theme;
+    unsigned rotation;
+    std::shared_ptr<LiveTopper> surround;
+    RomBackbuffer buffer;
+    std::vector<unsigned char> rotated;
+
+    LiveDisplay(Context *context, RECT area, bool secondary)
+        : window(context->window), bounds(area), controls(context->romControlsHeight),
+          showRates(!secondary && (!context->owner->settings || context->owner->settings->showFps)),
+          dpi(dpi_scaling::forWindow(window)), theme(toolTheme(context)),
+          rotation(secondary ? secondDisplayRotation(context) : 0) {
+        const auto &topper = context->owner->liveTopper;
+        // The static LCD surround is immutable once loaded. Animated chest
+        // artwork is driven by lamp data and stays with its UI-side producer.
+        if (secondary && !context->owner->bareScreen && topper && !topper->dnd && topper->ready())
+            surround = topper;
     }
-    if (running && (!context->owner->settings || context->owner->settings->showFps)) {
-        const RuntimeDisplayRates rates =
-            context->owner->runtime->displayRates();
-        const auto rateText = [](double rate, bool available) {
-            wchar_t text[24]{};
-            if (available) swprintf_s(text, L"%.1f", rate);
-            else wcscpy_s(text, L"--");
-            return std::wstring(text);
-        };
-        const std::wstring first =
-            L"SRC  " + rateText(rates.sourceFps, rates.sourceAvailable) +
-            L"     HOST  " + rateText(rates.hostFps, rates.hostAvailable);
-        const std::wstring second =
-            L"RENDER  " + rateText(rates.renderFps, rates.renderAvailable) +
-            L"     DRAW  " + rateText(rates.drawFps, rates.drawAvailable);
-        RECT panel{scaled(context->window, 12), scaled(context->window, 12),
-                   std::min<LONG>(client.right - scaled(context->window, 12),
-                                  scaled(context->window, 290)),
-                   scaled(context->window, 64)};
-        const auto theme = toolTheme(context);
-        ui_style::fillSurface(device, panel, theme.well, theme.edge,
-                              scaled(context->window, 2 * ui_style::surface_style::launchpad::compactCorner));
-        SetBkMode(device, TRANSPARENT);
-        SetTextColor(device, theme.text);
-        HFONT font = ui_style::createPixelFont(-scaled(context->window, ui_style::font::codePixels), FW_SEMIBOLD, ui_style::font::fixedFace);
-        HGDIOBJ oldFont = SelectObject(device, font);
-        RECT line = panel;
-        InflateRect(&line, -scaled(context->window, 12),
-                    -scaled(context->window, 5));
-        line.bottom = line.top + scaled(context->window, 23);
-        DrawTextW(device, first.c_str(), -1, &line,
-                  DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-        OffsetRect(&line, 0, scaled(context->window, 21));
-        DrawTextW(device, second.c_str(), -1, &line,
-                  DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-        SelectObject(device, oldFont);
-        DeleteObject(font);
-    }
-    if (hasFrame) {
-        const auto banner = context->owner->runtime->startupBanner();
-        if (banner != startup::Banner::Initializing) return FramePaint::Ready;
+
+    bool compose(HDC device, const DisplaySnapshot &frame, const RuntimeDisplayRates &rates,
+                 startup::Banner banner) {
+        if (!completeFrame(frame)) return false;
+        const auto black = reinterpret_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));
+        FillRect(device, &bounds, black);
+        RECT client = bounds;
+        client.bottom = std::max<LONG>(1, bounds.bottom - controls);
+        if (surround) {
+            if (!surround->paint(device, bounds, client)) return false;
+            FillRect(device, &client, black);
+        }
+        const auto *pixels = frame.bgra.data();
+        if (rotation) {
+            rotateRomFrame(frame.bgra, frame.width, frame.height, rotation, rotated);
+            if (rotated.empty()) return false;
+            pixels = rotated.data();
+        }
+        if (!paintRomFrame(device, client, pixels, rotation % 180 ? frame.height : frame.width,
+                           rotation % 180 ? frame.width : frame.height)) return false;
+        if (showRates) paintRates(device, client, rates, dpi, theme);
+        if (banner != startup::Banner::Initializing) return true;
         RECT display = client;
-        const double scale = std::min(double(client.right - client.left) / frame->width,
-                                      double(client.bottom - client.top) / frame->height);
-        const LONG width = static_cast<LONG>(frame->width * scale);
-        const LONG height = static_cast<LONG>(frame->height * scale);
+        const double scale = std::min(double(client.right - client.left) / frame.width,
+                                      double(client.bottom - client.top) / frame.height);
+        const LONG width = static_cast<LONG>(frame.width * scale);
+        const LONG height = static_cast<LONG>(frame.height * scale);
         display.left += ((client.right - client.left) - width) / 2;
         display.top += ((client.bottom - client.top) - height) / 2;
         display.right = display.left + width; display.bottom = display.top + height;
         paintStartupBanner(device, display, banner);
+        return true;
     }
-    return hasFrame ? FramePaint::Ready : FramePaint::Placeholder;
-}
 
-// Presentation rotation belongs to this window. Preserve the original source
-// for other consumers, including VPX table surfaces.
-FramePaint paintSecondDisplay(Context *context, HDC device, const RECT &bounds,
-                              const std::shared_ptr<const DisplaySnapshot> &frame) {
+    bool draw(const DisplaySnapshot &frame, const RuntimeDisplayRates &rates, startup::Banner banner) {
+        // Use a common DC only for this draw and release it on the same
+        // thread. Never send a synchronous message to the window owner.
+        if (!IsWindowVisible(window) || IsIconic(window)) return false;
+        HDC device = GetDCEx(window, nullptr, DCX_CACHE | DCX_CLIPCHILDREN | DCX_CLIPSIBLINGS);
+        if (!device) return false;
+        struct Release {
+            HWND window;
+            HDC dc;
+            ~Release() { ReleaseDC(window, dc); }
+        } release{window, device};
+        HDC target = buffer.acquire(device, bounds);
+        return target && compose(target, frame, rates, banner) &&
+               BitBlt(device, 0, 0, bounds.right, bounds.bottom, target, 0, 0, SRCCOPY) && GdiFlush();
+    }
+};
+
+bool paintDisplayWindow(Context *context, HDC device, const RECT &bounds) {
+    auto *owner = context->owner;
+    auto *runtime = owner->runtime;
+    const bool secondary = context->kind == Kind::SecondDisplay;
+    const bool running = runtime && runtime->observedRunning();
+    const auto frame = !runtime ? nullptr : secondary
+        ? runtime->secondaryDisplaySnapshot() : runtime->displaySnapshot();
+    const auto &topper = owner->liveTopper;
+    const bool artwork = secondary && running && !owner->bareScreen && topper && topper->ready();
+    if (frame && !(artwork && topper->dnd)) {
+        auto view = std::make_shared<LiveDisplay>(context, bounds, secondary);
+        context->placeholderBackbuffer.reset();
+        if (running && runtime->bindDisplay(secondary,
+                [view](const DisplaySnapshot &image, const RuntimeDisplayRates &rates,
+                       startup::Banner banner) { return view->draw(image, rates, banner); }))
+            return true;
+        // Keep the window usable if Windows cannot start the presenter.
+        HDC target = view->buffer.acquire(device, bounds);
+        if (!target || !view->compose(target, *frame, runtime->displayRates(),
+                secondary ? startup::Banner::Hidden : runtime->startupBanner())) return false;
+        if (!BitBlt(device, 0, 0, bounds.right, bounds.bottom, target, 0, 0, SRCCOPY)) return false;
+        if (!secondary) runtime->noteDisplayPainted();
+        return true;
+    }
+
+    HDC target = context->placeholderBackbuffer.acquire(device, bounds);
+    if (!target) return false;
+    FillRect(target, &bounds, reinterpret_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
     RECT client = bounds;
-    FillRect(device, &client,
-             reinterpret_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
-    const auto &topper = context->owner->liveTopper;
-    const bool running = context->owner->runtime && context->owner->runtime->observedRunning();
-    if (!context->owner->bareScreen && topper && topper->ready() && running) {
-        if (!topper->paint(device, bounds, client)) return FramePaint::Failed;
-        if (topper->dnd || !frame) return FramePaint::Ready;
-        FillRect(device, &client, reinterpret_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
-    }
-    if (frame && !completeFrame(*frame)) return FramePaint::Failed;
-    const bool hasFrame = bool(frame);
-    if (hasFrame) {
-        const unsigned rotation = secondDisplayRotation(context);
-        if (!rotation) {
-            if (!paintRomFrame(device, client, frame->bgra.data(), frame->width, frame->height))
-                return FramePaint::Failed;
-        } else {
-            if (context->rotatedSource != frame || context->appliedRotation != rotation) {
-                rotateRomFrame(frame->bgra, frame->width, frame->height, rotation, context->rotatedPixels);
-                context->rotatedSource = frame; context->appliedRotation = rotation;
-            }
-            if (context->rotatedPixels.empty() ||
-                !paintRomFrame(device, client, context->rotatedPixels.data(),
-                               rotation % 180 ? frame->height : frame->width,
-                               rotation % 180 ? frame->width : frame->height))
-                return FramePaint::Failed;
-        }
-    } else if ((context->owner->playtestGameStarting && context->owner->playtestGameStarting()) ||
-               running) {
-        paintLoadingBanner(device, client);
+    client.bottom = std::max<LONG>(1, bounds.bottom - context->romControlsHeight);
+    if (artwork) {
+        if (!topper->paint(target, bounds, client)) return false;
+    } else if (running || (owner->playtestGameStarting && owner->playtestGameStarting())) {
+        paintLoadingBanner(target, client);
     } else {
-        displayPlaceholder(context, device, client, true);
+        displayPlaceholder(context, target, client, secondary);
     }
-    return hasFrame ? FramePaint::Ready : FramePaint::Placeholder;
+    if (!secondary && running && (!owner->settings || owner->settings->showFps))
+        paintRates(target, client, runtime->displayRates(), dpi_scaling::forWindow(context->window), toolTheme(context));
+    return BitBlt(device, 0, 0, bounds.right, bounds.bottom, target, 0, 0, SRCCOPY) != FALSE;
 }
 
 }  // namespace kiki::native::workspace

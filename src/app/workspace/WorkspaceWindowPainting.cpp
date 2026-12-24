@@ -2,6 +2,11 @@
 
 namespace kiki::native::workspace {
 
+void detachDisplayWindow(Context *context) {
+    if (usesNativeFrame(context->kind) && context->owner->runtime)
+        context->owner->runtime->detachDisplay(context->kind == Kind::SecondDisplay);
+}
+
 void paintWorkspaceWindow(Context *context) {
     HWND window = context->window;
     if (!usesNativeFrame(context->kind)) {
@@ -11,34 +16,18 @@ void paintWorkspaceWindow(Context *context) {
             });
         return;
     }
+    // WM_PAINT supplies a new target on exposure, resize or option changes.
+    // Normal frame delivery never waits for the UI message queue.
+    detachDisplayWindow(context);
     PAINTSTRUCT paint{};
     HDC device = BeginPaint(window, &paint);
     RECT client{};
     GetClientRect(window, &client);
-    // Never clear the live DC between frames. A failed allocation or copy
-    // leaves the last picture in place and retries on a later workspace tick.
-    const bool visible = client.right > 0 && client.bottom > 0;
-    FramePaint result = FramePaint::Failed;
-    bool presented = false;
-    // Choose the surface and paint from the same snapshot, even if a first
-    // frame arrives while drawing the loading screen.
-    const bool secondary = context->kind == Kind::SecondDisplay;
-    auto *runtime = context->owner->runtime;
-    const auto frame = !runtime ? nullptr : secondary
-        ? runtime->secondaryDisplaySnapshot() : runtime->displaySnapshot();
-    auto &buffer = frame ? context->romBackbuffer : context->placeholderBackbuffer;
-    if (HDC target = visible ? buffer.acquire(device, client) : nullptr) {
-        result = secondary ? paintSecondDisplay(context, target, client, frame)
-                           : paintRom(context, target, client, frame);
-        if (result != FramePaint::Failed)
-            presented = BitBlt(device, 0, 0, client.right, client.bottom,
-                               target, 0, 0, SRCCOPY) != FALSE;
-        if (presented && frame) context->placeholderBackbuffer.reset();
-    }
+    const bool visible = client.right > 0 && client.bottom > 0 &&
+                         IsWindowVisible(window) && !IsIconic(window);
+    const bool ready = visible && device && paintDisplayWindow(context, device, client);
     EndPaint(window, &paint);
-    context->nextFrameRetry = visible && !presented ? GetTickCount64() + 100 : 0;
-    if (presented && result == FramePaint::Ready && context->kind == Kind::Rom && context->owner->runtime)
-        context->owner->runtime->noteDisplayPainted();
+    context->nextFrameRetry = visible && !ready ? GetTickCount64() + 100 : 0;
 }
 
 }  // namespace kiki::native::workspace

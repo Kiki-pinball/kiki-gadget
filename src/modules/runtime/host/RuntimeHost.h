@@ -11,6 +11,7 @@
 #include "../sessions/SwitchHistory.h"
 
 #include "RuntimeFrames.h"
+#include "DisplayPresenter.h"
 #include "DndTopperMotor.h"
 
 #include <array>
@@ -184,8 +185,11 @@ public:
     bool switchDiagnosticsAvailable(const std::wstring &manualId,
                                     std::wstring *error = nullptr) const;
     bool pollPrimaryDisplay();
-    void setDisplayWake(std::function<bool()> post);
-    bool consumeDisplayWake();
+    using DisplayTarget = std::function<bool(const DisplaySnapshot &, const RuntimeDisplayRates &,
+                                             startup::Banner)>;
+    bool bindDisplay(bool secondary, DisplayTarget draw);
+    void detachDisplay(bool secondary) { presenter_.detach(secondary); }
+    bool presenting(bool secondary) const { return presenter_.active(secondary); }
     std::shared_ptr<const DisplaySnapshot> displaySnapshot() const;
     std::vector<std::shared_ptr<const DisplaySnapshot>> displaySnapshots() const;
     /* A title's second physical display (Star Wars LE 2017's playfield LCD,
@@ -279,8 +283,7 @@ private:
     DisplayBuffers rawDisplay_;
     std::shared_ptr<const DisplaySnapshot> secondaryDisplay_;
     DisplayBuffers rawSecondaryDisplay_;
-    std::function<bool()> postDisplayWake_;
-    bool displayWakePending_ = false;
+    DisplayPresenter presenter_;
     std::array<std::uint8_t, 1024> lampValues_{};
     bool topperFitted_ = false;
     std::array<std::uint8_t, 1024> giValues_{};

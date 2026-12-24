@@ -111,12 +111,10 @@ struct Windows::Impl : DiagnosticsHost {
         HWND window = nullptr;
         HBRUSH background = nullptr;
         HBRUSH edit = nullptr;
-        RomBackbuffer romBackbuffer, placeholderBackbuffer;
+        RomBackbuffer placeholderBackbuffer;
         ULONGLONG nextFrameRetry = 0;
         std::wstring rotationScope;
-        unsigned secondRotation = 0, appliedRotation = 0;
-        std::shared_ptr<const DisplaySnapshot> rotatedSource;
-        std::vector<unsigned char> rotatedPixels;
+        unsigned secondRotation = 0;
         std::vector<RuntimeSwitchState> switchRows;
         HWND fpsTooltip = nullptr;
         std::wstring switchStatus;

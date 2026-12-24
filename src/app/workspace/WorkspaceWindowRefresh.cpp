@@ -3,41 +3,33 @@
 
 namespace kiki::native::workspace {
 
-// Present only the window with new pixels. Waiting for WM_PAINT behind a
-// diagnostics request can starve both the game frame and its controls.
-static void present(Context *context, bool changed, bool immediate = true) {
+// The UI paints placeholders, exposure changes and non-ROM artwork. Once a
+// live window is bound the presenter drives its frames independently.
+static void present(Context *context, bool changed) {
     const HWND window = context->window;
     if (!window || !IsWindowVisible(window) || IsIconic(window)) return;
     if (context->nextFrameRetry && GetTickCount64() < context->nextFrameRetry) return;
     if (changed || context->nextFrameRetry) InvalidateRect(window, nullptr, FALSE);
-    if (immediate && GetUpdateRect(window, nullptr, FALSE)) UpdateWindow(window);
+    if (GetUpdateRect(window, nullptr, FALSE)) UpdateWindow(window);
 }
 
 void Windows::presentPrimary() {
     if (impl_) present(impl_->context(Kind::Rom), true);
 }
 
-static void presentSecondary(Windows::Impl *owner, bool immediate) {
+static void presentSecondary(Windows::Impl *owner) {
     auto *second = owner->context(Kind::SecondDisplay);
     if (!second->window || !IsWindowVisible(second->window) || IsIconic(second->window)) return;
     const auto &topper = owner->liveTopper;
     bool changed = false;
-    if (!(topper && topper->dnd && owner->liveTopperReady)) {
+    if (!(owner->runtime && owner->runtime->presenting(true)) &&
+        !(topper && topper->dnd && owner->liveTopperReady && !owner->bareScreen)) {
         const auto frame = owner->runtime ? owner->runtime->secondaryDisplaySnapshot() : nullptr;
         const auto sequence = frame ? frame->sequence : 0;
         changed = second->lastSecondarySequence != sequence;
         second->lastSecondarySequence = sequence;
     }
-    present(second, changed, immediate);
-}
-
-void Windows::displayReady() {
-    if (!impl_ || !impl_->runtime || !impl_->runtime->consumeDisplayWake()) return;
-    // Let Windows coalesce WM_PAINT and service input first. The ordinary
-    // timer still flushes pending paints, retries and startup banner changes.
-    if (impl_->runtime->pollPrimaryDisplay())
-        present(impl_->context(Kind::Rom), true, false);
-    presentSecondary(impl_.get(), false);
+    present(second, changed);
 }
 
 void Windows::refresh(bool displayChanged) {
@@ -140,7 +132,7 @@ void Windows::refresh(bool displayChanged) {
             impl_->showAutomatically(Kind::SecondDisplay);
         }
     }
-    presentSecondary(impl_.get(), true);
+    presentSecondary(impl_.get());
     const remote::Snapshot remoteState = impl_->remoteSession
         ? impl_->remoteSession->connectionState() : remote::Snapshot{};
     const bool attachmentChanged = remoteState.connected != impl_->wasAttached ||
@@ -155,6 +147,8 @@ void Windows::refresh(bool displayChanged) {
     if (paletteChanged) impl_->lastPalette = palette;
     for (auto &context : impl_->contexts)
         if (context.window && IsWindowVisible(context.window)) {
+            if (paletteChanged && usesNativeFrame(context.kind))
+                InvalidateRect(context.window, nullptr, FALSE);
             if (paletteChanged && !usesNativeFrame(context.kind)) {
                 refreshThemeBrushes(&context);
                 applyToolChrome(&context);

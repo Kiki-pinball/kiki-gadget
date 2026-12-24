@@ -21,7 +21,6 @@ namespace kiki::native::workspace {
 constexpr UINT kRomWindowClosedMessage = WM_APP + 20;
 constexpr UINT kManagedVpxLaunchMessage = WM_APP + 21;
 constexpr UINT kOpenLogsMessage = WM_APP + 23;
-constexpr UINT kDisplayReadyMessage = WM_APP + 26;
 enum class ToolWindow {
     Switches,
     Lights,
@@ -95,7 +94,6 @@ public:
     const wchar_t *secondScreenAction() const;
     void toggleSecondScreen();
     void presentPrimary();
-    void displayReady();
     void refresh(bool displayChanged = false);
     void releaseSwitches();
     void handleSwitchBinding(const std::wstring &binding);

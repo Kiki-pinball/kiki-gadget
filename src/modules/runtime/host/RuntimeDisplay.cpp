@@ -104,17 +104,25 @@ bool RuntimeHost::acquireSecondaryDisplayFrame() {
     return true;
 }
 
-void RuntimeHost::setDisplayWake(std::function<bool()> post) {
-    std::lock_guard<std::mutex> guard(displayMutex_);
-    postDisplayWake_ = std::move(post);
-    displayWakePending_ = false;
-}
-
-bool RuntimeHost::consumeDisplayWake() {
-    std::lock_guard<std::mutex> guard(displayMutex_);
-    const bool pending = displayWakePending_;
-    displayWakePending_ = false;
-    return pending;
+bool RuntimeHost::bindDisplay(bool secondary, DisplayTarget draw) {
+    // stopDisplayAcquisition joins the presenter before the session, frame
+    // counters or a system module can be reset. No UI object is polled here.
+    return presenter_.bind(secondary, [this, secondary, draw = std::move(draw),
+            last = uint64_t{}, painted = false, previous = startup::Banner::Hidden,
+            nextStats = ULONGLONG{}]() mutable {
+        if (!secondary && system_ && GetTickCount64() >= nextStats) {
+            sampleDisplayRates();
+            nextStats = GetTickCount64() + 100;
+        }
+        const auto frame = secondary ? secondaryDisplaySnapshot() : displaySnapshot();
+        const auto banner = secondary ? startup::Banner::Hidden : startupBanner();
+        if (!frame || (painted && frame->sequence == last && banner == previous)) return;
+        if (!draw(*frame, secondary ? RuntimeDisplayRates{} : displayRates(), banner)) return;
+        if (!secondary) noteDisplayPainted();
+        last = frame->sequence;
+        previous = banner;
+        painted = true;
+    }, system_ != nullptr);
 }
 
 void RuntimeHost::startDisplayAcquisition() {
@@ -131,13 +139,7 @@ void RuntimeHost::startDisplayAcquisition() {
                 secondary = acquireSecondaryDisplayFrame();
                 if (rawSecondaryDisplay_.pixels.empty()) nextProbe = now + 100;
             }
-            if (primary || secondary) {
-                // One queued wake covers both screens. No pixel pointers or
-                // session objects cross the window message queue.
-                std::lock_guard<std::mutex> guard(displayMutex_);
-                if (postDisplayWake_ && !displayWakePending_)
-                    displayWakePending_ = postDisplayWake_();
-            }
+            if (primary || secondary) presenter_.notify();
             if (now >= nextStats) {
                 sampleDisplayRates();
                 nextStats = now + 100;
@@ -150,11 +152,11 @@ void RuntimeHost::startDisplayAcquisition() {
 void RuntimeHost::stopDisplayAcquisition() {
     displayAcquisitionRunning_.store(false);
     if (displayThread_.joinable()) displayThread_.join();
-    std::lock_guard<std::mutex> guard(displayMutex_);
-    displayWakePending_ = false;
+    presenter_.stop();
 }
 
 bool RuntimeHost::pollPrimaryDisplay() {
+    if (presenting(false)) return false;
     const auto banner = startupBanner();
     const bool bannerChanged = banner != observedStartupBanner_;
     observedStartupBanner_ = banner;
