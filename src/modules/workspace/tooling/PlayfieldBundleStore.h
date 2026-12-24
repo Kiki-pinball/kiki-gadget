@@ -20,10 +20,16 @@ public:
     virtual ~Provider() = default;
     // The game-model ids that have a bundle, e.g. "DEADPOOL_PRO".
     virtual std::vector<std::string> models() const = 0;
+    // A picker hint only. Never open a library of archives to build a menu.
+    virtual bool hasFirmware(const std::string &) const { return false; }
     // Read one file within a model, e.g. "layout.json" or
     // "artwork/assets/nuk/images/test/x.png". Returns false when absent.
     virtual bool read(const std::string &model, const std::string &relative,
                       std::string *bytes) const = 0;
+    // An explicit recovery request bypasses a broken local override without
+    // deleting or replacing the user's file.
+    virtual bool readDrawing(const std::string &model, const std::string &relative,
+                             std::string *bytes) const { return read(model, relative, bytes); }
     // Ordinary layouts only need the PNG signature and dimensions for the
     // picker. Keep providers that authenticate downloaded bytes on read().
     virtual bool artworkHeader(const std::string &model, const std::string &relative,
@@ -63,6 +69,10 @@ public:
     bool artworkHeader(const std::string &model, const std::string &relative,
                        std::string *header) const override;
     const std::wstring &overrideRoot() const { return overrideRoot_; }
+    bool readDrawing(const std::string &model, const std::string &relative,
+                     std::string *bytes) const override {
+        return base_->readDrawing(model, relative, bytes);
+    }
 
 private:
     std::unique_ptr<Provider> ownedBase_;
@@ -94,7 +104,7 @@ public:
     std::optional<std::string> bundleJson(const std::string &model) const;
     // GET /api/artwork?game=MODEL&overlay=N ; the PNG bytes, or empty.
     std::optional<std::string> artworkBytes(const std::string &model,
-                                            int overlayIndex) const;
+                                            int overlayIndex, bool manualOnly = false) const;
     // POST /api/save body. Returns the machine result; the caller renders it.
     SaveResult save(const std::string &model, const std::string &requestBody);
 

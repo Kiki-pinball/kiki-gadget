@@ -8,6 +8,7 @@
 namespace kiki::native::card {
 inline constexpr CardFormat additional{};
 inline constexpr bool hasReader = false;
+inline constexpr std::string_view additionalPlayfield(std::string_view) { return {}; }
 }  // namespace kiki::native::card
 
 namespace kiki::native::linked {

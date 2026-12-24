@@ -1,0 +1,39 @@
+{
+  "game_id": "JAMES_BOND_PRO",
+  "title": "James Bond 007",
+  "edition": "Pro",
+  "platform": "spike2",
+  "profile_id": "JAMES_BOND_PRO/1.06.0",
+  "kiki_layout": "systems/spike2/src/games/spike2/JAMES_BOND_PRO/1.06.0/ui_profile_firmware.json",
+  "artwork": {
+    "playfield.png": "firmware:assets/nuk/images/Test/bond_pro_playfield.png"
+  },
+  "device_keys": "address",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2022/12/JamesBond007_Pro_web.pdf",
+  "manual_bytes": 9617410,
+  "manual_sha256": "52abe6c2d21ab5c37632d37d5b76afc5fa21ff7e2c2dcd28dcd7b8be5f9ce3e2",
+  "manual_pages": {
+    "drivers": 13,
+    "switches": 17,
+    "lamps": 22,
+    "artwork": 37
+  },
+  "drawings": {
+    "playfield.png": {
+      "width": 567,
+      "height": 1262,
+      "input": [
+        700,
+        1200
+      ],
+      "pixels": [
+        4697143,
+        184018
+      ],
+      "left": 51,
+      "top": -31,
+      "pad": true,
+      "sha256": "151ca5ed167461403ffe362006e5fc66f563228666471403bf3cced4b25fbff2"
+    }
+  }
+}

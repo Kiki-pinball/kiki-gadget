@@ -7,7 +7,47 @@
   "kiki_layout": "systems/spike2/src/games/spike2/KING_KONG_PRO/1.03.0/ui_profile_firmware.json",
   "synced_at": "2026-12-22",
   "artwork": {
-    "assets/nuk/images/TestMode/Rodeo_PRO_Service_Playfield_Wireframe_300dpi_cropped.png": "firmware:assets/nuk/images/TestMode/Rodeo_PRO_Service_Playfield_Wireframe_300dpi_cropped.png"
+    "assets/nuk/images/TestMode/Rodeo_PRO_Service_Playfield_Wireframe_300dpi_cropped.png": "firmware:assets/nuk/images/TestMode/Rodeo_PRO_Service_Playfield_Wireframe_300dpi_cropped.png",
+    "assets/nuk/images/System/TestMode/spike_2_cabinet_front_cropped.png": "firmware:assets/nuk/images/System/TestMode/spike_2_cabinet_front_cropped.png",
+    "assets/nuk/images/System/TestMode/spike_2_speaker_panel_cropped.png": "firmware:assets/nuk/images/System/TestMode/spike_2_speaker_panel_cropped.png",
+    "assets/nuk/images/TestMode/Rodeo_PRO_Service_Backpanel_Wireframe_300dpi_cropped.png": "firmware:assets/nuk/images/TestMode/Rodeo_PRO_Service_Backpanel_Wireframe_300dpi_cropped.png",
+    "assets/nuk/images/System/TestMode/cpu_board_from_manual_cropped.png": "firmware:assets/nuk/images/System/TestMode/cpu_board_from_manual_cropped.png",
+    "assets/nuk/images/System/TestMode/chuck_buttons_cropped.png": "firmware:assets/nuk/images/System/TestMode/chuck_buttons_cropped.png"
   },
-  "device_keys": "manual"
+  "device_keys": "manual",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2025/05/KingKong_Pro_web.pdf",
+  "manual_bytes": 11723254,
+  "manual_sha256": "9cf4b2e1b2edf8e61fd665fb0f7c56b84913dd5e37f00ea393d18f3f47e4299e",
+  "manual_pages": {
+    "drivers": 16,
+    "switches": 20,
+    "lamps": 26,
+    "artwork": 42
+  },
+  "drawings": {
+    "playfield.png": {
+      "width": 582,
+      "height": 1267,
+      "input": [
+        577,
+        1255
+      ],
+      "pixels": [
+        11190545,
+        118344
+      ],
+      "left": -4,
+      "top": 2,
+      "pad": true,
+      "sha256": "43e1dc3ccaab622ac960400d83c644c201f448e34128bee24e660f018be2a8e2",
+      "image": "assets/nuk/images/TestMode/Rodeo_PRO_Service_Playfield_Wireframe_300dpi_cropped.png"
+    }
+  },
+  "surface_labels": {
+    "assets/nuk/images/System/TestMode/spike_2_cabinet_front_cropped.png": "Cabinet front",
+    "assets/nuk/images/System/TestMode/spike_2_speaker_panel_cropped.png": "Speaker panel",
+    "assets/nuk/images/TestMode/Rodeo_PRO_Service_Backpanel_Wireframe_300dpi_cropped.png": "Back panel",
+    "assets/nuk/images/System/TestMode/cpu_board_from_manual_cropped.png": "CPU board",
+    "assets/nuk/images/System/TestMode/chuck_buttons_cropped.png": "Service buttons"
+  }
 }

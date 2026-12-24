@@ -53,6 +53,60 @@ void writeFile(const fs::path &path, const std::string &bytes) {
             "write extracted fixture");
 }
 
+void checkSavedDefaults(const fs::path &root) {
+    const auto builtIn = root / "defaults";
+    const auto local = root / "local";
+    constexpr auto model = "TEST_LE";
+    const auto map = local / model / "layout.json";
+    const auto inventory = local / model / "inventory.json";
+    const std::string old = R"({ "overlays": [{"image":"playfield.png","devices":{"switches":{"A":[0.1,0.2]}}}] })";
+    const std::string devices = R"({"switches":[{"address":"A"},{"address":"B"}]})";
+    const std::string updated = R"({"overlays":[
+        {"image":"playfield.png","devices":{"switches":{"A":[0.1,0.2],"B":[0.3,0.4]}}}],
+        "extends_default_sha256":"904da7f11e5e23c4ae59ac66a2731a36ae662837fc8f9019d55bf4be37abc916"})";
+    writeFile(builtIn / model / "inventory.json", devices);
+    writeFile(builtIn / model / "layout.json", updated);
+    writeFile(map, old);
+    pb::DirectoryProvider defaults(builtIn.wstring()), disk(local.wstring());
+    pb::OverlayProvider overlay(&defaults, local.wstring());
+    pb::Store store(&overlay, local.wstring());
+    std::string bytes;
+    require(overlay.read(model, "layout.json", &bytes) && bytes == updated,
+            "recognize an exact old layout despite key order and spacing");
+    require(disk.read(model, "layout.json", &bytes) && bytes == old,
+            "viewing additions never rewrites an old copy");
+    writeFile(inventory, R"({"switches":[{"address":"different"}]})");
+    require(overlay.read(model, "layout.json", &bytes) && bytes == old, "respect changed wiring");
+    writeFile(inventory, devices);
+    for (const auto &positions : {R"({"A":[0.5,0.2]})", R"({})"}) {
+        const auto edited = std::string(R"({"overlays":[{"image":"playfield.png","devices":{"switches":)") +
+                            positions + "}}]}";
+        writeFile(map, edited);
+        require(overlay.read(model, "layout.json", &bytes) && bytes == edited,
+                "a moved or deleted marker keeps the complete saved layout authoritative");
+    }
+    writeFile(map, old);
+    const auto result = store.save(model, R"({"overlays":[{"index":0,"devices":{"switches":{"A":[0.1,0.2]}}}]})");
+    require(result.ok && result.changed && overlay.read(model, "layout.json", &bytes) &&
+            bytes.find("\"B\"") == std::string::npos, "a removed addition stays removed after reopening");
+
+    // The original source only knows the main drawing. A matching updated
+    // layout can reference a new upper surface without editing that source.
+    writeFile(map, old);
+    auto expanded = updated;
+    expanded.insert(expanded.find("}],") + 1, R"(,{"image":"upper.png","devices":{}})");
+    writeFile(builtIn / model / "layout.json", expanded);
+    writeFile(builtIn / model / "source.json",
+        R"({"artwork":{"playfield.png":"playfield.png","upper.png":"upper.png"},"drawings":{"upper.png":{"width":100,"height":50}}})");
+    writeFile(builtIn / model / "artwork/upper.png", png());
+    writeFile(local / model / "source.json", R"({"artwork":{"playfield.png":"playfield.png"}})");
+    require(store.artworkBytes(model, 1) == png(), "inherit upper drawing for the matching layout");
+    writeFile(map, R"({"overlays":[{"image":"playfield.png","devices":{}}]})");
+    const auto body = store.bundleJson(model);
+    require(body && body->find("upper.png") == std::string::npos && !store.artworkBytes(model, 1),
+            "do not introduce an upper surface into a customized main-only layout");
+}
+
 void writeSet(const fs::path &path, const std::string &artwork) {
     std::wstring error;
     Writer writer;
@@ -122,6 +176,9 @@ void checkRealRomSet(const fs::path &game, const fs::path &defaults) {
                 profile == id && !layout.lamps.empty() &&
                 !layout.switches.empty() && !layout.drivers.empty(),
                 "load real 1.03.0 service layout");
+        for (size_t i = 1; i < layout.overlays.size(); ++i)
+            require(store.artworkBytes(model, static_cast<int>(i)).has_value(),
+                    "load the matching secondary service panel");
     }
     std::puts("Real King Kong 1.03.0 LE/Pro ROM-set layouts and artwork: ok");
 }
@@ -131,10 +188,12 @@ void checkRealRomSet(const fs::path &game, const fs::path &defaults) {
 int main(int argc, char **argv) {
     try {
         Fixture fixture;
+        checkSavedDefaults(fixture.root / "saved-defaults");
         const auto first = fixture.root / "first.zip";
         const auto second = fixture.root / "second.zip";
         writeSet(first, png());
         writeSet(second, png() + "-new");
+        writeFile(fixture.root / kMember, png() + "-unrelated-loose-file");
 
         std::vector<std::uint8_t> direct;
         std::uint64_t directBytes = 0;
@@ -152,12 +211,62 @@ int main(int argc, char **argv) {
         require(selected->read("KING_KONG_LE", kFirmware, &provided) &&
                 provided == png(), "direct provider read");
         for (const auto &[profile, model] : {
+                std::pair{L"FOO_FIGHTERS_PRO", "FOO_FIGHTERS_PRO"},
+                std::pair{L"DEADPOOL_LE/0.0.1", "DEADPOOL_LE"},
+                std::pair{L"DEADPOOL_LE/1.16.0", "DEADPOOL_LE"},
+                std::pair{L"DEADPOOL_LE/99.1.0", "DEADPOOL_LE"},
+                std::pair{L"DEADPOOL_PRO/1.16.0", "DEADPOOL_PRO"},
                 std::pair{L"FOO_FIGHTERS_LE/1.06.0", "FOO_FIGHTERS_LE"},
                 std::pair{L"FOO_FIGHTERS_PRO/1.06.0", "FOO_FIGHTERS_PRO"},
                 std::pair{L"KING_KONG_LE/1.03.0", "KING_KONG_LE"},
                 std::pair{L"KING_KONG_PRO/1.03.0", "KING_KONG_PRO"}})
             require(pb::modelForProfile(profile) == model,
                     "new profile maps to its shared model");
+        kiki::native::rom_launch::ProfileInventory catalog{
+            {L"GUARDIANS_PRO/1.15.0", L"1.15.0", L"guardians", L"spike2"},
+            {L"GUARDIANS_PRO/1.16.0", L"1.16.0", L"guardians", L"spike2"},
+            {L"GUARDIANS_LE/1.15.0", L"1.15.0", L"guardians_le", L"spike2"}};
+        require(pb::modelForGame(L"guardians/9.00.0", L"spike2", catalog) == "GUARDIANS_PRO" &&
+                pb::modelForGame(L"guardians", L"spike2", catalog) == "GUARDIANS_PRO" &&
+                pb::modelForGame(L"turtles_le", L"spike2", {}) == "TMNT_LE" &&
+                pb::modelForGame(L"star_wars_elg", L"spike2", {}) == "STAR_WARS_ELG" &&
+                pb::modelForGame(L"foo_fighters_pro", L"spike2", {}) == "FOO_FIGHTERS_PRO" &&
+                pb::modelForGame(L"../other", L"", catalog).empty(),
+                "use unambiguous directory or inspected game without needing a release profile");
+        catalog.push_back({L"GUARDIANS_LE/2.00.0", L"2.00.0", L"guardians", L"spike2"});
+        require(pb::modelForGame(L"guardians", L"spike2", catalog).empty() &&
+                pb::modelForGame(L"GUARDIANS_LE", L"spike2", catalog) == "GUARDIANS_LE",
+                "ambiguous aliases never choose an edition");
+
+        const auto defaults = fixture.root / "built-in";
+        const auto overrides = fixture.root / "overrides";
+        const auto model = "DEADPOOL_LE";
+        writeFile(defaults / model / "source.json",
+                  R"({"title":"Deadpool","edition":"LE","artwork":{"playfield.png":"playfield.png"},"drawings":{"playfield.png":{}}})");
+        writeFile(defaults / model / "inventory.json", "{}");
+        writeFile(defaults / model / "layout.json",
+                  R"({"overlays":[{"image":"playfield.png","devices":{"switches":{"A":[0.1,0.2]}}}]})");
+        writeFile(defaults / model / "artwork/playfield.png", png() + "-verified");
+        writeFile(overrides / model / "source.json", R"({"artwork":{"playfield.png":"playfield.png"}})");
+        writeFile(overrides / model / "artwork/playfield.png", png() + "-user");
+        pb::DirectoryProvider base(defaults.wstring());
+        pb::OverlayProvider layered(&base, overrides.wstring());
+        pb::Store saved(&layered, overrides.wstring());
+        json::Value session;
+        require(json::parse(saved.sessionJson(), &session), "read inherited picker details");
+        const auto &option = session.find("bundles")->array().front();
+        require(option.find("title")->string() == "Deadpool" && option.find("manual_drawing")->boolean() &&
+                saved.artworkBytes(model, 0) == png() + "-user" &&
+                saved.artworkBytes(model, 0, true) == png() + "-verified",
+                "recover an older override without touching its image");
+        const auto result = saved.save(pb::modelForProfile(L"DEADPOOL_LE/0.0.1"),
+            R"({"overlays":[{"index":0,"devices":{"switches":{"A":[0.3,0.4]}}}]})");
+        require(result.ok && result.changed, "save one edit per model");
+        for (auto revision : {L"DEADPOOL_LE/1.16.0", L"DEADPOOL_LE/99.1.0"}) {
+            const auto body = saved.bundleJson(pb::modelForProfile(revision));
+            require(body && body->find("0.3") != std::string::npos, "reuse saved edit on later releases");
+        }
+        require(!saved.bundleJson("DEADPOOL_PRO"), "do not share a saved edit across editions");
         kiki::game_library::playfield::Layout layout;
         std::wstring profile, layoutError;
         std::string platform;
@@ -199,6 +308,18 @@ int main(int argc, char **argv) {
         selected->setGamePath(second.wstring());
         const auto updated = store.artworkBytes("KING_KONG_LE", 0);
         require(updated && *updated == png() + "-new", "follow selected ROM set");
+
+        auto games = std::make_shared<pb::GamePaths>();
+        (*games)["KING_KONG_LE"] = {L"moved.zip", first.wstring()};
+        selected->setLibrary(games, "KING_KONG_PRO", second.wstring());
+        require(selected->hasFirmware("KING_KONG_LE") && !selected->hasFirmware("DEADPOOL_LE") &&
+                store.artworkBytes("KING_KONG_LE", 0) == png(),
+                "browse a different model, skipping a missing release");
+        require(!selected->read("DEADPOOL_LE", kFirmware, &provided),
+                "never borrow selected firmware for an unrelated game");
+        selected->setLibrary(games, "KING_KONG_LE", second.wstring());
+        require(store.artworkBytes("KING_KONG_LE", 0) == png() + "-new",
+                "prefer the selected release of the same model");
 
         const auto extracted = fixture.root / "extracted";
         writeFile(extracted / "game", "game");

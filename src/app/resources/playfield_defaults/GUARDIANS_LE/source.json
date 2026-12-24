@@ -1,0 +1,41 @@
+{
+  "game_id": "GUARDIANS_LE",
+  "title": "Guardians of the Galaxy",
+  "edition": "LE",
+  "platform": "spike2",
+  "profile_id": "GUARDIANS_LE/1.15.0",
+  "artwork": {
+    "playfield.png": "playfield.png"
+  },
+  "device_keys": "address",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2023/11/Guardians_LE_Pre_web.pdf",
+  "manual_bytes": 8524235,
+  "manual_sha256": "79e154d03f3a4e1d02b8fe51a1052ef4c5953c8304bfb9fe5b156d35d63b354c",
+  "manual_pages": {
+    "drivers": 13,
+    "switches": 16,
+    "lamps": 20,
+    "artwork": 39
+  },
+  "drawings": {
+    "playfield.png": {
+      "width": 429,
+      "height": 977,
+      "input": [
+        607,
+        1014
+      ],
+      "pixels": [
+        3471679,
+        143035
+      ],
+      "palette": [
+        3469817,
+        717
+      ],
+      "left": 89,
+      "top": 19,
+      "sha256": "c86f3fd972782f9c4b41f1f7764ec324bb24cf2361388e66482fa781e34d39f9"
+    }
+  }
+}

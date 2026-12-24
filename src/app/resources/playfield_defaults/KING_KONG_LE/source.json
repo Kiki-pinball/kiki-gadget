@@ -7,7 +7,45 @@
   "kiki_layout": "systems/spike2/src/games/spike2/KING_KONG_LE/1.03.0/ui_profile_firmware.json",
   "synced_at": "2026-12-22",
   "artwork": {
-    "assets/nuk/images/TestMode/Rodeo_LE_Service_Playfield_Wireframe_300dpi_cropped.png": "firmware:assets/nuk/images/TestMode/Rodeo_LE_Service_Playfield_Wireframe_300dpi_cropped.png"
+    "assets/nuk/images/TestMode/Rodeo_LE_Service_Playfield_Wireframe_300dpi_cropped.png": "firmware:assets/nuk/images/TestMode/Rodeo_LE_Service_Playfield_Wireframe_300dpi_cropped.png",
+    "assets/nuk/images/System/TestMode/spike_2_cabinet_front_cropped.png": "firmware:assets/nuk/images/System/TestMode/spike_2_cabinet_front_cropped.png",
+    "assets/nuk/images/System/TestMode/cpu_board_from_manual_cropped.png": "firmware:assets/nuk/images/System/TestMode/cpu_board_from_manual_cropped.png",
+    "assets/nuk/images/System/TestMode/chuck_buttons_cropped.png": "firmware:assets/nuk/images/System/TestMode/chuck_buttons_cropped.png",
+    "assets/nuk/images/TestMode/Rodeo_LE_Service_Backpanel_Wireframe_300dpi_cropped.png": "firmware:assets/nuk/images/TestMode/Rodeo_LE_Service_Backpanel_Wireframe_300dpi_cropped.png"
   },
-  "device_keys": "manual"
+  "device_keys": "manual",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2025/05/KingKong_LE_Pre_web.pdf",
+  "manual_bytes": 16323071,
+  "manual_sha256": "d3d26220fb539b788c1c65e3ac1da5a0ddf094095391802269e426ec0dc58443",
+  "manual_pages": {
+    "drivers": 16,
+    "switches": 20,
+    "lamps": 25,
+    "artwork": 44
+  },
+  "drawings": {
+    "playfield.png": {
+      "width": 543,
+      "height": 1335,
+      "input": [
+        498,
+        1285
+      ],
+      "pixels": [
+        7547124,
+        117895
+      ],
+      "left": -22,
+      "top": -25,
+      "pad": true,
+      "sha256": "0ebe181b88e8a1300948d5bd258ebcf4367ef853218de371d50d84af843d5dec",
+      "image": "assets/nuk/images/TestMode/Rodeo_LE_Service_Playfield_Wireframe_300dpi_cropped.png"
+    }
+  },
+  "surface_labels": {
+    "assets/nuk/images/System/TestMode/spike_2_cabinet_front_cropped.png": "Cabinet front",
+    "assets/nuk/images/System/TestMode/cpu_board_from_manual_cropped.png": "CPU board",
+    "assets/nuk/images/System/TestMode/chuck_buttons_cropped.png": "Service buttons",
+    "assets/nuk/images/TestMode/Rodeo_LE_Service_Backpanel_Wireframe_300dpi_cropped.png": "Back panel"
+  }
 }

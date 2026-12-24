@@ -1,16 +1,14 @@
 #pragma once
 
 #include "PlayfieldBundleStore.h"
+#include "PlayfieldDigest.h"
 #include "core/Json.h"
 #include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #ifdef _WIN32
-#include "core/SignedUpdateContract.h"
 #include "platform/windows/CentralDataRoot.h"
-#else
-#include <openssl/evp.h>
 #endif
 
 namespace kiki::native::playfield_bundles {
@@ -43,32 +41,29 @@ inline bool readManualDrawing(const Provider &metadata, const std::string &model
     if (!sha || !sha->isString()) return false;
     static const auto root = drawingDataRoot();
     if (root.empty()) return false;
-    std::ifstream input(root / "playfield-diagrams" / model / relative, std::ios::binary | std::ios::ate);
-    const auto length = input.tellg();
-    if (length <= 0 || length > 8 * 1024 * 1024) return false;
-    std::string png(static_cast<size_t>(length), '\0');
-    if (!input.seekg(0).read(png.data(), length)) return false;
-    std::string digest;
-#ifdef _WIN32
-    if (!update::sha256Bytes(png, &digest)) return false;
-#else
-    unsigned char hash[32];
-    if (!EVP_Digest(png.data(), png.size(), hash, nullptr, EVP_sha256(), nullptr)) return false;
-    constexpr char hex[] = "0123456789abcdef";
-    for (auto byte : hash) {
-        digest += hex[byte >> 4];
-        digest += hex[byte & 15];
-    }
-#endif
-    if (digest != sha->string()) {
-        const auto *legacy = drawing->find("legacy_sha256");
-        if (!legacy || !legacy->isArray() ||
-            std::none_of(legacy->array().begin(), legacy->array().end(), [&](const auto &hash) {
-                return hash.isString() && digest == hash.string();
-            })) return false;
-    }
-    *bytes = std::move(png);
-    return true;
+    const auto path = root / "playfield-diagrams" / model / relative;
+    const auto readVerified = [&](const std::filesystem::path &candidate) {
+        std::ifstream input(candidate, std::ios::binary | std::ios::ate);
+        const auto length = input.tellg();
+        if (length <= 0 || length > 8 * 1024 * 1024) return false;
+        std::string png(static_cast<size_t>(length), '\0');
+        if (!input.seekg(0).read(png.data(), length)) return false;
+        std::string digest;
+        if (!playfieldDigest(png, &digest)) return false;
+        if (digest != sha->string()) {
+            const auto *legacy = drawing->find("legacy_sha256");
+            if (!legacy || !legacy->isArray() ||
+                std::none_of(legacy->array().begin(), legacy->array().end(), [&](const auto &hash) {
+                    return hash.isString() && digest == hash.string();
+                })) return false;
+        }
+        *bytes = std::move(png);
+        return true;
+    };
+    if (readVerified(path)) return true;
+    const auto &digest = sha->string();
+    return digest.size() == 64 && digest.find_first_not_of("0123456789abcdef") == std::string::npos &&
+        readVerified(path.parent_path() / "verified" / (digest + ".png"));
 }
 
 }  // namespace kiki::native::playfield_bundles

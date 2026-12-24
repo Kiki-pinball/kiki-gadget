@@ -1,0 +1,52 @@
+{
+  "game_id": "STAR_WARS_LE",
+  "title": "Star Wars",
+  "edition": "LE",
+  "platform": "spike2",
+  "profile_id": "STAR_WARS_LE/1.31.0",
+  "kiki_layout": "systems/spike2/src/games/spike2/STAR_WARS_LE/1.31.0/ui_profile_firmware.json",
+  "artwork": {
+    "playfield.png": "firmware:assets/nuk/images/Test/star_wars_2017_le_playfield.png"
+  },
+  "device_keys": "address",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2018/10/StarWars_LE_Pre_web.pdf",
+  "manual_bytes": 8255956,
+  "manual_sha256": "eb5ababd8a39bcd19d467379f2e54eb09966382be6f993f27ea57d096d4619d5",
+  "manual_pages": {
+    "drivers": 13,
+    "switches": 16,
+    "lamps": 20,
+    "artwork": 37
+  },
+  "drawings": {
+    "playfield.png": {
+      "width": 383,
+      "height": 851,
+      "input": [
+        801,
+        335
+      ],
+      "pixels": [
+        3315245,
+        285
+      ],
+      "palette": [
+        133371,
+        3
+      ],
+      "alpha": [
+        3202214,
+        112807
+      ],
+      "mask_size": [
+        1201,
+        503
+      ],
+      "rotation": 90,
+      "left": -24,
+      "top": -25,
+      "pad": true,
+      "sha256": "6e302853502ce38a2a1a4db4154ef8aa88eca799ccd3351f21648e5af5b099a8"
+    }
+  }
+}

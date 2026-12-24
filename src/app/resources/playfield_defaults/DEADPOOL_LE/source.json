@@ -1,0 +1,51 @@
+{
+  "game_id": "DEADPOOL_LE",
+  "title": "Deadpool",
+  "edition": "LE",
+  "platform": "spike2",
+  "profile_id": "DEADPOOL_LE/1.16.0",
+  "kiki_layout": "systems/spike2/src/games/spike2/DEADPOOL_LE/1.16.0/ui_profile_firmware.json",
+  "artwork": {
+    "playfield.png": "firmware:assets/nuk/images/Test/deadpool_le_playfield.png"
+  },
+  "device_keys": "address",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2018/12/Deadpool_LE_Pre_web.pdf",
+  "manual_bytes": 8700373,
+  "manual_sha256": "62b4f8cf92570ec310a743c1f6b0ae8919b9f68d3a22a1ff65014cb50a299586",
+  "manual_pages": {
+    "drivers": 13,
+    "switches": 16,
+    "lamps": 19,
+    "artwork": 39
+  },
+  "drawings": {
+    "playfield.png": {
+      "width": 381,
+      "height": 824,
+      "input": [
+        334,
+        775
+      ],
+      "pixels": [
+        3695755,
+        76480
+      ],
+      "palette": [
+        70181,
+        768
+      ],
+      "alpha": [
+        3691922,
+        3590
+      ],
+      "mask_size": [
+        501,
+        1162
+      ],
+      "left": -23,
+      "top": -24,
+      "pad": true,
+      "sha256": "3f3ffd6c596a3f87581fc52fa5c0e1e47f0b452cd62ca03e006d4dcaee08f87d"
+    }
+  }
+}

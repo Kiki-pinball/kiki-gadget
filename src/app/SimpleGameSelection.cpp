@@ -4,20 +4,34 @@
 #include "modules/launchpad/artwork/ArtworkDownload.h"
 #include "../modules/launchpad/dashboard/InferredArtworkCache.h"
 
+#include "modules/workspace/tooling/PlayfieldBundleLayouts.h"
+
 namespace kiki::gadget_app {
 
 namespace {
+namespace pb = kiki::native::playfield_bundles;
+
+std::string playfieldForGame(const kiki::native::inspect::RootReport &report,
+                             const std::wstring &profile,
+                             const kiki::native::MachineProfiles &catalog) {
+    const auto &identity = report.identity;
+    const auto id = profile.empty() ? kiki::native::wide(
+        identity.gameId.empty() ? identity.titleDirectory : identity.gameId) : profile;
+    return pb::modelForGame(id, kiki::native::wide(report.runtime.platform), catalog);
+}
+
 std::unique_ptr<StartupLibrary> scanLibrary(
     kiki::native::workbench::Settings settings, const PortablePaths &paths,
     const std::wstring &runtime, SessionLog &log, const std::atomic<bool> &cancel, bool validateArtwork) {
     auto result = std::make_unique<StartupLibrary>();
+    auto playfields = std::make_shared<pb::GamePaths>();
     result->workbench = std::move(settings);
     if (validateArtwork) {
         result->achievementArtwork = kiki::native::artwork::installed(paths.dataRoot, kiki::native::artwork::achievements);
     }
     try {
         if (cancel.load()) return result;
-        result->profiles = {{}, runtime, kiki::native::runtimeMachineProfiles(runtime)};
+        result->profiles = {{}, runtime, kiki::native::runtimeMachineProfiles(runtime), playfields};
         std::vector<kiki::native::TableEntry> discovered;
         for (const auto &directory : result->workbench.tableDirectories) {
             if (cancel.load()) return result;
@@ -73,8 +87,18 @@ std::unique_ptr<StartupLibrary> scanLibrary(
                 const auto &report = it->second;
                 const auto &catalog = result->profiles.forRuntime(runtime);
                 LaunchSettings launch;
-                if (report.kind == "native_system" || !settingsFromRoot(report, table, paths, &launch, catalog) ||
-                    launch.profileId.empty() || std::none_of(catalog.begin(), catalog.end(), [&](const auto &profile) {
+                if (report.kind == "native_system") continue;
+                const bool runnable = settingsFromRoot(report, table, paths, &launch, catalog);
+                // Reuse the inspection even for releases with no runtime profile.
+                // Only the viewer opens an image, and only for the requested model.
+                const auto model = playfieldForGame(report, launch.profileId, catalog);
+                if (!model.empty() && !report.runtime.gameBinary.empty()) {
+                    const auto game = report.kind == "rom_set" ? path :
+                        (fs::path(path) / kiki::native::wide(report.runtime.gameBinary)).wstring();
+                    auto &games = (*playfields)[model];
+                    if (std::find(games.begin(), games.end(), game) == games.end()) games.push_back(game);
+                }
+                if (!runnable || launch.profileId.empty() || std::none_of(catalog.begin(), catalog.end(), [&](const auto &profile) {
                         return _wcsicmp(profile.profileId.c_str(), launch.profileId.c_str()) == 0;
                     })) continue;
                 result->profiles.installations.push_back({launch.profileId, table.directory, path});
@@ -257,10 +281,21 @@ void refreshSimpleSelection(AppState *state) {
     setControlText(state->window, IdSimpleTableDetail, detail);
     auto toolSettings = state->selectedGameToolSettings;
     toolSettings.runtimePath = state->settings.runtimePath;
+    const auto &catalog = state->libraryProfiles.forRuntime(toolSettings.runtimePath);
+    const auto inspected = state->inspectedRoots.find(libraryArtworkKey(romRoot));
+    const auto *report = !romRoot.empty() && inspected != state->inspectedRoots.end()
+        ? &inspected->second : nullptr;
+    const bool identified = report &&
+        (!report->identity.gameId.empty() || !report->identity.titleDirectory.empty());
+    const auto &profile = toolSettings.profileId.empty() && !identified
+        ? table->profileId : toolSettings.profileId;
+    const auto model = report ? playfieldForGame(*report, profile, catalog)
+                              : pb::modelForGame(profile, {}, catalog);
     noteStep(L"details");
     state->workspaceWindows.setGameScope(table->title, selectedName,
                                           table->directory,
-                                          gameSelectionIdentity(*table), toolSettings, selectedTableFile(state, *table));
+                                          gameSelectionIdentity(*table), toolSettings, tableFile,
+                                          model, state->libraryProfiles.playfields);
     noteStep(L"tool-scope");
     const bool selectionUnlocked = !state->runtime->running();
     EnableWindow(GetDlgItem(state->window, IdSimpleRefreshGame), selectionUnlocked && !(state->romStart.busy() || (state->vpxSaveSnapshot.busy() || state->vpxLaunchPreparation.busy())) && !state->gameTableRefresh.busy());

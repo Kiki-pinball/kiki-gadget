@@ -139,13 +139,17 @@ if(BUILD_TESTING)
   target_compile_features(runtime_startup_status_test PRIVATE cxx_std_17)
   add_test(NAME runtime_startup_status COMMAND runtime_startup_status_test)
   set(playfield_store "${KIKI_GADGET_SOURCE_DIR}/modules/workspace/tooling")
+  set(playfield_hash_sources
+    "${KIKI_GADGET_SOURCE_DIR}/core/SignedUpdateHashing.cpp"
+    "${KIKI_GADGET_SOURCE_DIR}/core/SignedUpdateSupport.cpp")
   add_executable(playfield_store_test
     "${playfield_store}/PlayfieldBundleStoreTest.cpp"
     "${playfield_store}/PlayfieldBundleStore.cpp"
-    "${playfield_store}/LayoutJson.cpp" ${KIKI_JSON_OBJECTS})
+    "${playfield_store}/LayoutJson.cpp" ${KIKI_JSON_OBJECTS} ${playfield_hash_sources})
   target_include_directories(playfield_store_test PRIVATE "${KIKI_GADGET_SOURCE_DIR}")
   target_compile_features(playfield_store_test PRIVATE cxx_std_17)
   target_link_options(playfield_store_test PRIVATE -static -static-libgcc -static-libstdc++)
+  target_link_libraries(playfield_store_test PRIVATE bcrypt winhttp)
   add_test(NAME playfield_store COMMAND playfield_store_test)
   add_executable(firmware_artwork_provider_test
     "${playfield_store}/FirmwareArtworkProvider.cpp"
@@ -158,11 +162,11 @@ if(BUILD_TESTING)
     "${KIKI_GADGET_SOURCE_DIR}/modules/game_library/playfield/PlayfieldLayoutSerialization.cpp"
     "${KIKI_GADGET_EDITION_SOURCE}"
     ${KIKI_ROM_SET_OBJECTS} ${KIKI_ZIP_OBJECTS} ${KIKI_JSON_OBJECTS}
-    ${KIKI_PLATFORM_SUPPORT_OBJECTS})
+    ${KIKI_PLATFORM_SUPPORT_OBJECTS} ${playfield_hash_sources})
   target_include_directories(firmware_artwork_provider_test PRIVATE "${KIKI_GADGET_SOURCE_DIR}")
   target_compile_features(firmware_artwork_provider_test PRIVATE cxx_std_17)
   target_link_options(firmware_artwork_provider_test PRIVATE -static -static-libgcc -static-libstdc++)
-  target_link_libraries(firmware_artwork_provider_test PRIVATE bcrypt)
+  target_link_libraries(firmware_artwork_provider_test PRIVATE bcrypt winhttp)
   add_test(NAME firmware_artwork_provider COMMAND firmware_artwork_provider_test)
   add_executable(product_edition "${KIKI_GADGET_SOURCE_DIR}/core/ProductEditionTest.cpp"
     "${KIKI_GADGET_EDITION_SOURCE}" ${KIKI_JSON_OBJECTS})

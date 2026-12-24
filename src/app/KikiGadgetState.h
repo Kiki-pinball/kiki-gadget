@@ -17,6 +17,7 @@
 #include "../core/AsyncSnapshot.h"
 #include "TableActions.h"
 #include "modules/launchpad/drive_tables/DriveFolderListing.h"
+#include "modules/workspace/tooling/FirmwareArtworkProvider.h"
 
 #include "../modules/diagnostics/ic_player/ScannerPort.h"
 #include "../modules/launchpad/notifications/NotificationToasts.h"
@@ -135,6 +136,7 @@ struct LibraryProfiles {
     std::vector<InstalledRom> installations;
     std::wstring path;
     std::shared_ptr<const kiki::native::MachineProfiles> catalog;
+    std::shared_ptr<const kiki::native::playfield_bundles::GamePaths> playfields;
     const kiki::native::MachineProfiles &forRuntime(const std::wstring &runtime) const {
         static const kiki::native::MachineProfiles unknown;
         return catalog && !path.empty() && path == runtime ? *catalog : unknown;

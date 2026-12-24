@@ -2,6 +2,7 @@
 
 #include "core/Json.h"
 #include "modules/game_library/playfield/PlayfieldLayoutSerialization.h"
+#include <TargetPlatforms.h>
 
 #include <cwctype>
 #include <filesystem>
@@ -52,13 +53,59 @@ std::wstring developerBundleRoot(const std::wstring &configuredRoot,
 
 std::string modelForProfile(std::wstring_view profileId) {
     const std::size_t slash = profileId.find(L'/');
-    if (slash == std::wstring_view::npos || slash == 0) return {};
+    // Inspected games can identify the model before a runtime profile exists.
     std::string model;
     for (wchar_t character : profileId.substr(0, slash)) {
-        if (character > 0x7f) return {};
+        if (character > 0x7f ||
+            (!std::iswalnum(character) && character != L'_' && character != L'-')) return {};
         model.push_back(static_cast<char>(std::towupper(character)));
     }
     return model;
+}
+
+std::string modelForGame(std::wstring_view identity, std::wstring_view platform,
+                         const rom_launch::ProfileInventory &catalog) {
+    const auto id = modelForProfile(identity);
+    if (id.empty()) return {};
+    if (!platform.empty() && platform == card::additional.label) {
+        const auto alias = card::additionalPlayfield(id);
+        if (!alias.empty()) return std::string(alias);
+    }
+    const auto equalsId = [&](std::wstring_view value) {
+        if (value.size() != id.size()) return false;
+        for (size_t i = 0; i < value.size(); ++i)
+            if (std::towupper(value[i]) != static_cast<unsigned char>(id[i])) return false;
+        return true;
+    };
+    std::string match;
+    bool ambiguous = false;
+    for (const auto &entry : catalog) {
+        if (!platform.empty() && !entry.platform.empty() && entry.platform != platform) continue;
+        const auto profile = std::wstring_view(entry.profileId);
+        if (equalsId(profile.substr(0, profile.find(L'/')))) return id;
+        if (!equalsId(entry.gameDirectory)) continue;
+        const auto model = modelForProfile(profile);
+        if (model.empty()) continue;
+        if (!match.empty() && match != model) ambiguous = true;
+        match = model;
+    }
+    if (ambiguous) return {};
+    if (!match.empty()) return match;
+    // Known SPIKE 2 directory aliases also work without an installed runtime.
+    // Keep this list limited to directories different from the model ID.
+    if (platform == L"spike2") {
+        static constexpr std::pair<std::string_view, const char *> aliases[] = {
+            {"AEROSMITH", "AEROSMITH_PRO"}, {"BATMAN", "BATMAN_66"},
+            {"BEATLES", "BEATLES_DIAMOND"}, {"GUARDIANS", "GUARDIANS_PRO"},
+            {"MANDO_LE", "MANDALORIAN_LE"}, {"MANDO_PRO", "MANDALORIAN_PRO"},
+            {"METALLICA_SPIKE", "METALLICA_REMASTERED_LE"},
+            {"STRANGER_THINGS", "STRANGER_THINGS_PRO"},
+            {"TURTLES_LE", "TMNT_LE"}, {"TURTLES_PRO", "TMNT_PRO"}
+        };
+        for (const auto &[directory, model] : aliases)
+            if (id == directory) return model;
+    }
+    return id;
 }
 
 bool loadLayoutForProfile(const Provider &provider, std::wstring_view profileId,

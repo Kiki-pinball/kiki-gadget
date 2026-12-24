@@ -33,7 +33,26 @@
   function lookup(section, row, runtime) {
     var id = String(row.manual || row.id || '').toUpperCase();
     if (!id) return null;
-    return values(section, runtime).find(function (value) { return String(value.id).toUpperCase() === id; }) || null;
+    // Older recordings only have the printed number. A repeated number is
+    // safe to use only when its wire address identifies a single device.
+    // The runtime groups LP motors and servo drivers with servo telemetry.
+    var servo = (section === 'lamps' && row.kind === 'MOTOR') ||
+      (section === 'drivers' && row.kind === 'SERVO');
+    var family = servo ? 'servos' : section;
+    var address = String(row.address || '').toUpperCase();
+    var match = null;
+    for (var value of values(family, runtime)) {
+      if (String(value.id).toUpperCase() !== id) continue;
+      if (address && value.address && value.address.toUpperCase() !== address) continue;
+      if (match) return null;
+      match = value;
+    }
+    if (match && !match.address && state.payload &&
+        (state.payload.inventory[section] || []).some(function (other) {
+          return other !== row && other.address !== row.address &&
+            String(other.manual || other.id).toUpperCase() === id;
+        })) return null;
+    return match;
   }
   function describe(section, row, runtime) {
     var kind = String(row.kind || '').toUpperCase();
@@ -106,11 +125,12 @@
     var frame = state.frame || {}, replay = frame.replay || {};
     if (!editor) {
       var profile = state.view === 'replay' ? replay.profile : frame.profile;
-      el('view-status').textContent = diagnostic ? (frame.connected ? 'Live · ' + (frame.profile || 'runtime') : frame.status || 'Waiting for Gadget…') : !state.frame ? 'Waiting for Gadget…' :
+      var source = profile && app.gameName(profile.split('/')[0]);
+      el('view-status').textContent = diagnostic ? (frame.connected ? 'Live · ' + (source || 'runtime') : frame.status || 'Waiting for Gadget…') : !state.frame ? 'Waiting for Gadget…' :
         state.view === 'replay' && !replay.path ? 'Open a recording to compare runtime lighting.' :
-        !profileMatches(profile) ? 'No values for this game. Active source: ' + (profile || 'none') :
+        !profileMatches(profile) ? (source ? 'Showing layout only. Active game is ' + source + '.' : 'Offline · Start this game to see live values.') :
         state.view === 'replay' ? (replay.status || replay.path) :
-        frame.connected ? 'Live · ' + profile + ' · ' + frame.status : frame.status;
+        frame.connected ? 'Live · ' + source + ' · ' + frame.status : frame.status;
       if (state.view === 'replay') {
         analysis(replay);
         el('replay-clock').textContent = ((replay.offset || 0) / 1000).toFixed(2) + ' / ' + ((replay.duration || 0) / 1000).toFixed(2) + ' s';

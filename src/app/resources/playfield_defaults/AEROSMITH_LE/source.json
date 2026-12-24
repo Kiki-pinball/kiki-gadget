@@ -5,7 +5,8 @@
   "platform": "spike2",
   "profile_id": "AEROSMITH_LE/1.16.0",
   "artwork": {
-    "playfield.png": "playfield.png"
+    "playfield.png": "playfield.png",
+    "upper.png": "upper.png"
   },
   "device_keys": "address",
   "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2018/10/Aerosmith_LE_Pre_web.pdf",
@@ -14,7 +15,8 @@
     "lamps": 19,
     "switches": 15,
     "drivers": 12,
-    "artwork": 33
+    "artwork": 33,
+    "upper_artwork": 12
   },
   "manual_bytes": 7785188,
   "drawings": {
@@ -50,6 +52,22 @@
         "f6c32cf811cf8b985d2025667b445c1f90e56f1dde9a02341e3941f106548057",
         "84330a71767c989dad7698359ab7545087240a12dc135e7e323da7db7438d740"
       ]
+    },
+    "upper.png": {
+      "width": 334,
+      "height": 308,
+      "input": [
+        1037,
+        446
+      ],
+      "pixels": [
+        1300607,
+        140756
+      ],
+      "grayscale": true,
+      "left": 599,
+      "top": 87,
+      "sha256": "04bfd81c750a85faec1fb04a493fd241aded723c1085622fdc7029c9bc551a0d"
     }
   }
 }

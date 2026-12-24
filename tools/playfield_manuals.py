@@ -52,22 +52,30 @@ def manual(source, root, offline):
         raise ValueError("Unexpected manual URL")
     path = root / "manuals" / url.rsplit("/", 1)[1]
     size = source["manual_bytes"]
-    cached = path.exists()
-    if cached:
-        if path.stat().st_size != size:
-            raise ValueError(f"{path}: wrong size, existing file preserved")
-        data = path.read_bytes()
-    elif offline:
+    digest = source["manual_sha256"]
+    if not re.fullmatch("[0-9a-f]{64}", digest):
+        raise ValueError("Invalid manual digest")
+    # A newer owner's manual can have the same filename as the PDF used to
+    # calibrate the playfield. Never apply byte offsets to a different edition.
+    alternate = path.parent / "verified" / digest / path.name
+    for candidate in (path, alternate):
+        if candidate.is_file() and candidate.stat().st_size == size:
+            data = candidate.read_bytes()
+            if hashlib.sha256(data).hexdigest() == digest:
+                return data
+    if path.exists():
+        path = alternate
+    if path.exists():
+        raise ValueError(f"{path}: conflicting cached manual preserved")
+    if offline:
         raise FileNotFoundError(path)
-    else:
-        request = urllib.request.Request(url, headers={"User-Agent": "Kiki-Gadget/1.0"})
-        with urllib.request.urlopen(request, timeout=45) as response:
-            data = response.read(size + 1)
+    request = urllib.request.Request(url, headers={"User-Agent": "Kiki-Gadget/1.0"})
+    with urllib.request.urlopen(request, timeout=45) as response:
+        data = response.read(size + 1)
     if len(data) != size:
         raise ValueError(f"{path}: unexpected manual size")
-    verify(data, source["manual_sha256"], path)
-    if not cached:
-        publish(path, data)
+    verify(data, digest, path)
+    publish(path, data)
     return data
 
 
@@ -202,7 +210,8 @@ def render(data, spec):
     # Offsets refer only to the exact manual checked by manual(). The recipes
     # select the raster, grayscale palette and optional transparency mask.
     size = spec["input"]
-    pixels = decode(stream(data, spec["pixels"]), size, 1 if "palette" in spec else 3)
+    pixels = decode(stream(data, spec["pixels"]), size,
+                    1 if "palette" in spec or spec.get("grayscale") else 3)
     if "palette" in spec:
         palette = stream(data, spec["palette"])
         if len(palette) % 3 or max(pixels) >= len(palette) // 3:
@@ -216,10 +225,26 @@ def render(data, spec):
     if spec.get("rotation") == -90:
         pixels = b"".join(pixels[x::size[0]] for x in reversed(range(size[0])))
         size = size[::-1]
+    elif spec.get("rotation") == 90:
+        pixels = b"".join(pixels[x::size[0]][::-1] for x in range(size[0]))
+        size = size[::-1]
     sheet = spec.get("sheet", size)
     pixels = resize(pixels, size, sheet)
     left, top = spec.get("left", 0), spec.get("top", 0)
     width, height = spec["width"], spec["height"]
+    if spec.get("pad"):
+        # Place the cropped diagram on the same canvas as the firmware service
+        # image. Preserve normalized positions even when its margins differ.
+        x0, y0 = max(0, left), max(0, top)
+        x1, y1 = min(sheet[0], left + width), min(sheet[1], top + height)
+        if x0 >= x1 or y0 >= y1 or width * height > 8 * 1024 * 1024:
+            raise ValueError("Invalid drawing viewport")
+        canvas = bytearray(b"\xff" * (width * height))
+        for y in range(y0, y1):
+            start = (y - top) * width + (x0 - left)
+            offset = y * sheet[0] + x0
+            canvas[start:start + x1 - x0] = pixels[offset:offset + x1 - x0]
+        return png(bytes(canvas), width, height)
     if left < 0 or top < 0 or left + width > sheet[0] or top + height > sheet[1]:
         raise ValueError("Drawing crop outside sheet")
     start = top * sheet[0] + left
@@ -231,15 +256,27 @@ def prepare(source, root, offline=False):
     model = source["game_id"]
     if not re.fullmatch("[A-Z0-9_]+", model):
         raise ValueError("Invalid model")
-    data = manual(source, root, offline)
+    data = None
     pending = {}
     for name, spec in source["drawings"].items():
         if name not in ("playfield.png", "upper.png"):
             raise ValueError("Invalid drawing name")
         path = root / "playfield-diagrams" / model / "artwork" / name
-        if path.exists():
-            verify(path.read_bytes(), spec["sha256"], path, legacy=spec.get("legacy_sha256", ()))
+        digest = spec["sha256"]
+        if not re.fullmatch("[0-9a-f]{64}", digest):
+            raise ValueError("Invalid drawing digest")
+        alternate = path.parent / "verified" / (digest + ".png")
+        accepted = (digest, *spec.get("legacy_sha256", ()))
+        if any(p.is_file() and p.stat().st_size <= 8 * 1024 * 1024 and
+               hashlib.sha256(p.read_bytes()).hexdigest() in accepted for p in (path, alternate)):
             continue
+        # Preserve the conflicting drawing and recover alongside it.
+        if path.exists():
+            path = alternate
+        if path.exists():
+            raise ValueError(f"{path}: conflicting cached drawing preserved")
+        if data is None:
+            data = manual(source, root, offline)
         pending[path] = verify(render(data, spec), spec["sha256"], path)
     for path, png in pending.items():
         publish(path, png)

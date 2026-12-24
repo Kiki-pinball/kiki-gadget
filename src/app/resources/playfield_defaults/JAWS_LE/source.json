@@ -1,0 +1,39 @@
+{
+  "game_id": "JAWS_LE",
+  "title": "JAWS",
+  "edition": "LE",
+  "platform": "spike2",
+  "profile_id": "JAWS_LE/1.02.0",
+  "kiki_layout": "systems/spike2/src/games/spike2/JAWS_LE/1.02.0/ui_profile_firmware.json",
+  "artwork": {
+    "playfield.png": "firmware:assets/nuk/images/Test/jaws_le_playfield_scaled.png"
+  },
+  "device_keys": "address",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2024/02/Jaws_LE_Pre_web.pdf",
+  "manual_bytes": 10294965,
+  "manual_sha256": "70929d9c98716d45c7a681084230bf16f101335fc53eedcc842608100505714d",
+  "manual_pages": {
+    "drivers": 13,
+    "switches": 17,
+    "lamps": 24,
+    "artwork": 41
+  },
+  "drawings": {
+    "playfield.png": {
+      "width": 471,
+      "height": 1073,
+      "input": [
+        764,
+        1061
+      ],
+      "pixels": [
+        4530705,
+        142970
+      ],
+      "left": -6,
+      "top": -8,
+      "pad": true,
+      "sha256": "81154bbe68bfb2b795faf036a5b07723867c6460bf58c7a8cd4621d13a4efe78"
+    }
+  }
+}

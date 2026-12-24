@@ -1,0 +1,39 @@
+{
+  "game_id": "GODZILLA_LE",
+  "title": "Godzilla",
+  "edition": "LE",
+  "platform": "spike2",
+  "profile_id": "GODZILLA_LE/1.17.0",
+  "kiki_layout": "systems/spike2/src/games/spike2/GODZILLA_LE/1.17.0/ui_profile_firmware.json",
+  "artwork": {
+    "playfield.png": "firmware:assets/nuk/images/Test/scaled_godzilla_le_playfield.png"
+  },
+  "device_keys": "address",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2022/05/Godzilla_LE_Pre_web.pdf",
+  "manual_bytes": 10782772,
+  "manual_sha256": "7a5503d73d4c617c7feb46cafa08e11a980e2eb17ed465533cfed25707058228",
+  "manual_pages": {
+    "drivers": 13,
+    "switches": 17,
+    "lamps": 22,
+    "artwork": 37
+  },
+  "drawings": {
+    "playfield.png": {
+      "width": 468,
+      "height": 1063,
+      "input": [
+        695,
+        1074
+      ],
+      "pixels": [
+        3899159,
+        135769
+      ],
+      "left": 120,
+      "top": -1,
+      "pad": true,
+      "sha256": "1f95144d63f91cae8126c2265e22423d28a7946b40d96d9f68b9f65a4aaa50ac"
+    }
+  }
+}

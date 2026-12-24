@@ -1,0 +1,51 @@
+{
+  "game_id": "DEADPOOL_PRO",
+  "title": "Deadpool",
+  "edition": "Pro",
+  "platform": "spike2",
+  "profile_id": "DEADPOOL_PRO/1.16.0",
+  "kiki_layout": "systems/spike2/src/games/spike2/DEADPOOL_PRO/1.16.0/ui_profile_firmware.json",
+  "artwork": {
+    "playfield.png": "firmware:assets/nuk/images/Test/deadpool_pro_playfield.png"
+  },
+  "device_keys": "address",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2018/09/Deadpool_Pro_web.pdf",
+  "manual_bytes": 6882152,
+  "manual_sha256": "ed89aa8fbfaf4153c88089a14000759ccb3e29ad203d6fd167318d87a37606da",
+  "manual_pages": {
+    "drivers": 13,
+    "switches": 16,
+    "lamps": 19,
+    "artwork": 35
+  },
+  "drawings": {
+    "playfield.png": {
+      "width": 382,
+      "height": 837,
+      "input": [
+        335,
+        786
+      ],
+      "pixels": [
+        3047027,
+        76374
+      ],
+      "palette": [
+        64831,
+        768
+      ],
+      "alpha": [
+        3043152,
+        3632
+      ],
+      "mask_size": [
+        502,
+        1178
+      ],
+      "left": -23,
+      "top": -25,
+      "pad": true,
+      "sha256": "4b46ad084f6fc856642553af180f3f2cf54f42ad51ef2009e9c0130ef489c0ef"
+    }
+  }
+}

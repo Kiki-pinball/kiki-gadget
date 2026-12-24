@@ -196,7 +196,7 @@
   element('game').addEventListener('change', function (event) {
     if (!event.target.value && state.view !== 'matrix' && state.view !== 'devices') return;
     if (state.payload && app.dirty() &&
-        !window.confirm('Discard unsaved changes to ' + state.payload.game_id + '?')) {
+        !window.confirm('Discard unsaved changes to ' + app.gameName(state.payload.game_id) + '?')) {
       event.target.value = state.payload.game_id;
       return;
     }

@@ -1,0 +1,40 @@
+{
+  "game_id": "UNCANNY_XMEN_LE",
+  "title": "The Uncanny X-Men",
+  "edition": "LE",
+  "platform": "spike2",
+  "profile_id": "UNCANNY_XMEN_LE/0.98.0",
+  "kiki_layout": "systems/spike2/src/games/spike2/UNCANNY_XMEN_LE/0.98.0/ui_profile_firmware.json",
+  "artwork": {
+    "playfield.png": "firmware:assets/nuk/images/TestMode/xmen_pre_playfield_scaled.png"
+  },
+  "device_keys": "address",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2024/10/UncannyXMen_LE_Pre_web.pdf",
+  "manual_bytes": 15064940,
+  "manual_sha256": "27cbb356bd2ca10f5cc3f5ecb7f28cbaeda0a8cd84d22a1d2e901011ea1c01d7",
+  "manual_pages": {
+    "drivers": 14,
+    "switches": 18,
+    "lamps": 25,
+    "artwork": 38
+  },
+  "drawings": {
+    "playfield.png": {
+      "width": 557,
+      "height": 1330,
+      "input": [
+        1278,
+        515
+      ],
+      "pixels": [
+        9065567,
+        127223
+      ],
+      "rotation": -90,
+      "left": -29,
+      "top": -27,
+      "pad": true,
+      "sha256": "6f4fb2334e9f80705d7c2c45b0d9ef7c9f6bf706a13cc423176fd1ddd712c3af"
+    }
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "game_id": "JOHN_WICK_LE",
+  "title": "John Wick",
+  "edition": "LE",
+  "platform": "spike2",
+  "profile_id": "JOHN_WICK_LE/1.02.0",
+  "artwork": {
+    "playfield.png": "playfield.png"
+  },
+  "device_keys": "address",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2024/05/JohnWick_LE_Pre_web.pdf",
+  "manual_bytes": 11222901,
+  "manual_sha256": "2d64e70ea61c3fc617290a8b1087867e9f4431740ea00169f5923a53db10dd0d",
+  "manual_pages": {
+    "drivers": 13,
+    "switches": 17,
+    "lamps": 24,
+    "artwork": 41
+  },
+  "drawings": {
+    "playfield.png": {
+      "width": 594,
+      "height": 1322,
+      "input": [
+        576,
+        1280
+      ],
+      "pixels": [
+        4407545,
+        135684
+      ],
+      "left": -10,
+      "top": -19,
+      "pad": true,
+      "sha256": "829f716ad6080e441f11cdb3b0b841eea8f9504ea8287c071a8d2013521c60af"
+    }
+  }
+}

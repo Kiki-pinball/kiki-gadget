@@ -1,0 +1,39 @@
+{
+  "game_id": "AVENGERS_INFINITY_LE",
+  "title": "Avengers: Infinity Quest",
+  "edition": "LE",
+  "platform": "spike2",
+  "profile_id": "AVENGERS_INFINITY_LE/1.12.0",
+  "kiki_layout": "systems/spike2/src/games/spike2/AVENGERS_INFINITY_LE/1.12.0/ui_profile_firmware.json",
+  "artwork": {
+    "playfield.png": "firmware:assets/nuk/images/Test/avengers_le_playfield.png"
+  },
+  "device_keys": "address",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2023/02/AvengersInfinity_LE_Pre_web.pdf",
+  "manual_bytes": 8854876,
+  "manual_sha256": "70d1fbb49278273bf728aaef5443b0ad31737c8fee6161a967e5823a5bed26a4",
+  "manual_pages": {
+    "drivers": 13,
+    "switches": 17,
+    "lamps": 23,
+    "artwork": 40
+  },
+  "drawings": {
+    "playfield.png": {
+      "width": 473,
+      "height": 1053,
+      "input": [
+        453,
+        1032
+      ],
+      "pixels": [
+        4236880,
+        121749
+      ],
+      "left": -9,
+      "top": -15,
+      "pad": true,
+      "sha256": "857367996624cf537ee183c739bbdfe3212d1792ecca0e185551f218dfb61c1a"
+    }
+  }
+}

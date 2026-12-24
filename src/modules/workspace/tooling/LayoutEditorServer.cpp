@@ -354,7 +354,7 @@ void Server::serve(unsigned long long connection) {
         } else if (path == "/api/artwork") {
             const std::string game = queryParameter(query, "game");
             const int overlay = std::atoi(queryParameter(query, "overlay").c_str());
-            auto bytes = store_->artworkBytes(game, overlay);
+            auto bytes = store_->artworkBytes(game, overlay, queryParameter(query, "manual") == "1");
             if (bytes) {
                 response.contentType = "image/png";
                 response.body = std::move(*bytes);

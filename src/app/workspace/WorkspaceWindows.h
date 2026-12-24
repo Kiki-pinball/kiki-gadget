@@ -6,6 +6,7 @@
 #include "../../modules/runtime/sessions/remote/RemoteSession.h"
 #include "../../modules/runtime/host/RuntimeHost.h"
 #include "../../modules/game_library/workbench/Workbench.h"
+#include "modules/workspace/tooling/FirmwareArtworkProvider.h"
 
 #include <windows.h>
 
@@ -57,7 +58,9 @@ public:
                       const std::wstring &tableDirectory = {},
                       const std::wstring &runtimeIdentity = {},
                       const LaunchSettings &gameSettings = {},
-                      const std::wstring &tableFile = {});
+                      const std::wstring &tableFile = {},
+                      const std::string &playfieldModel = {},
+                      std::shared_ptr<const playfield_bundles::GamePaths> playfieldGames = {});
     void setRuntime(RuntimeHost *runtime);
     std::wstring actOnPlayer(ic_player_window::PlayerAction action, const std::string &uuid);
     void setAvatarDownload(ic_player_window::AvatarDownload download);

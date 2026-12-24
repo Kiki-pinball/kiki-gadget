@@ -48,8 +48,7 @@ bool within(const fs::path &root, const fs::path &candidate) {
 bool readFile(const fs::path &path, bool headerOnly, std::string *bytes) {
     std::ifstream input(path, std::ios::binary | std::ios::ate);
     const auto length = input.tellg();
-    if (length <= 0 ||
-        (!headerOnly && static_cast<std::uint64_t>(length) > kMaximumArtworkBytes) ||
+    if (length <= 0 || static_cast<std::uint64_t>(length) > kMaximumArtworkBytes ||
         (headerOnly && length < 24))
         return false;
     const std::size_t size = headerOnly ? 24 : static_cast<std::size_t>(length);
@@ -67,7 +66,23 @@ FirmwareArtworkProvider::FirmwareArtworkProvider(std::unique_ptr<Provider> base,
 
 void FirmwareArtworkProvider::setGamePath(std::wstring path) {
     std::lock_guard<std::mutex> lock(gameMutex_);
+    library_.reset();
+    selectedModel_.clear();
     gamePath_ = std::move(path);
+}
+
+void FirmwareArtworkProvider::setLibrary(std::shared_ptr<const GamePaths> library,
+                                         std::string model, std::wstring gamePath) {
+    std::lock_guard<std::mutex> lock(gameMutex_);
+    library_ = library ? std::move(library) : std::make_shared<const GamePaths>();
+    selectedModel_ = std::move(model);
+    gamePath_ = std::move(gamePath);
+}
+
+bool FirmwareArtworkProvider::hasFirmware(const std::string &model) const {
+    std::lock_guard<std::mutex> lock(gameMutex_);
+    return ((!library_ || selectedModel_ == model) && !gamePath_.empty()) ||
+           (library_ && library_->count(model));
 }
 
 std::vector<std::string> FirmwareArtworkProvider::models() const {
@@ -78,39 +93,28 @@ bool FirmwareArtworkProvider::read(const std::string &model,
                                    const std::string &relative,
                                    std::string *bytes) const {
     if (base_->read(model, relative, bytes)) return true;
-    return readFirmware(relative, false, bytes);
+    return readFirmware(model, relative, false, bytes);
 }
 
 bool FirmwareArtworkProvider::artworkHeader(const std::string &model,
                                             const std::string &relative,
                                             std::string *header) const {
     if (base_->artworkHeader(model, relative, header)) return true;
-    return readFirmware(relative, true, header);
+    return readFirmware(model, relative, true, header);
 }
 
-bool FirmwareArtworkProvider::readFirmware(const std::string &relative,
-                                           bool headerOnly,
-                                           std::string *bytes) const {
-    std::string member;
-    if (!bytes || !memberName(relative, &member)) return false;
-    std::wstring gamePath;
-    {
-        std::lock_guard<std::mutex> lock(gameMutex_);
-        gamePath = gamePath_;
-    }
-    if (gamePath.empty()) return false;
-
+static bool readGameArtwork(const std::wstring &gamePath, const std::string &member,
+                            bool headerOnly, std::string *bytes) {
     // An extracted game keeps its assets beside the ELF. Canonicalize both
     // sides and retain the same containment rule as the native image loader.
     std::error_code failure;
     const fs::path executable = fs::canonical(fs::path(gamePath), failure);
-    if (!failure && fs::is_regular_file(executable, failure)) {
+    if (failure || !fs::is_regular_file(executable, failure)) return false;
+    if (executable.filename() == "game") {
         const fs::path root = executable.parent_path();
         const fs::path image = fs::canonical(root / fs::path(member), failure);
-        if (!failure && within(root, image) &&
-            fs::is_regular_file(image, failure) &&
-            readFile(image, headerOnly, bytes))
-            return true;
+        return !failure && within(root, image) &&
+               fs::is_regular_file(image, failure) && readFile(image, headerOnly, bytes);
     }
 
     failure.clear();
@@ -119,11 +123,32 @@ bool FirmwareArtworkProvider::readFirmware(const std::string &relative,
     const std::size_t limit = headerOnly ? 24 : kMaximumArtworkBytes;
     if (!rom_set::readRomSetMember(gamePath, member, limit, &data,
                                    &memberBytes, nullptr) ||
-        (headerOnly ? data.size() != 24
+        memberBytes > kMaximumArtworkBytes || (headerOnly ? data.size() != 24
                     : memberBytes != data.size() || data.empty()))
         return false;
     bytes->assign(reinterpret_cast<const char *>(data.data()), data.size());
     return true;
+}
+
+bool FirmwareArtworkProvider::readFirmware(const std::string &model,
+                                           const std::string &relative,
+                                           bool headerOnly, std::string *bytes) const {
+    std::string member;
+    if (!bytes || !memberName(relative, &member)) return false;
+    std::wstring selected;
+    std::shared_ptr<const GamePaths> library;
+    {
+        std::lock_guard<std::mutex> lock(gameMutex_);
+        library = library_;
+        if (!library || selectedModel_ == model) selected = gamePath_;
+    }
+    if (!selected.empty() && readGameArtwork(selected, member, headerOnly, bytes)) return true;
+    if (!library) return false;
+    const auto games = library->find(model);
+    if (games != library->end())
+        for (const auto &path : games->second)
+            if (path != selected && readGameArtwork(path, member, headerOnly, bytes)) return true;
+    return false;
 }
 
 }  // namespace kiki::native::playfield_bundles

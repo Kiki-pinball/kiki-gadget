@@ -1,0 +1,38 @@
+{
+  "game_id": "TMNT_PRO",
+  "title": "Teenage Mutant Ninja Turtles",
+  "edition": "Pro",
+  "platform": "spike2",
+  "profile_id": "TMNT_PRO/1.59.0",
+  "artwork": {
+    "playfield.png": "playfield.png"
+  },
+  "device_keys": "address",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2020/07/TMNT_Pro_web.pdf",
+  "manual_bytes": 9417590,
+  "manual_sha256": "e770d16501cb8d7e4dfc5982f53363ec89c2eb5f7286e1c8233d0c8cc2305e3a",
+  "manual_pages": {
+    "drivers": 13,
+    "switches": 17,
+    "lamps": 22,
+    "artwork": 38
+  },
+  "drawings": {
+    "playfield.png": {
+      "width": 445,
+      "height": 1032,
+      "input": [
+        501,
+        1037
+      ],
+      "pixels": [
+        4075445,
+        120170
+      ],
+      "left": 33,
+      "top": 6,
+      "pad": true,
+      "sha256": "24bfaf7ef5380df5bf3573db63464d1820f316aa0e975915f7a6ccca26e8241b"
+    }
+  }
+}

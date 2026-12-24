@@ -1,0 +1,47 @@
+{
+  "game_id": "STAR_WARS_ELG",
+  "title": "Star Wars",
+  "edition": "Home Edition",
+  "platform": "spike2",
+  "profile_id": "STAR_WARS_ELG/1.10.0",
+  "artwork": {
+    "playfield.png": "playfield.png"
+  },
+  "device_keys": "address",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2020/12/StarWars_Pin_web.pdf",
+  "manual_bytes": 1984263,
+  "manual_sha256": "fe92942e60d163b2fc1ebe9ca342a7b08ceebc4f54bd3b642692e5dc358fc84d",
+  "manual_pages": {
+    "drivers": 14,
+    "switches": 16,
+    "lamps": 19,
+    "artwork": 23
+  },
+  "drawings": {
+    "playfield.png": {
+      "width": 403,
+      "height": 942,
+      "input": [
+        1196,
+        662
+      ],
+      "pixels": [
+        1480899,
+        81466
+      ],
+      "alpha": [
+        1476149,
+        4526
+      ],
+      "mask_size": [
+        1557,
+        861
+      ],
+      "rotation": 90,
+      "grayscale": true,
+      "left": 150,
+      "top": 154,
+      "sha256": "bec6d50bd5d78a529126505272dae709ff819583442c998fc227a4fa4fd931af"
+    }
+  }
+}

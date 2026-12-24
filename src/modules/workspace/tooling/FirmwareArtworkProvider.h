@@ -2,11 +2,14 @@
 
 #include "PlayfieldBundleStore.h"
 
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
 
 namespace kiki::native::playfield_bundles {
+
+using GamePaths = std::map<std::string, std::vector<std::wstring>>;
 
 /* Adds declared service-menu images from the selected game without shipping
  * game art in Gadget. A source.json maps the layout's image name to
@@ -19,6 +22,13 @@ public:
                                      std::wstring gamePath = {});
 
     void setGamePath(std::wstring path);
+    void setLibrary(std::shared_ptr<const GamePaths> library,
+                    std::string model, std::wstring gamePath);
+    bool hasFirmware(const std::string &model) const override;
+    bool readDrawing(const std::string &model, const std::string &relative,
+                     std::string *bytes) const override {
+        return base_->readDrawing(model, relative, bytes);
+    }
     std::vector<std::string> models() const override;
     bool read(const std::string &model, const std::string &relative,
               std::string *bytes) const override;
@@ -26,11 +36,13 @@ public:
                        std::string *header) const override;
 
 private:
-    bool readFirmware(const std::string &relative, bool headerOnly,
+    bool readFirmware(const std::string &model, const std::string &relative, bool headerOnly,
                       std::string *bytes) const;
 
     std::unique_ptr<Provider> base_;
     mutable std::mutex gameMutex_;
+    std::shared_ptr<const GamePaths> library_;
+    std::string selectedModel_;
     std::wstring gamePath_;
 };
 

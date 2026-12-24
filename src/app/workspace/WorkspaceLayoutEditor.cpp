@@ -76,8 +76,7 @@ std::wstring developerBundles(Context *context) {
         context->owner->paths ? context->owner->paths->applicationDirectory : L"");
 }
 std::wstring modelFor(Context *context) {
-    const auto &profile = context->owner->playfieldSettings.profileId;
-    return profile.substr(0, profile.find(L'/'));
+    return wide(context->owner->playfieldModel);
 }
 bool visible(const ToolView &view) {
     return view.window && view.window->handle() && IsWindowVisible(view.window->handle());
@@ -113,8 +112,9 @@ bool ensureHost(Context *context) {
     } else {
         base = std::make_unique<pb::OverlayProvider>(&pb::applicationProvider(), root);
     }
-    auto firmware = std::make_unique<pb::FirmwareArtworkProvider>(
-        std::move(base), context->owner->playfieldSettings.gamePath);
+    auto firmware = std::make_unique<pb::FirmwareArtworkProvider>(std::move(base));
+    firmware->setLibrary(host->owner->playfieldGames, host->owner->playfieldModel,
+                         host->owner->playfieldSettings.gamePath);
     host->firmware = firmware.get();
     host->provider = std::move(firmware);
     host->store = bundles.empty()
@@ -267,7 +267,8 @@ bool Windows::deferPlayfieldToolsClose() {
 void refreshLayoutViews(Windows::Impl *owner) {
     if (!g_host || !owner || g_host->dispatching) return;
     const DispatchGuard guard(*g_host);
-    g_host->firmware->setGamePath(owner->playfieldSettings.gamePath);
+    g_host->firmware->setLibrary(owner->playfieldGames, owner->playfieldModel,
+                                 owner->playfieldSettings.gamePath);
     if (g_host->closePending && !g_host->checkingClose.empty() &&
         !g_host->views.at(g_host->checkingClose)->window->handle()) {
         g_host->confirmedClose.insert(g_host->checkingClose);
@@ -373,8 +374,10 @@ std::unique_ptr<pb::Provider> bundleProviderForViews(Context *context) {
         base = std::make_unique<pb::OverlayProvider>(&pb::applicationProvider(),
                                                      overrideRoot);
     }
-    return std::make_unique<pb::FirmwareArtworkProvider>(
-        std::move(base), context->owner->playfieldSettings.gamePath);
+    auto firmware = std::make_unique<pb::FirmwareArtworkProvider>(std::move(base));
+    firmware->setLibrary(context->owner->playfieldGames, context->owner->playfieldModel,
+                         context->owner->playfieldSettings.gamePath);
+    return firmware;
 }
 
 }  // namespace kiki::native::workspace

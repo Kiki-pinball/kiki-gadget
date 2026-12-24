@@ -1,0 +1,46 @@
+{
+  "game_id": "DUNGEONS_AND_DRAGONS_PRO",
+  "title": "Dungeons & Dragons: The Tyrant's Eye",
+  "edition": "Pro",
+  "platform": "spike2",
+  "profile_id": "DUNGEONS_AND_DRAGONS_PRO/1.11.0",
+  "kiki_layout": "systems/spike2/src/games/spike2/DUNGEONS_AND_DRAGONS_PRO/1.11.0/ui_profile_firmware.json",
+  "artwork": {
+    "playfield.png": "firmware:assets/nuk/images/TestMode/Rope_PRO-X7_TOP_rotated_cropped.png"
+  },
+  "device_keys": "address",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2025/03/DungeonsAndDragons_Pro_web.pdf",
+  "manual_bytes": 12567955,
+  "manual_sha256": "2362a8998aa240c261c0d0f4b2b8a3cf4516c122698110be1ef58d593b889ade",
+  "manual_pages": {
+    "drivers": 14,
+    "switches": 18,
+    "lamps": 25,
+    "artwork": 37
+  },
+  "drawings": {
+    "playfield.png": {
+      "width": 566,
+      "height": 1311,
+      "input": [
+        1875,
+        1486
+      ],
+      "pixels": [
+        7792194,
+        131859
+      ],
+      "alpha": [
+        7924342,
+        30129
+      ],
+      "mask_size": [
+        1875,
+        1486
+      ],
+      "left": 835,
+      "top": 88,
+      "sha256": "56658af4cb03f8161291bec553dc940d066ea623a288d6295eee715bdc96c916"
+    }
+  }
+}

@@ -38,7 +38,7 @@ std::string encode(const Frame &frame) {
                 {"durationMs", activity && activity->fired && activity->durationKnown ? number(activity->durationMs) : V()},
                 {"power", activity && activity->fired && activity->powerKnown ? number(activity->power) : V()}});
             if (row.stateKnown && !row.manualId.empty())
-                values.emplace_back(V::Object{{"id", text(row.manualId)},
+                values.emplace_back(V::Object{{"id", text(row.manualId)}, {"address", text(row.address)},
                     {"value", number(row.value)}, {"active", V(row.active)}});
         }
         return V(std::move(values));
@@ -55,7 +55,7 @@ std::string encode(const Frame &frame) {
             {"visible", V(row.visibleClosed)}, {"stateKnown", V(frame.devices.connected && row.stateKnown)},
             {"binding", text(binding == frame.bindings.end() ? L"" : binding->second)}});
         if (row.stateKnown && !row.manualId.empty())
-            visibleSwitches.emplace_back(V::Object{{"id", text(row.manualId)},
+            visibleSwitches.emplace_back(V::Object{{"id", text(row.manualId)}, {"address", text(row.address)},
                 {"value", number(row.visibleClosed ? 1 : 0)}, {"active", V(row.visibleClosed)}});
     }
     sections["switches"] = V(std::move(visibleSwitches));

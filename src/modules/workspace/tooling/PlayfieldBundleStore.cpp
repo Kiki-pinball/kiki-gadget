@@ -1,6 +1,7 @@
 #include "PlayfieldBundleStore.h"
 
 #include "LayoutJson.h"
+#include "PlayfieldDigest.h"
 #include "core/Json.h"
 
 #include <algorithm>
@@ -85,10 +86,11 @@ bool localHeader(const fs::path &path, std::string *header) {
 }
 
 struct Source {
-    std::string platform, profileId, kikiLayout, syncedAt, deviceKeys;
+    std::string title, edition, platform, profileId, kikiLayout, syncedAt, deviceKeys;
     core::Value drawings;
     struct Artwork {
-        std::string key, relative;
+        std::string key, relative, drawing, label;
+        bool available = false;
         std::optional<std::pair<int, int>> size;
     };
     std::vector<Artwork> artwork;
@@ -99,14 +101,18 @@ struct Source {
     }
 };
 
+enum class Probe { None, Picker, Selected };
+
 bool readSource(const Provider &provider, const std::string &model, Source *out,
-                bool probeArtwork = true) {
+                Probe probe, const core::Value *layout = nullptr) {
     std::string bytes;
     if (!provider.read(model, "source.json", &bytes)) return false;
     core::Value document;
     if (!core::parse(bytes, &document, nullptr, 4u * 1024 * 1024)) return false;
     if (const auto *v = document.find("drawings"); v && v->isObject())
         out->drawings = *v;
+    if (const auto *v = document.find("title"); v && v->isString()) out->title = v->string();
+    if (const auto *v = document.find("edition"); v && v->isString()) out->edition = v->string();
     if (const core::Value *v = document.find("platform"); v && v->isString())
         out->platform = v->string();
     if (const core::Value *v = document.find("profile_id"); v && v->isString())
@@ -117,14 +123,47 @@ bool readSource(const Provider &provider, const std::string &model, Source *out,
         out->syncedAt = v->string();
     if (const core::Value *v = document.find("device_keys"); v && v->isString())
         out->deviceKeys = v->string();
+    const auto *labels = document.find("surface_labels");
     if (const core::Value *v = document.find("artwork"); v && v->isObject()) {
-        for (const auto &entry : v->object()) {
-            std::string relative = entry.second.isString() ? entry.second.string() : std::string();
-            std::string header;
-            if (probeArtwork && !relative.empty() &&
-                !provider.artworkHeader(model, "artwork/" + relative, &header))
-                relative.clear();
-            out->artwork.push_back({imageKey(entry.first), std::move(relative), pngSize(header)});
+        auto images = v->object();
+        // A full local bundle can predate a second drawing. Only expose it
+        // when the selected layout actually contains that surface. The
+        // picker never loads a layout or an inventory to make this decision.
+        const auto *overlays = layout ? layout->find("overlays") : nullptr;
+        if (overlays && overlays->isArray() && out->drawings.find("upper.png") &&
+            !v->find("upper.png")) {
+            for (const auto &overlay : overlays->array()) {
+                const auto *image = overlay.find("image");
+                if (image && image->isString() && image->string() == "upper.png")
+                    images.emplace("upper.png", *image);
+            }
+        }
+        for (const auto &entry : images) {
+            Source::Artwork art;
+            art.key = imageKey(entry.first);
+            if (entry.second.isString()) art.relative = entry.second.string();
+            if (const auto *name = labels ? labels->find(entry.first) : nullptr; name && name->isString())
+                art.label = name->string();
+            // Existing firmware layouts can use the original long image name.
+            // Keep that key intact for saved layouts and link the manual by name.
+            if (out->drawings.isObject()) {
+                for (const auto &[name, recipe] : out->drawings.object()) {
+                    const auto *image = recipe.find("image");
+                    if (imageKey(image && image->isString() ? image->string() : name) == art.key)
+                        art.drawing = name;
+                }
+            }
+            auto inspect = [&](const std::string &path) {
+                if (path.empty() || probe == Probe::None) return false;
+                if (probe == Probe::Picker && path.rfind("firmware:", 0) == 0)
+                    return provider.hasFirmware(model);
+                std::string header;
+                if (!provider.artworkHeader(model, "artwork/" + path, &header)) return false;
+                art.size = pngSize(header);
+                return art.size.has_value();
+            };
+            art.available = (art.drawing != art.relative && inspect(art.drawing)) || inspect(art.relative);
+            out->artwork.push_back(std::move(art));
         }
     }
     return true;
@@ -136,6 +175,29 @@ core::Value boolValue(bool value) { return core::Value(value); }
 
 core::Value numberFromToken(const std::string &token) {
     return core::Value(core::Number{token});
+}
+
+// Some early full bundles copied the entire default into the user directory.
+// Only an exact copy of a known predecessor can opt into its additions.
+// Comparing the entire map also respects intentional deletions. The marker is
+// retained on explicit save so clearing every added point is a durable edit.
+bool extendsSavedDefault(const Provider &provider, const std::string &model,
+                         const std::string &saved, const std::string &replacement) {
+    constexpr auto marker = "extends_default_sha256";
+    if (replacement.find(marker) == std::string::npos || saved.find(marker) != std::string::npos)
+        return false;
+    constexpr auto limit = 4u * 1024 * 1024;
+    core::Value next, previous, inventory;
+    if (!core::parse(replacement, &next, nullptr, limit)) return false;
+    const auto *expected = next.find(marker);
+    if (!expected || !expected->isString() || !core::parse(saved, &previous, nullptr, limit))
+        return false;
+    std::string bytes;
+    if (!provider.read(model, "inventory.json", &bytes) ||
+        !core::parse(bytes, &inventory, nullptr, limit)) return false;
+    std::string digest;
+    return playfieldDigest(model + "\n" + core::encode(previous, 0) + "\n" +
+                           core::encode(inventory, 0), &digest) && digest == expected->string();
 }
 
 }  // namespace
@@ -186,6 +248,34 @@ bool OverlayProvider::read(const std::string &model,
             std::stringstream buffer;
             buffer << file.rdbuf();
             *bytes = buffer.str();
+            if (relative == "layout.json") {
+                std::string defaults;
+                if (base_->read(model, relative, &defaults) &&
+                    extendsSavedDefault(*this, model, *bytes, defaults))
+                    *bytes = std::move(defaults);
+            }
+            // Older full local bundles predate display names and on-demand
+            // drawings. Inherit only missing metadata from the exact model.
+            // The local layout, artwork keys and inventory still own the map.
+            if (relative == "source.json") {
+                std::string defaults;
+                core::Value local, source;
+                if (base_->read(model, relative, &defaults) && core::parse(defaults, &source) &&
+                    core::parse(*bytes, &local) && local.isObject()) {
+                    auto fields = local.object();
+                    for (const auto *key : {"title", "edition", "drawings", "surface_labels"})
+                        if (const auto *value = source.find(key)) fields.emplace(key, *value);
+                    const auto *art = local.find("artwork"), *builtIn = source.find("artwork");
+                    const auto *panels = source.find("surface_labels");
+                    if (art && art->isObject() && builtIn && panels && panels->isObject()) {
+                        auto images = art->object();
+                        for (const auto &[name, label] : panels->object())
+                            if (const auto *path = builtIn->find(name)) images.emplace(name, *path);
+                        fields["artwork"] = core::Value(std::move(images));
+                    }
+                    *bytes = core::encode(core::Value(std::move(fields)));
+                }
+            }
             return true;
         }
     }
@@ -208,10 +298,20 @@ std::string Store::sessionJson() const {
     core::Value::Array bundles;
     for (const std::string &model : provider_->models()) {
         Source source;
-        if (!readSource(*provider_, model, &source)) continue;
+        if (!readSource(*provider_, model, &source, Probe::Picker)) continue;
         core::Value::Object entry;
         entry["game_id"] = stringValue(model);
-        entry["manual_drawing"] = boolValue(source.drawings.isObject());
+        entry["title"] = stringValue(source.title);
+        entry["edition"] = stringValue(source.edition);
+        const auto *main = source.artworkFor("playfield.png");
+        // The primary service image may sort after an auxiliary panel.
+        if (!main) {
+            for (const auto &art : source.artwork)
+                if (art.drawing == "playfield.png") main = &art;
+        }
+        if (!main && !source.artwork.empty()) main = &source.artwork.front();
+        entry["manual_drawing"] = boolValue(main && !main->drawing.empty());
+        entry["main_artwork"] = boolValue(main && main->available);
         entry["platform"] = stringValue(source.platform);
         entry["profile_id"] = stringValue(source.profileId);
         entry["kiki_layout"] = stringValue(source.kikiLayout);
@@ -219,7 +319,7 @@ std::string Store::sessionJson() const {
         core::Value::Array missing;
         std::vector<std::string> keys;
         for (const auto &art : source.artwork)
-            if (art.relative.empty()) keys.push_back(art.key);
+            if (!art.available) keys.push_back(art.key);
         std::sort(keys.begin(), keys.end());
         for (const std::string &key : keys) missing.push_back(stringValue(key));
         entry["missing_artwork"] = core::Value(std::move(missing));
@@ -235,13 +335,13 @@ std::string Store::sessionJson() const {
 }
 
 std::optional<std::string> Store::bundleJson(const std::string &model) const {
-    Source source;
-    if (!readSource(*provider_, model, &source)) return std::nullopt;
     std::string layoutBytes;
     if (!provider_->read(model, "layout.json", &layoutBytes)) return std::nullopt;
     core::Value layout;
     if (!core::parse(layoutBytes, &layout, nullptr, 4u * 1024 * 1024))
         return std::nullopt;
+    Source source;
+    if (!readSource(*provider_, model, &source, Probe::Selected, &layout)) return std::nullopt;
 
     // Inventory (device names). A missing or unreadable file is reported but
     // does not fail the payload.
@@ -298,7 +398,7 @@ std::optional<std::string> Store::bundleJson(const std::string &model) const {
     core::Value::Array missing;
     std::vector<std::string> missingKeys;
     for (const auto &art : source.artwork)
-        if (art.relative.empty()) missingKeys.push_back(art.key);
+        if (!art.available) missingKeys.push_back(art.key);
     std::sort(missingKeys.begin(), missingKeys.end());
     for (const std::string &key : missingKeys) missing.push_back(stringValue(key));
 
@@ -327,9 +427,11 @@ std::optional<std::string> Store::bundleJson(const std::string &model) const {
             core::Value::Object view;
             view["index"] = numberFromToken(std::to_string(index));
             view["image"] = stringValue(image);
-            view["label"] = stringValue(label(image));
+            view["label"] = stringValue(imageKey(image) == "upper.png" ? "Upper playfield" :
+                                        index == 0 || imageKey(image) == "playfield.png" ?
+                                        "Main playfield" : art && !art->label.empty() ? art->label : label(image));
             view["artwork"] = boolValue(hasArtwork);
-            const auto *drawing = source.drawings.find(image);
+            const auto *drawing = art ? source.drawings.find(art->drawing) : nullptr;
             view["manual_drawing"] = boolValue(drawing != nullptr);
             // Retain the calibrated aspect ratio even on the offline grid.
             for (const auto *key : {"width", "height"}) {
@@ -346,6 +448,8 @@ std::optional<std::string> Store::bundleJson(const std::string &model) const {
 
     core::Value::Object payload;
     payload["game_id"] = stringValue(model);
+    payload["title"] = stringValue(source.title);
+    payload["edition"] = stringValue(source.edition);
     payload["platform"] = stringValue(source.platform);
     payload["profile_id"] = stringValue(source.profileId);
     payload["kiki_layout"] = stringValue(source.kikiLayout);
@@ -362,7 +466,7 @@ std::optional<std::string> Store::bundleJson(const std::string &model) const {
 }
 
 std::optional<std::string> Store::artworkBytes(const std::string &model,
-                                               int overlayIndex) const {
+                                               int overlayIndex, bool manualOnly) const {
     std::string layoutBytes;
     if (!provider_->read(model, "layout.json", &layoutBytes)) return std::nullopt;
     core::Value layout;
@@ -377,11 +481,19 @@ std::optional<std::string> Store::artworkBytes(const std::string &model,
     if (const core::Value *v = overlay.find("image"); v && v->isString())
         image = v->string();
     Source source;
-    if (!readSource(*provider_, model, &source, false)) return std::nullopt;
+    if (!readSource(*provider_, model, &source, Probe::None, &layout)) return std::nullopt;
     const auto *art = source.artworkFor(imageKey(image));
-    if (!art || art->relative.empty()) return std::nullopt;
+    if (!art) return std::nullopt;
     std::string bytes;
-    if (!provider_->read(model, "artwork/" + art->relative, &bytes)) return std::nullopt;
+    if (manualOnly) {
+        if (art->drawing.empty() ||
+            !provider_->readDrawing(model, "artwork/" + art->drawing, &bytes)) return std::nullopt;
+        return bytes;
+    }
+    if (!art->drawing.empty() && art->drawing != art->relative &&
+        provider_->read(model, "artwork/" + art->drawing, &bytes) && pngSize(bytes)) return bytes;
+    if (art->relative.empty() || !provider_->read(model, "artwork/" + art->relative, &bytes))
+        return std::nullopt;
     return bytes;
 }
 

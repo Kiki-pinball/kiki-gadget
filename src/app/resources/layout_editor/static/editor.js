@@ -9,6 +9,8 @@
   var element = function (id) { return document.getElementById(id); };
   var surface = new window.LayoutSurface(element('canvas'));
   var bundleRequest = 0;
+  var imageRequest = 0;
+  var opening = null;
   var state = {
     view: "editor", frame: null, saving: false,
     followRuntime: new URLSearchParams(window.location.search).get('follow') === '1',
@@ -63,18 +65,20 @@
      groups each trio into one row anchored on the R id and mirrors edits to
      all three, so an RGB LED is placed once. */
   function buildTriplets(inventory) {
-    var byBase = {};
+    var byBase = Object.create(null);
     (inventory.lamps || []).forEach(function (row) {
       var match = /^(RGB)_([RGB])$/.exec(row.kind || '');
       if (!match) return;
-      var base = (row.name || '').replace(/[\s-]*[RGB]$/, '') || row.id;
-      var trio = byBase[base] || (byBase[base] = { base: base });
+      var base = (row.name || '').replace(/[\s_-]+(?:RED|GRN|GREEN|BLU|BLUE|[RGB])$/i, '') || row.id;
+      var key = (row.slot || 0) + ':' + base;
+      var trio = byBase[key] || (byBase[key] = { base: base });
+      if (trio[match[2]]) trio.ambiguous = true;
       trio[match[2]] = row;
     });
     var repOf = {}, componentOf = {}, byRep = {};
     Object.keys(byBase).forEach(function (base) {
       var trio = byBase[base];
-      if (!trio.R || !trio.G || !trio.B) return;
+      if (trio.ambiguous || !trio.R || !trio.G || !trio.B) return;
       byRep[trio.R.id] = trio;
       [trio.R, trio.G, trio.B].forEach(function (row) {
         repOf[row.id] = trio.R.id;
@@ -330,12 +334,60 @@
     return out;
   }
 
+  function gameName(id) {
+    var item = state.session && state.session.bundles.find(function (entry) {
+      return entry.game_id === id;
+    });
+    if (item && item.title) return [item.title, item.edition].filter(Boolean).join(' ');
+    return (id || '').split('_').map(function (word) {
+      return /^(LE|SE|TMNT|AC|DC|KISS|JAWS|ELG)$/.test(word) ? word :
+        word.slice(0, 1).toUpperCase() + word.slice(1).toLowerCase();
+    }).join(' ');
+  }
+
+  function ready(item) {
+    return item.main_artwork != null ? item.main_artwork : !(item.missing_artwork || []).length;
+  }
+
+  function openingFallback() {
+    if (!opening || dirty() || state.saving) return false;
+    var next = opening.remaining.shift();
+    if (!next && !opening.prepared) {
+      next = opening.prepare;
+      opening.prepare = null;
+    }
+    if (!next) return false;
+    loadBundle(next, false, opening);
+    return true;
+  }
+
+  // Picker availability is an inexpensive hint. Only a successful browser
+  // decode confirms an image, including a drawing recovered after a retry.
+  function imageStatus(payload, index, shown) {
+    var overlay = payload.overlays[index];
+    overlay.artwork = shown;
+    var item = state.session && state.session.bundles.find(function (entry) {
+      return entry.game_id === payload.game_id;
+    });
+    if (!index && item) item.main_artwork = shown;
+    var key = overlay.image.replace(/\\/g, '/').toLowerCase();
+    [payload, item].forEach(function (record) {
+      if (!record) return;
+      var missing = new Set(record.missing_artwork || []);
+      if (shown) missing.delete(key);
+      else missing.add(key);
+      record.missing_artwork = Array.from(missing);
+    });
+  }
+
   var progress = element('drawing-progress');
   function closeProgress() {
     if (progress.open) progress.close();
   }
   function drawingError(payload, message) {
     closeProgress();
+    if (openingFallback()) return;
+    opening = null;
     var retry = element('retry-drawing');
     retry.title = message;
     retry.onclick = function () {
@@ -344,35 +396,56 @@
       announce('');
       var overlay = payload.overlays[state.overlay];
       if (overlay.manual_drawing && !overlay.artwork) prepareDrawing(payload);
+      else if (!overlay.artwork && !dirty()) loadBundle(payload.game_id);
       else showImage(payload, state.overlay);
     };
     retry.hidden = false;
     announce(message, 'error');
   }
-  function showImage(payload, index) {
+  function showImage(payload, index, manualOnly) {
+    var current = ++imageRequest;
     var image = new Image();
+    var overlay = payload.overlays[index];
+    manualOnly = manualOnly || overlay.useManual;
     image.onload = function () {
-      if (state.payload !== payload || state.overlay !== index) return;
+      if (current !== imageRequest || state.payload !== payload || state.overlay !== index) return;
       closeProgress();
+      opening = null;
+      overlay.useManual = !!manualOnly;
+      imageStatus(payload, index, true);
+      overlay.width = image.naturalWidth || image.width || overlay.width;
+      overlay.height = image.naturalHeight || image.height || overlay.height;
+      element('retry-drawing').hidden = true;
+      if (!index && !window.lite && state.view !== 'replay') {
+        try { localStorage.setItem('kiki-last-playfield', payload.game_id); } catch (e) {}
+      }
       // The grid already has the exact aspect ratio. Keep pan, zoom and selection.
       surface.image = image;
-      surface.aspect = image.width / image.height;
+      surface.aspect = overlay.width / overlay.height;
       renderAll();
     };
     image.onerror = function () {
-      if (state.payload !== payload || state.overlay !== index) return;
-      var overlay = payload.overlays[index];
-      if (overlay.manual_drawing && !window.lite) overlay.artwork = false;
-      drawingError(payload, 'The playfield image could not be displayed. Retry drawing to load it again.');
+      if (current !== imageRequest || state.payload !== payload || state.overlay !== index) return;
+      imageStatus(payload, index, false);
+      if (overlay.manual_drawing && !window.lite) {
+        if (!manualOnly) return prepareDrawing(payload);
+      }
+      drawingError(payload, 'The drawing could not be displayed. Retry drawing or choose another game.');
     };
     image.src = (window.lite && window.lite.images && window.lite.images[index]) || '/api/artwork?game=' +
-      encodeURIComponent(payload.game_id) + '&overlay=' + index;
+      encodeURIComponent(payload.game_id) + '&overlay=' + index + (manualOnly ? '&manual=1' : '');
   }
 
   function prepareDrawing(payload) {
     // WebKit Lite consumes the local cache without a loopback server.
     if (window.lite || state.payload !== payload) return;
-    element('drawing-game').textContent = payload.game_id.replace(/_/g, ' ');
+    // Automatic recovery can try other local sources, never multiple downloads.
+    if (opening && opening.prepared && !payload.drawingPending) {
+      drawingError(payload, 'The drawing is unavailable offline. Retry drawing to prepare it.');
+      return;
+    }
+    if (opening) opening.prepared = true;
+    element('drawing-game').textContent = gameName(payload.game_id);
     var stage = element('drawing-stage');
     stage.textContent = 'Getting the service manual and creating the schematic on this PC. The first visit may take a minute.';
     if (!progress.open) progress.showModal();
@@ -388,17 +461,19 @@
         return request('/api/bundle' + query);
       })
       .then(function (updated) {
-        if (state.payload !== payload || !updated) return;
+        if (state.payload !== payload || !updated || updated.game_id !== payload.game_id) return;
         // Update only image availability. Never reload edits or undo history.
+        var waiting = !payload.overlays[state.overlay].artwork;
         payload.overlays.forEach(function (overlay, i) {
           var next = updated.overlays[i];
-          if (next && next.image === overlay.image && next.artwork) overlay.artwork = true;
+          if (next && next.image === overlay.image && next.artwork && !overlay.artwork) {
+            overlay.artwork = true;
+            overlay.useManual = true;
+          }
         });
-        if (!payload.overlays[state.overlay].manual_drawing) return;
-        if (!payload.overlays[state.overlay].artwork)
-          throw new Error('Drawing unavailable for this layout.');
+        if (!waiting || !payload.overlays[state.overlay].manual_drawing) return;
         stage.textContent = 'Opening the schematic…';
-        showImage(payload, state.overlay);
+        showImage(payload, state.overlay, true);
       })
       .catch(function (error) {
         if (state.payload !== payload || !payload.overlays[state.overlay].manual_drawing ||
@@ -408,10 +483,14 @@
       .finally(function () { payload.drawingPending = false; });
   }
 
-  function loadOverlay(index) {
+  function loadOverlay(index, automatic) {
+    if (!state.payload || !state.payload.overlays[index]) return;
+    if (!automatic) opening = null;
+    ++imageRequest;
     closeProgress();
     element('retry-drawing').hidden = true;
     state.overlay = index;
+    element('surface').value = String(index);
     state.selected = null;
     var overlay = state.payload.overlays[index];
     surface.setImage(null, overlay.width && overlay.height
@@ -423,9 +502,7 @@
         prepareDrawing(state.payload);
         return;
       }
-      announce('The artwork for "' + overlay.image + '" is not in the ' +
-               state.payload.game_id + ' bundle yet, so this surface is drawn ' +
-               'blank. Positions can still be placed.', '');
+      drawingError(state.payload, 'The drawing is unavailable. You can use the grid, retry or choose another game.');
       return;
     }
     announce('');
@@ -442,11 +519,15 @@
     host.append(saves, origin);
   }
 
-  function loadBundle(gameId, refreshSaved) {
+  function loadBundle(gameId, refreshSaved, automatic) {
     var requestId = ++bundleRequest;
+    opening = automatic || null;
     var before = JSON.stringify(state.working);
     if (!refreshSaved) {
+      ++imageRequest;
+      element('game').value = gameId;
       closeProgress();
+      announce('');
       element('retry-drawing').hidden = true;
       state.gameId = gameId;
       state.payload = null; state.selected = null; state.working = []; state.baseline = '';
@@ -465,14 +546,16 @@
       window.history.replaceState(null, '', url.toString());
       return Promise.resolve();
     }
-    if (state.followRuntime && state.session && gameId &&
+    if (state.session && gameId &&
         !state.session.bundles.some(function (item) { return item.game_id === gameId; })) {
-      announce('No playfield is available for ' + gameId + ' yet.', '');
+      announce('No playfield is available for ' + gameName(gameId) + '. Choose another game to browse a drawing.', '');
       return Promise.resolve();
     }
     return request('/api/bundle?game=' + encodeURIComponent(gameId))
       .then(function (payload) {
         if (requestId !== bundleRequest || state.gameId !== gameId) return;
+        if (payload.game_id !== gameId || !payload.overlays || !payload.overlays.length)
+          throw new Error('Missing playfield');
         if (refreshSaved && (!state.payload || state.payload.game_id !== gameId || JSON.stringify(state.working) !== before)) {
           announce('A newer saved layout is available. Your current edits have been kept.'); return;
         }
@@ -496,18 +579,25 @@
         payload.overlays.forEach(function (overlay, index) {
           var option = document.createElement('option');
           option.value = String(index);
-          option.textContent = overlay.label + (overlay.artwork || overlay.manual_drawing ? '' : ' (no artwork)');
+          option.textContent = overlay.label || (index ? 'Surface ' + (index + 1) : 'Main playfield');
           surfaces.appendChild(option);
         });
         describeSource(payload);
-        loadOverlay(Math.min(overlayIndex, payload.overlays.length - 1));
+        loadOverlay(Math.min(overlayIndex, payload.overlays.length - 1), automatic);
+        if (requestId !== bundleRequest) return;
         if (selection) { state.selected = selection; renderAll(); }
         if (payload.inventory_error) announce(payload.inventory_error, 'error');
         var url = new URL(window.location.href);
         url.searchParams.set('game', payload.game_id);
         window.history.replaceState(null, '', url.toString());
       })
-      .catch(function (failure) { if (requestId === bundleRequest) announce(String(failure.message), 'error'); });
+      .catch(function () {
+        if (requestId !== bundleRequest || openingFallback()) return;
+        var retry = element('retry-drawing');
+        retry.hidden = false;
+        retry.onclick = function () { loadBundle(gameId, refreshSaved); };
+        announce('Could not open the layout for ' + gameName(gameId) + '. Retry drawing or choose another game.', 'error');
+      });
   }
 
   function save() {
@@ -529,7 +619,7 @@
       if (state.payload && state.payload.game_id === game) {
         state.baseline = snapshot;
         announce(result.unchanged ? 'Nothing changed on disk.' :
-          'Saved placements for ' + game + '. All views use this layout.', 'ok');
+          'Saved placements for ' + gameName(game) + '. All views use this layout.', 'ok');
         refreshDirty();
       }
       try { localStorage.setItem('kiki-layout-saved', JSON.stringify({game: game, revision: Date.now()})); } catch (e) {}
@@ -542,16 +632,11 @@
     if (!state.session || !profile || state.saving || dirty() ||
         state.view === 'editor' || state.view === 'replay') return false;
     if (!state.followRuntime && (state.gameId || (state.view !== 'matrix' && state.view !== 'devices'))) return false;
-    var game = profile.split('/')[0];
-    if (game.toUpperCase() === (state.gameId || '').toUpperCase()) return false;
+    var game = profile.split('/')[0].toUpperCase();
+    if (game === (state.gameId || '').toUpperCase()) return false;
     if (!/^[A-Za-z0-9_.-]{1,96}$/.test(game)) return false;
-    var chooser = element('game');
-    if (!Array.from(chooser.options).some(function (option) { return option.value === game; })) {
-      var option = document.createElement('option'); option.value = game; option.textContent = game + ' (no playfield)';
-      chooser.appendChild(option);
-    }
     if (window.LayoutDiagnostics) window.LayoutDiagnostics.releaseAll();
-    chooser.value = game;
+    fillGames(state.session, game, true);
     loadBundle(game);
     return true;
   }
@@ -568,29 +653,30 @@
     loadBundle(saved.game, true);
   });
 
-  function fillGames(session, selected, diagnostics) {
+  function fillGames(session, selected, includeRuntime) {
     var chooser = element('game');
     chooser.textContent = '';
-    if (diagnostics && !session.bundles.some(function (bundle) { return bundle.game_id === selected; })) {
-      var runtime = document.createElement('option');
-      runtime.value = selected || '';
-      runtime.textContent = selected ? selected + ' (no playfield)' : 'Active runtime';
-      chooser.appendChild(runtime);
-    }
-    session.bundles.forEach(function (found) {
-      var option = document.createElement('option');
-      option.value = found.game_id;
-      option.textContent = found.game_id +
-        (found.missing_artwork.length && !found.manual_drawing ? ' (artwork missing)' : '');
-      chooser.appendChild(option);
+    var seen = new Set();
+    var models = session.bundles.filter(function (item) {
+      if (!item.game_id || seen.has(item.game_id)) return false;
+      if (!ready(item) && !item.manual_drawing && item.game_id !== selected) return false;
+      seen.add(item.game_id);
+      return true;
+    }).sort(function (a, b) {
+      return gameName(a.game_id).localeCompare(gameName(b.game_id), 'en', {numeric:true});
     });
-    if (!session.bundles.length && !diagnostics) {
-      var empty = document.createElement('option');
-      empty.value = '';
-      empty.textContent = 'No playfield bundles';
-      chooser.appendChild(empty);
+    function optionFor(id, name) {
+      var option = document.createElement('option');
+      option.value = id;
+      option.textContent = name;
+      chooser.appendChild(option);
     }
-    chooser.value = diagnostics ? selected || '' : selected || (session.bundles[0] || { game_id: '' }).game_id;
+    if (includeRuntime && !seen.has(selected))
+      optionFor(selected || '', selected ? gameName(selected) : 'Active runtime');
+    models.forEach(function (item) { optionFor(item.game_id, gameName(item.game_id)); });
+    if (!models.length && !includeRuntime) optionFor('', 'No playfields available');
+    chooser.value = selected || '';
+    return models;
   }
 
   window.LayoutEditorApp = {
@@ -598,7 +684,7 @@
     select: select, move: move, addInstance: addInstance,
     removeInstance: removeInstance, duplicateSelected: duplicateSelected,
     loadOverlay: loadOverlay, loadBundle: loadBundle, loadRuntimeGame: loadRuntimeGame, save: save,
-    announce: announce, element: element, positions: positions,
+    gameName: gameName, announce: announce, element: element, positions: positions,
     pointList: pointList, isPlaced: isPlaced, meta: meta, dirty: dirty,
     combinedLamps: combinedLamps, hiddenComponent: hiddenComponent,
     beginEdit: beginEdit, undo: undo, redo: redo, copySelected: copySelected,
@@ -608,32 +694,35 @@
   function startSession() { request('/api/session').then(function (session) {
     state.session = session;
     var query = new URLSearchParams(window.location.search);
-    var wanted = query.get('game');
-    var profile = query.get('profile');
-    if (!wanted && profile) wanted = profile.split('/')[0];
-    var known = session.bundles.some(function (found) {
-      return found.game_id === wanted;
-    });
+    var wanted = (state.gameId || '').split('/')[0].toUpperCase();
     var diagnostics = state.view === 'matrix' || state.view === 'devices';
-    var missing = wanted && !known;
-    fillGames(session, wanted, diagnostics || missing);
-    if (session.read_only) announce('Read-only session; nothing will be written.', '');
+    var pinned = diagnostics || window.lite || state.followRuntime ||
+      query.get('fixed') === '1' || state.view === 'replay';
+    var models = fillGames(session, wanted, pinned);
     refreshDirty();
-    if (diagnostics) {
-      loadBundle(wanted || '');
-    } else if (known) {
-      loadBundle(wanted);
-    } else if (missing) {
-      state.gameId = wanted;
-      if (window.LayoutViews) window.LayoutViews.syncScope();
-      announce('No playfield is available for ' + wanted + ' yet.', '');
-    } else if (session.bundles.length) {
-      loadBundle(element('game').value);
-    } else {
-      announce('No playfield bundles under ' + session.bundles_root +
-               '; run tools/sync_playfield_bundles.py.', 'error');
+    if (diagnostics || (pinned && wanted)) return loadBundle(wanted);
+    // An opening choice is provisional until the main image actually decodes.
+    // User changes and dedicated windows never participate in this fallback.
+    var previous;
+    try { previous = localStorage.getItem('kiki-last-playfield'); } catch (e) {}
+    var choices = [];
+    function add(item) {
+      if (item && !choices.includes(item.game_id)) choices.push(item.game_id);
     }
-  }).catch(function (failure) { announce(String(failure), 'error'); }); }
+    add(models.find(function (item) { return item.game_id === wanted; }));
+    add(models.find(function (item) { return item.game_id === previous && ready(item); }));
+    models.filter(ready).forEach(add);
+    var prepare = models.find(function (item) {
+      return item.manual_drawing && !choices.includes(item.game_id);
+    });
+    if (!choices.length) { add(prepare); prepare = null; }
+    if (choices.length) return loadBundle(choices.shift(), false, {
+      remaining:choices, prepared:false, prepare:prepare && prepare.game_id
+    });
+    announce('No playfields are available. Add a supported game or open live diagnostics.', 'error');
+  }).catch(function () {
+    announce('The playfield list could not be loaded. Close and reopen Playfield Tools to retry.', 'error');
+  }); }
   // The initial view must be established before deciding whether a bundle is
   // required; a fast loopback response can otherwise beat the following scripts.
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startSession, {once:true});

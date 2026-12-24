@@ -1,0 +1,51 @@
+{
+  "game_id": "BEATLES_DIAMOND",
+  "title": "The Beatles",
+  "edition": "Diamond",
+  "platform": "spike2",
+  "profile_id": "BEATLES_DIAMOND/1.29.0",
+  "kiki_layout": "systems/spike2/src/games/spike2/BEATLES_DIAMOND/1.29.0/ui_profile_firmware.json",
+  "artwork": {
+    "playfield.png": "firmware:assets/nuk/images/Test/beatles_playfield.png"
+  },
+  "device_keys": "address",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2019/02/Beatles_web.pdf",
+  "manual_bytes": 6822760,
+  "manual_sha256": "654ddd99c161d22b5aadfc2714902672adb29888c5d407935bb004ca155f8fa7",
+  "manual_pages": {
+    "drivers": 13,
+    "switches": 16,
+    "lamps": 19,
+    "artwork": 36
+  },
+  "drawings": {
+    "playfield.png": {
+      "width": 491,
+      "height": 1041,
+      "input": [
+        429,
+        977
+      ],
+      "pixels": [
+        3692619,
+        80991
+      ],
+      "palette": [
+        3686771,
+        762
+      ],
+      "alpha": [
+        3688692,
+        3684
+      ],
+      "mask_size": [
+        515,
+        1173
+      ],
+      "left": -31,
+      "top": -31,
+      "pad": true,
+      "sha256": "0e8b3af28f0acbd06b1cc06b681245a7fc285326f77a5b665886b3c5aa5931e5"
+    }
+  }
+}

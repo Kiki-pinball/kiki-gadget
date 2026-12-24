@@ -2,6 +2,7 @@
 
 #include "PlayfieldBundleStore.h"
 #include "modules/game_library/playfield/PlayfieldLayout.h"
+#include "modules/runtime/launch/ProfileInventory.h"
 
 #include <optional>
 #include <string>
@@ -19,8 +20,13 @@ std::wstring developerBundleRoot(const std::wstring &configuredRoot,
                                  const std::wstring &applicationDirectory);
 
 // The bundle model a profile id names: "GHOSTBUSTERS_LE/1.17.0" ->
-// "GHOSTBUSTERS_LE". "" when the id is not GAME/VERSION.
+// "GHOSTBUSTERS_LE". An inspected model without a version works as well.
 std::string modelForProfile(std::wstring_view profileId);
+
+// An unprofiled release can still name a known game's directory. Collapse
+// versions of that model, never two distinct editions sharing an alias.
+std::string modelForGame(std::wstring_view identity, std::wstring_view platform,
+                         const rom_launch::ProfileInventory &catalog);
 
 /* Loads the model's layout.json for `profileId`, re-keyed to manual ids
  * through inventory.json. `profile` receives the profile id the bundle was

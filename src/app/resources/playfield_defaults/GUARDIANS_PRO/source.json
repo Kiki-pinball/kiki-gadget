@@ -1,0 +1,41 @@
+{
+  "game_id": "GUARDIANS_PRO",
+  "title": "Guardians of the Galaxy",
+  "edition": "Pro",
+  "platform": "spike2",
+  "profile_id": "GUARDIANS_PRO/1.15.0",
+  "artwork": {
+    "playfield.png": "playfield.png"
+  },
+  "device_keys": "address",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2023/11/Guardians_Pro_web.pdf",
+  "manual_bytes": 7619822,
+  "manual_sha256": "8b624da33c3ade48b11c19fab4d5c18ad430c54caa7824b9b8724e5aa2015d97",
+  "manual_pages": {
+    "drivers": 13,
+    "switches": 16,
+    "lamps": 19,
+    "artwork": 36
+  },
+  "drawings": {
+    "playfield.png": {
+      "width": 426,
+      "height": 968,
+      "input": [
+        602,
+        1003
+      ],
+      "pixels": [
+        3300253,
+        113369
+      ],
+      "palette": [
+        3298427,
+        681
+      ],
+      "left": 88,
+      "top": 18,
+      "sha256": "c2e03edc809d339f6fc769d64a11da7e01c5a7d28de9a217b712196eb883e5d7"
+    }
+  }
+}

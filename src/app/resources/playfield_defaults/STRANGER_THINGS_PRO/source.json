@@ -1,0 +1,42 @@
+{
+  "game_id": "STRANGER_THINGS_PRO",
+  "title": "Stranger Things",
+  "edition": "Pro",
+  "platform": "spike2",
+  "profile_id": "STRANGER_THINGS_PRO/1.13.0",
+  "artwork": {
+    "playfield.png": "firmware:assets/nuk/images/Test/stranger_things_pro_playfield.png"
+  },
+  "device_keys": "address",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2020/01/StrangerThings_Pro_web.pdf",
+  "manual_bytes": 7935812,
+  "manual_sha256": "a938ce52d3b3e1d37953a940b298dbfd581afc1857f8639062dbd5cda488cf2a",
+  "manual_pages": {
+    "drivers": 13,
+    "switches": 17,
+    "lamps": 22,
+    "artwork": 36
+  },
+  "drawings": {
+    "playfield.png": {
+      "width": 494,
+      "height": 1092,
+      "input": [
+        435,
+        993
+      ],
+      "pixels": [
+        3741371,
+        130544
+      ],
+      "palette": [
+        69759,
+        768
+      ],
+      "left": -29,
+      "top": -68,
+      "pad": true,
+      "sha256": "271e32e77d5d69915abb43f53cb5f27256016f3d208ed024d1180e62f24481ee"
+    }
+  }
+}

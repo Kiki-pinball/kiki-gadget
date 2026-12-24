@@ -1,0 +1,51 @@
+{
+  "game_id": "STAR_WARS_PRO",
+  "title": "Star Wars",
+  "edition": "Pro",
+  "platform": "spike2",
+  "profile_id": "STAR_WARS_PRO/1.31.0",
+  "artwork": {
+    "playfield.png": "playfield.png"
+  },
+  "device_keys": "address",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2018/10/StarWars_Pro_web.pdf",
+  "manual_bytes": 6805992,
+  "manual_sha256": "a55c2ada668da8e651d4d5a79b2217f7641ac2ab5abea118fdae361a1398a4be",
+  "manual_pages": {
+    "drivers": 13,
+    "switches": 16,
+    "lamps": 19,
+    "artwork": 36
+  },
+  "drawings": {
+    "playfield.png": {
+      "width": 352,
+      "height": 816,
+      "input": [
+        796,
+        332
+      ],
+      "pixels": [
+        3053473,
+        283
+      ],
+      "palette": [
+        132982,
+        3
+      ],
+      "alpha": [
+        2951549,
+        101700
+      ],
+      "mask_size": [
+        1194,
+        498
+      ],
+      "rotation": 90,
+      "left": -10,
+      "top": -10,
+      "pad": true,
+      "sha256": "8b291d015b2bb43acf1ff7f0cea2f0e26ef17739cb62950025a18cb64189532b"
+    }
+  }
+}

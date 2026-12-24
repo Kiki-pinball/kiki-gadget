@@ -27,8 +27,12 @@ void Windows::setGameScope(const std::wstring &scope,
                            const std::wstring &tableDirectory,
                            const std::wstring &runtimeIdentity,
                            const LaunchSettings &gameSettings,
-                           const std::wstring &tableFile) {
+                           const std::wstring &tableFile,
+                           const std::string &playfieldModel,
+                           std::shared_ptr<const playfield_bundles::GamePaths> playfieldGames) {
     impl_->topperTable = tableFile;
+    impl_->playfieldGames = std::move(playfieldGames);
+    impl_->playfieldModel = playfieldModel;
     const std::wstring nextScope = scope.empty() ? L"global" : scope;
     const std::wstring nextTitle = title.empty() ? L"No table selected" : title;
     const auto &previous = impl_->playfieldSettings;

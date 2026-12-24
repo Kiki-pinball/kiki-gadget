@@ -1,0 +1,45 @@
+{
+  "game_id": "JURASSIC_PARK_THE_PIN",
+  "title": "Jurassic Park",
+  "edition": "Home Edition",
+  "platform": "spike2",
+  "profile_id": "JURASSIC_PARK_THE_PIN/1.05.0",
+  "artwork": {
+    "playfield.png": "playfield.png"
+  },
+  "device_keys": "address",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2022/04/JurassicPark_Pin_web.pdf",
+  "manual_bytes": 2007965,
+  "manual_sha256": "e7c2bb4dcff6314bfddf1b357fd2143302a0e95f74f71e7cd1dbae190912cf73",
+  "manual_pages": {
+    "drivers": 16,
+    "switches": 18,
+    "lamps": 22,
+    "artwork": 27
+  },
+  "drawings": {
+    "playfield.png": {
+      "width": 403,
+      "height": 940,
+      "input": [
+        471,
+        942
+      ],
+      "pixels": [
+        1600903,
+        67818
+      ],
+      "alpha": [
+        1568659,
+        32021
+      ],
+      "mask_size": [
+        565,
+        1130
+      ],
+      "left": 35,
+      "top": 0,
+      "sha256": "d27dd582d91e69e9ab672fce33e49af8499d9effdc4f4fed926b170ea57bcfb5"
+    }
+  }
+}

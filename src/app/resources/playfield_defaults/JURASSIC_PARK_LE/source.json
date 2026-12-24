@@ -1,0 +1,43 @@
+{
+  "game_id": "JURASSIC_PARK_LE",
+  "title": "Jurassic Park",
+  "edition": "LE",
+  "platform": "spike2",
+  "profile_id": "JURASSIC_PARK_LE/1.16.0",
+  "kiki_layout": "systems/spike2/src/games/spike2/JURASSIC_PARK_LE/1.16.0/ui_profile_firmware.json",
+  "artwork": {
+    "playfield.png": "firmware:assets/nuk/images/test_menu/jp_le_playfield.png"
+  },
+  "device_keys": "address",
+  "manual_url": "https://wp.sternpinball.com/wp-content/uploads/2023/04/JurassicPark_LE_Pre_web.pdf",
+  "manual_bytes": 9585936,
+  "manual_sha256": "dbf4de357c868655cb5c8286ccc042c78646dda9cd46e743675e10b16837288a",
+  "manual_pages": {
+    "drivers": 13,
+    "switches": 17,
+    "lamps": 22,
+    "artwork": 38
+  },
+  "drawings": {
+    "playfield.png": {
+      "width": 473,
+      "height": 1083,
+      "input": [
+        435,
+        1041
+      ],
+      "pixels": [
+        3660666,
+        145564
+      ],
+      "palette": [
+        9489663,
+        768
+      ],
+      "left": -19,
+      "top": -20,
+      "pad": true,
+      "sha256": "2a9f6f2537f02c2137747c1da6adf556f181294bb0d6a90b3f7cfa08a2a3dd27"
+    }
+  }
+}
