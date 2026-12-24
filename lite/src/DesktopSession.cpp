@@ -36,6 +36,8 @@ void DesktopSession::stop() {
     api_ = {};
     frame_.reset();
     secondary_.reset();
+    pixels_.clear();
+    secondaryPixels_.clear();
     meter_ = {};
     played_ = 0;
     lightsAfter_ = UINT64_MAX;
@@ -173,9 +175,8 @@ bool DesktopSession::pollPrimaryDisplay() {
         meter_.sample(duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count(),
                       stats.published_frames,stats.read_frames,stats.renderer_presents);
     }
-    bool present = false;
-    auto aux = readDisplaySnapshot(engine_->api(),runtime_,1,secondaryPixels_,secondary_ ? secondary_->sequence : 0,&present);
-    if (aux || !present) secondary_ = std::move(aux);
+    auto aux = readDisplaySnapshot(engine_->api(),runtime_,1,secondaryPixels_,secondary_ ? secondary_->sequence : 0);
+    if (aux) secondary_ = std::move(aux);
     auto next = readDisplaySnapshot(engine_->api(),runtime_,0,pixels_,frame_ ? frame_->sequence : 0);
     if (!next) return false;
     frame_ = std::move(next);

@@ -23,8 +23,6 @@ void toggleTool(Windows::Impl *owner, ToolWindow window);
 void bringToFront(HWND window);
 
 void releaseRomBackbuffer(Context *context);
-bool ensureRomBackbuffer(Context *context, HDC compatibleWith,
-                         const RECT &client);
 ToolTheme toolTheme(const Context *context);
 DialogTheme dialogTheme(const Context *context);
 COLORREF mixColor(COLORREF first, COLORREF second, int firstWeight);
@@ -148,8 +146,10 @@ void populateSwitchMatrix(Context *context,
 void refreshSwitchMatrix(Context *context);
 
 enum class FramePaint { Failed, Placeholder, Ready };
-FramePaint paintRom(Context *context, HDC device, const RECT &client);
-FramePaint paintSecondDisplay(Context *context, HDC device, const RECT &client);
+FramePaint paintRom(Context *context, HDC device, const RECT &client,
+                    const std::shared_ptr<const DisplaySnapshot> &frame);
+FramePaint paintSecondDisplay(Context *context, HDC device, const RECT &client,
+                              const std::shared_ptr<const DisplaySnapshot> &frame);
 unsigned secondDisplayRotation(Context *context);
 void showSecondDisplayRotationMenu(Context *context, POINT position);
 void paintSimplePlayfieldOverlay(Context *context, HDC device,

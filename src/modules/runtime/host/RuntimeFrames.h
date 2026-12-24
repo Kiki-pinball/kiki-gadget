@@ -1,27 +1,63 @@
 #pragma once
 #include "RuntimeLinked.h"
 #include "RuntimeHostTypes.h"
+#include <array>
 #include <memory>
+#include <mutex>
 
 namespace kiki::native {
+// Readers may retain a frame across many updates. Recycle storage only after
+// the last reader releases it, with a fresh shared lifetime for every frame.
+struct DisplayBuffers {
+    std::vector<uint8_t> pixels;
+    struct Pool {
+        std::mutex mutex;
+        std::array<std::unique_ptr<DisplaySnapshot>, 2> free;
+    };
+    std::shared_ptr<Pool> pool;
+
+    std::shared_ptr<DisplaySnapshot> writable() {
+        if (!pool) pool = std::make_shared<Pool>();
+        std::unique_ptr<DisplaySnapshot> next;
+        {
+            std::lock_guard lock(pool->mutex);
+            for (auto &slot : pool->free)
+                if (slot) { next = std::move(slot); break; }
+        }
+        if (!next) next = std::make_unique<DisplaySnapshot>();
+        return {next.release(), [owner = pool](DisplaySnapshot *frame) noexcept {
+            std::unique_ptr<DisplaySnapshot> released(frame);
+            std::lock_guard lock(owner->mutex);
+            for (auto &slot : owner->free)
+                if (!slot) { slot = std::move(released); break; }
+        }};
+    }
+
+    void clear() { pixels.clear(); pool.reset(); }
+};
+
 // Call from the one display consumer. Both desktop hosts publish the same
 // immutable BGRA snapshot, including the Stern DMD brightness mapping.
+// An empty result means no replacement. Even get_display can return BUSY
+// when another reader holds the display lane. Only a session reset clears it.
 inline std::shared_ptr<DisplaySnapshot> readDisplaySnapshot(
     const engine::Api& api,
     kiki_host_session *session, uint32_t index,
-    std::vector<uint8_t> &pixels, uint64_t after, bool *present = nullptr) {
-    const auto getDisplay = api.get_display;
-    const auto readFrame = api.read_frame;
-    kiki_host_frame info{};
-    info.size = sizeof(info); info.abi = KIKI_HOST_ABI;
-    const bool available = getDisplay(session, index, &info) == KIKI_HOST_OK;
-    if (present) *present = available;
-    if (!available || !info.bytes || info.bytes > 128u * 1024 * 1024) return {};
-    if (pixels.size() < info.bytes) pixels.resize(info.bytes);
+    DisplayBuffers &buffers, uint64_t after) {
+    // Discover once. Each successful read supplies its own geometry, so a
+    // mode change only needs another query if the allocation is too small.
+    auto &pixels = buffers.pixels;
+    if (pixels.empty()) {
+        auto info = engine::record<kiki_host_frame>();
+        if (api.get_display(session, index, &info) != KIKI_HOST_OK ||
+            !info.bytes || info.bytes > 128u * 1024 * 1024) return {};
+        pixels.resize(info.bytes);
+    }
     kiki_host_frame frame{};
     frame.size = sizeof(frame); frame.abi = KIKI_HOST_ABI;
-    const int32_t status = readFrame(session, index, after, pixels.data(),
+    const int32_t status = api.read_frame(session, index, after, pixels.data(),
         static_cast<uint32_t>(pixels.size()), &frame);
+    if (status == KIKI_HOST_BUFFER_TOO_SMALL) pixels.clear();
     if (status != KIKI_HOST_OK || frame.sequence <= after) return {};
 
     const auto bpp = frame.pixel_format == KIKI_DISPLAY_DMD_LEVEL4 ? 1u :
@@ -30,7 +66,7 @@ inline std::shared_ptr<DisplaySnapshot> readDisplaySnapshot(
         frame.bytes > pixels.size() ||
         frame.height > frame.bytes / frame.row_bytes) return {};
 
-    auto next = std::make_shared<DisplaySnapshot>();
+    auto next = buffers.writable();
     next->index = index;
     next->role = index == 0 ? 1 : 3;
     next->width = frame.width;

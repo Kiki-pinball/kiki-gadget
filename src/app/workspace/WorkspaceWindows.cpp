@@ -21,6 +21,9 @@ void Windows::setPlaytestGameActions(
 void Windows::setRuntime(RuntimeHost *runtime) {
     impl_->runtime = runtime;
     impl_->advancedSession->setLocalRuntime(runtime);
+    if (runtime) runtime->setDisplayWake([window = impl_->mainWindow] {
+        return PostMessageW(window, kDisplayReadyMessage, 0, 0) != FALSE;
+    });
 }
 
 Windows::Windows() : impl_(std::make_unique<Impl>()) {}

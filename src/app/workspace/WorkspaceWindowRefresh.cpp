@@ -5,16 +5,39 @@ namespace kiki::native::workspace {
 
 // Present only the window with new pixels. Waiting for WM_PAINT behind a
 // diagnostics request can starve both the game frame and its controls.
-static void present(Context *context, bool changed) {
+static void present(Context *context, bool changed, bool immediate = true) {
     const HWND window = context->window;
     if (!window || !IsWindowVisible(window) || IsIconic(window)) return;
     if (context->nextFrameRetry && GetTickCount64() < context->nextFrameRetry) return;
     if (changed || context->nextFrameRetry) InvalidateRect(window, nullptr, FALSE);
-    if (GetUpdateRect(window, nullptr, FALSE)) UpdateWindow(window);
+    if (immediate && GetUpdateRect(window, nullptr, FALSE)) UpdateWindow(window);
 }
 
 void Windows::presentPrimary() {
     if (impl_) present(impl_->context(Kind::Rom), true);
+}
+
+static void presentSecondary(Windows::Impl *owner, bool immediate) {
+    auto *second = owner->context(Kind::SecondDisplay);
+    if (!second->window || !IsWindowVisible(second->window) || IsIconic(second->window)) return;
+    const auto &topper = owner->liveTopper;
+    bool changed = false;
+    if (!(topper && topper->dnd && owner->liveTopperReady)) {
+        const auto frame = owner->runtime ? owner->runtime->secondaryDisplaySnapshot() : nullptr;
+        const auto sequence = frame ? frame->sequence : 0;
+        changed = second->lastSecondarySequence != sequence;
+        second->lastSecondarySequence = sequence;
+    }
+    present(second, changed, immediate);
+}
+
+void Windows::displayReady() {
+    if (!impl_ || !impl_->runtime || !impl_->runtime->consumeDisplayWake()) return;
+    // Let Windows coalesce WM_PAINT and service input first. The ordinary
+    // timer still flushes pending paints, retries and startup banner changes.
+    if (impl_->runtime->pollPrimaryDisplay())
+        present(impl_->context(Kind::Rom), true, false);
+    presentSecondary(impl_.get(), false);
 }
 
 void Windows::refresh(bool displayChanged) {
@@ -117,17 +140,7 @@ void Windows::refresh(bool displayChanged) {
             impl_->showAutomatically(Kind::SecondDisplay);
         }
     }
-    auto *second = impl_->context(Kind::SecondDisplay);
-    if (second->window && IsWindowVisible(second->window) && !IsIconic(second->window)) {
-        bool changed = false;
-        if (!(topper && topper->dnd && impl_->liveTopperReady)) {
-            const auto frame = impl_->runtime ? impl_->runtime->secondaryDisplaySnapshot() : nullptr;
-            const auto sequence = frame ? frame->sequence : 0;
-            changed = second->lastSecondarySequence != sequence;
-            second->lastSecondarySequence = sequence;
-        }
-        present(second, changed);
-    }
+    presentSecondary(impl_.get(), true);
     const remote::Snapshot remoteState = impl_->remoteSession
         ? impl_->remoteSession->connectionState() : remote::Snapshot{};
     const bool attachmentChanged = remoteState.connected != impl_->wasAttached ||

@@ -45,7 +45,6 @@ void RuntimeHost::sampleDisplayRates() {
 }
 
 bool RuntimeHost::acquirePrimaryDisplayFrame() {
-    if (!running()) return false;
     uint64_t after = 0;
     {
         std::lock_guard<std::mutex> guard(displayMutex_);
@@ -83,22 +82,19 @@ bool RuntimeHost::acquirePrimaryDisplayFrame() {
 // mapping. Machines with one screen report a single display and this returns
 // false, leaving secondaryDisplay_ null.
 bool RuntimeHost::acquireSecondaryDisplayFrame() {
-    if (!running()) return false;
     uint64_t after = 0;
     {
         std::lock_guard<std::mutex> guard(displayMutex_);
         after = secondaryDisplay_ ? secondaryDisplay_->sequence : 0;
     }
-    bool present = false;
     auto next = readDisplaySnapshot(
         engine_->api(),
-        session_,1,rawSecondaryDisplay_,after,&present);
-    if (!next && present) return false;  // Keep the last frame between updates.
+        session_,1,rawSecondaryDisplay_,after);
+    if (!next) return false;
     {
         std::lock_guard<std::mutex> guard(displayMutex_);
         secondaryDisplay_ = next;
     }
-    if (!next) return false;
     // Both Stern surfaces use the same indexed presentation contract as
     // independent-system displays. A projector is auxiliary, not a DMD.
     if (after == 0 && log_)
@@ -108,15 +104,44 @@ bool RuntimeHost::acquireSecondaryDisplayFrame() {
     return true;
 }
 
+void RuntimeHost::setDisplayWake(std::function<bool()> post) {
+    std::lock_guard<std::mutex> guard(displayMutex_);
+    postDisplayWake_ = std::move(post);
+    displayWakePending_ = false;
+}
+
+bool RuntimeHost::consumeDisplayWake() {
+    std::lock_guard<std::mutex> guard(displayMutex_);
+    const bool pending = displayWakePending_;
+    displayWakePending_ = false;
+    return pending;
+}
+
 void RuntimeHost::startDisplayAcquisition() {
     stopDisplayAcquisition();
     if (!running()) return;
     displayAcquisitionRunning_.store(true);
     displayThread_ = std::thread([this]() {
+        ULONGLONG nextStats = 0, nextProbe = 0;
         while (displayAcquisitionRunning_.load()) {
-            sampleDisplayRates();
+            const auto now = GetTickCount64();
             const bool primary = acquirePrimaryDisplayFrame();
-            const bool secondary = acquireSecondaryDisplayFrame();
+            bool secondary = false;
+            if (!rawSecondaryDisplay_.pixels.empty() || now >= nextProbe) {
+                secondary = acquireSecondaryDisplayFrame();
+                if (rawSecondaryDisplay_.pixels.empty()) nextProbe = now + 100;
+            }
+            if (primary || secondary) {
+                // One queued wake covers both screens. No pixel pointers or
+                // session objects cross the window message queue.
+                std::lock_guard<std::mutex> guard(displayMutex_);
+                if (postDisplayWake_ && !displayWakePending_)
+                    displayWakePending_ = postDisplayWake_();
+            }
+            if (now >= nextStats) {
+                sampleDisplayRates();
+                nextStats = now + 100;
+            }
             if (!primary && !secondary) Sleep(1);
         }
     });
@@ -125,6 +150,8 @@ void RuntimeHost::startDisplayAcquisition() {
 void RuntimeHost::stopDisplayAcquisition() {
     displayAcquisitionRunning_.store(false);
     if (displayThread_.joinable()) displayThread_.join();
+    std::lock_guard<std::mutex> guard(displayMutex_);
+    displayWakePending_ = false;
 }
 
 bool RuntimeHost::pollPrimaryDisplay() {

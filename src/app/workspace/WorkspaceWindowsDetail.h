@@ -60,6 +60,22 @@
 namespace kiki::native::workspace {
 namespace playfield = kiki::game_library::playfield;
 
+class RomBackbuffer {
+public:
+    RomBackbuffer() = default;
+    RomBackbuffer(const RomBackbuffer &) = delete;
+    RomBackbuffer &operator=(const RomBackbuffer &) = delete;
+    ~RomBackbuffer() { reset(); }
+    HDC acquire(HDC compatibleWith, const RECT &client);
+    void reset();
+
+private:
+    HDC dc = nullptr;
+    HBITMAP bitmap = nullptr;
+    HGDIOBJ previous = nullptr;
+    SIZE size{};
+};
+
 struct Windows::Impl : DiagnosticsHost {
     HINSTANCE instance = nullptr;
     HWND mainWindow = nullptr;
@@ -95,10 +111,7 @@ struct Windows::Impl : DiagnosticsHost {
         HWND window = nullptr;
         HBRUSH background = nullptr;
         HBRUSH edit = nullptr;
-        HDC romBackbuffer = nullptr;
-        HBITMAP romBackbufferBitmap = nullptr;
-        HGDIOBJ romBackbufferDefaultBitmap = nullptr;
-        SIZE romBackbufferSize{};
+        RomBackbuffer romBackbuffer, placeholderBackbuffer;
         ULONGLONG nextFrameRetry = 0;
         std::wstring rotationScope;
         unsigned secondRotation = 0, appliedRotation = 0;

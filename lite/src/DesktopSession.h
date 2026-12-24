@@ -49,7 +49,7 @@ private:
     ma_device *device_ = nullptr;
     std::atomic<uint64_t> played_{0};
     kiki_machine_profile_info_t profile_{};
-    std::vector<uint8_t> pixels_, secondaryPixels_;
+    native::DisplayBuffers pixels_, secondaryPixels_;
     std::shared_ptr<native::DisplaySnapshot> frame_, secondary_;
     native::DisplayMeter meter_;
 };

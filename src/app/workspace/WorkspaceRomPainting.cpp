@@ -72,13 +72,12 @@ static bool completeFrame(const DisplaySnapshot &frame) {
            frame.bgra.size() / 4 == std::uint64_t(frame.width) * frame.height;
 }
 
-FramePaint paintRom(Context *context, HDC device, const RECT &bounds) {
+FramePaint paintRom(Context *context, HDC device, const RECT &bounds,
+                    const std::shared_ptr<const DisplaySnapshot> &frame) {
     FillRect(device, &bounds,
              reinterpret_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
     RECT client = bounds;
     client.bottom = std::max<LONG>(1, bounds.bottom - context->romControlsHeight);
-    const auto frame = context->owner->runtime
-        ? context->owner->runtime->displaySnapshot() : nullptr;
     if (frame && !completeFrame(*frame)) return FramePaint::Failed;
     const bool hasFrame = bool(frame);
     // Use the observer's cache. Painting must not claim the runtime status
@@ -149,12 +148,11 @@ FramePaint paintRom(Context *context, HDC device, const RECT &bounds) {
 
 // Presentation rotation belongs to this window. Preserve the original source
 // for other consumers, including VPX table surfaces.
-FramePaint paintSecondDisplay(Context *context, HDC device, const RECT &bounds) {
+FramePaint paintSecondDisplay(Context *context, HDC device, const RECT &bounds,
+                              const std::shared_ptr<const DisplaySnapshot> &frame) {
     RECT client = bounds;
     FillRect(device, &client,
              reinterpret_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
-    const auto frame = context->owner->runtime
-        ? context->owner->runtime->secondaryDisplaySnapshot() : nullptr;
     const auto &topper = context->owner->liveTopper;
     const bool running = context->owner->runtime && context->owner->runtime->observedRunning();
     if (!context->owner->bareScreen && topper && topper->ready() && running) {

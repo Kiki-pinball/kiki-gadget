@@ -20,14 +20,20 @@ void paintWorkspaceWindow(Context *context) {
     const bool visible = client.right > 0 && client.bottom > 0;
     FramePaint result = FramePaint::Failed;
     bool presented = false;
-    if (visible && ensureRomBackbuffer(context, device, client)) {
-        HDC target = context->romBackbuffer;
-        result = context->kind == Kind::SecondDisplay
-            ? paintSecondDisplay(context, target, client)
-            : paintRom(context, target, client);
+    // Choose the surface and paint from the same snapshot, even if a first
+    // frame arrives while drawing the loading screen.
+    const bool secondary = context->kind == Kind::SecondDisplay;
+    auto *runtime = context->owner->runtime;
+    const auto frame = !runtime ? nullptr : secondary
+        ? runtime->secondaryDisplaySnapshot() : runtime->displaySnapshot();
+    auto &buffer = frame ? context->romBackbuffer : context->placeholderBackbuffer;
+    if (HDC target = visible ? buffer.acquire(device, client) : nullptr) {
+        result = secondary ? paintSecondDisplay(context, target, client, frame)
+                           : paintRom(context, target, client, frame);
         if (result != FramePaint::Failed)
             presented = BitBlt(device, 0, 0, client.right, client.bottom,
                                target, 0, 0, SRCCOPY) != FALSE;
+        if (presented && frame) context->placeholderBackbuffer.reset();
     }
     EndPaint(window, &paint);
     context->nextFrameRetry = visible && !presented ? GetTickCount64() + 100 : 0;

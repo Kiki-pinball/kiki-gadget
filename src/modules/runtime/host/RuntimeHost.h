@@ -184,6 +184,8 @@ public:
     bool switchDiagnosticsAvailable(const std::wstring &manualId,
                                     std::wstring *error = nullptr) const;
     bool pollPrimaryDisplay();
+    void setDisplayWake(std::function<bool()> post);
+    bool consumeDisplayWake();
     std::shared_ptr<const DisplaySnapshot> displaySnapshot() const;
     std::vector<std::shared_ptr<const DisplaySnapshot>> displaySnapshots() const;
     /* A title's second physical display (Star Wars LE 2017's playfield LCD,
@@ -274,9 +276,11 @@ private:
     SessionLog *log_ = nullptr;
     mutable std::mutex displayMutex_;
     std::shared_ptr<const DisplaySnapshot> display_;
-    std::vector<uint8_t> rawDisplay_;
+    DisplayBuffers rawDisplay_;
     std::shared_ptr<const DisplaySnapshot> secondaryDisplay_;
-    std::vector<uint8_t> rawSecondaryDisplay_;
+    DisplayBuffers rawSecondaryDisplay_;
+    std::function<bool()> postDisplayWake_;
+    bool displayWakePending_ = false;
     std::array<std::uint8_t, 1024> lampValues_{};
     bool topperFitted_ = false;
     std::array<std::uint8_t, 1024> giValues_{};
