@@ -20,18 +20,71 @@ std::string playfieldForGame(const kiki::native::inspect::RootReport &report,
     return pb::modelForGame(id, kiki::native::wide(report.runtime.platform), catalog);
 }
 
+// Only the download list and playfield tools need inactive versions.
+template<class Visit>
+void visitLibraryRoms(AppState *state, Visit visit) {
+    const auto &catalog = state->libraryProfiles.forRuntime(state->probe.path);
+    for (const auto &table : state->tables) {
+        if (cardLink(state, table)) continue;
+        auto candidates = table.extractedRomRoots;
+        const auto *saved = gameSelection(state, table, false);
+        if (saved && !saved->romRoot.empty() && std::none_of(candidates.begin(), candidates.end(),
+                [&](const auto &path) { return samePath(path, saved->romRoot); }))
+            candidates.push_back(saved->romRoot);
+        for (const auto &path : candidates) {
+            if (path.empty()) continue;
+            const auto &report = inspectRootForListing(state, path);
+            if (report.kind == "native_system") continue;
+            LaunchSettings launch;
+            const bool runnable = settingsFromRoot(report, table, state->paths, &launch, catalog);
+            visit(table, path, report, launch.profileId, runnable);
+        }
+    }
+}
+
+kiki::native::workspace::PlayfieldSources playfieldSources(AppState *state) {
+    auto &profiles = state->libraryProfiles;
+    const auto &catalog = profiles.forRuntime(state->settings.runtimePath);
+    if (!profiles.playfields) {
+        auto games = std::make_shared<pb::GamePaths>();
+        visitLibraryRoms(state, [&](const auto &, const auto &path, const auto &report,
+                                    const auto &profile, bool) {
+            // Experimental firmware can supply artwork without a runnable profile.
+            if (report.runtime.gameBinary.empty()) return;
+            const auto model = playfieldForGame(report, profile, catalog);
+            if (model.empty()) return;
+            const auto game = report.kind == "rom_set" ? path :
+                (fs::path(path) / kiki::native::wide(report.runtime.gameBinary)).wstring();
+            auto &paths = (*games)[model];
+            if (std::find(paths.begin(), paths.end(), game) == paths.end()) paths.push_back(game);
+        });
+        profiles.playfields = std::move(games);
+    }
+    const auto *table = selectedSimpleTable(state);
+    if (!table) return {{}, profiles.playfields};
+    const auto romRoot = selectedRomRoot(state, *table);
+    const auto &toolSettings = state->selectedGameToolSettings;
+    const auto inspected = state->inspectedRoots.find(libraryArtworkKey(romRoot));
+    const auto *report = !romRoot.empty() && inspected != state->inspectedRoots.end()
+        ? &inspected->second : nullptr;
+    const bool identified = report &&
+        (!report->identity.gameId.empty() || !report->identity.titleDirectory.empty());
+    const auto &profile = toolSettings.profileId.empty() && !identified
+        ? table->profileId : toolSettings.profileId;
+    const auto model = report ? playfieldForGame(*report, profile, catalog)
+                              : pb::modelForGame(profile, {}, catalog);
+    return {model, profiles.playfields};
+}
+
 std::unique_ptr<StartupLibrary> scanLibrary(
     kiki::native::workbench::Settings settings, const PortablePaths &paths,
-    const std::wstring &runtime, SessionLog &log, const std::atomic<bool> &cancel, bool validateArtwork) {
+    const std::wstring &runtime, SessionLog &log, const std::atomic<bool> &cancel) {
     auto result = std::make_unique<StartupLibrary>();
-    auto playfields = std::make_shared<pb::GamePaths>();
     result->workbench = std::move(settings);
-    if (validateArtwork) {
-        result->achievementArtwork = kiki::native::artwork::installed(paths.dataRoot, kiki::native::artwork::achievements);
-    }
     try {
         if (cancel.load()) return result;
-        result->profiles = {{}, runtime, kiki::native::runtimeMachineProfiles(runtime), playfields};
+        result->profiles.path = runtime;
+        result->profiles.catalog = kiki::native::runtimeMachineProfiles(runtime);
         std::vector<kiki::native::TableEntry> discovered;
         for (const auto &directory : result->workbench.tableDirectories) {
             if (cancel.load()) return result;
@@ -71,48 +124,12 @@ std::unique_ptr<StartupLibrary> scanLibrary(
                 artworkChanged = true;
             }
             item.artworkPath = libraryArtworkPath(table, savedSelection, item.artworkPath, result->artwork);
-            // Resolve installed releases during the background scan, never in
-            // the download window. Include inactive versions in the folder.
-            auto candidates = table.extractedRomRoots;
-            if (!rootPath.empty() && std::none_of(candidates.begin(), candidates.end(),
-                    [&](const auto &candidate) { return samePath(candidate, rootPath); }))
-                candidates.push_back(rootPath);
-            for (const auto &path : candidates) {
-                if (cancel.load()) return result;
-                if (path.empty()) continue;
-                const auto lookup = libraryArtworkKey(path);
-                auto it = result->roots.find(lookup);
-                if (it == result->roots.end())
-                    it = result->roots.emplace(lookup, kiki::native::inspect::inspectRoot(path)).first;
-                const auto &report = it->second;
-                const auto &catalog = result->profiles.forRuntime(runtime);
-                LaunchSettings launch;
-                if (report.kind == "native_system") continue;
-                const bool runnable = settingsFromRoot(report, table, paths, &launch, catalog);
-                // Reuse the inspection even for releases with no runtime profile.
-                // Only the viewer opens an image, and only for the requested model.
-                const auto model = playfieldForGame(report, launch.profileId, catalog);
-                if (!model.empty() && !report.runtime.gameBinary.empty()) {
-                    const auto game = report.kind == "rom_set" ? path :
-                        (fs::path(path) / kiki::native::wide(report.runtime.gameBinary)).wstring();
-                    auto &games = (*playfields)[model];
-                    if (std::find(games.begin(), games.end(), game) == games.end()) games.push_back(game);
-                }
-                if (!runnable || launch.profileId.empty() || std::none_of(catalog.begin(), catalog.end(), [&](const auto &profile) {
-                        return _wcsicmp(profile.profileId.c_str(), launch.profileId.c_str()) == 0;
-                    })) continue;
-                result->profiles.installations.push_back({launch.profileId, table.directory, path});
-            }
-            kiki::native::inspect::RootReport root;
-            if (!rootPath.empty()) {
-                auto cached = result->roots.find(key);
-                if (cached == result->roots.end())
-                    cached = result->roots.emplace(key, kiki::native::inspect::inspectRoot(rootPath)).first;
-                root = cached->second;
-            }
+            auto root = result->roots.find(key);
+            if (!rootPath.empty() && root == result->roots.end())
+                root = result->roots.emplace(key, kiki::native::inspect::inspectRoot(rootPath)).first;
             result->readiness.push_back(kiki::native::game_readiness::fromAvailableLaunchPaths(
-                !rootPath.empty() && extractedRomMatchesTableProfile(
-                    table, root, paths, result->profiles.forRuntime(runtime)),
+                root != result->roots.end() && extractedRomMatchesTableProfile(
+                    table, root->second, paths, result->profiles.forRuntime(runtime)),
                 !tableFile.empty(),
                 !kiki::native::managed_vpx::existingTableSidecar(tableFile).empty()));
             result->tables.push_back(std::move(table));
@@ -129,6 +146,20 @@ std::unique_ptr<StartupLibrary> scanLibrary(
 }
 }  // namespace
 
+const std::vector<InstalledRom> &installedRoms(AppState *state) {
+    auto &profiles = state->libraryProfiles;
+    if (profiles.installations) return *profiles.installations;
+    const auto &catalog = profiles.forRuntime(state->probe.path);
+    std::vector<InstalledRom> installations;
+    visitLibraryRoms(state, [&](const auto &table, const auto &path, const auto &,
+                                const auto &profile, bool runnable) {
+        if (runnable && !profile.empty() && std::any_of(catalog.begin(), catalog.end(), [&](const auto &entry) {
+                return _wcsicmp(entry.profileId.c_str(), profile.c_str()) == 0;
+            })) installations.push_back({profile, table.directory, path});
+    });
+    return profiles.installations.emplace(std::move(installations));
+}
+
 void beginStartupLibrary(AppState *state) {
     for (const auto &control : state->pageControls) {
         const int id = GetDlgCtrlID(control.window);
@@ -137,14 +168,13 @@ void beginStartupLibrary(AppState *state) {
         state->startupDisabledControls.push_back(control.window);
         EnableWindow(control.window, FALSE);
     }
-    const auto settings = state->workbench;
     const auto paths = state->paths;
     SessionLog *log = &state->log;
     try {
-        state->startupLibraryLoad.start([settings, paths, log, runtime = state->probe.path](const std::atomic<bool> &cancel) {
+        state->startupLibraryLoad.start([settings = state->workbench, paths, log, runtime = state->probe.path](const std::atomic<bool> &cancel) mutable {
             // Leftovers of earlier launches go first; this never touches saves.
             kiki::table_actions::sweep(paths.dataRoot, cancel);
-            return scanLibrary(settings, paths, runtime, *log, cancel, true);
+            return scanLibrary(std::move(settings), paths, runtime, *log, cancel);
         });
     } catch (const std::exception &) {
         state->startupLibraryError = L"The library loader could not start. Please restart Gadget.";
@@ -152,7 +182,6 @@ void beginStartupLibrary(AppState *state) {
 }
 
 void finishStartupLibrary(AppState *state) {
-    state->libraryRefreshSchedule.noteRefresh(GetTickCount64());
     state->startupLoading = false;
     if (state->closeAfterStartup) {
         PostMessageW(state->window, WM_CLOSE, 0, 0);
@@ -165,7 +194,6 @@ void finishStartupLibrary(AppState *state) {
     }
     if (!result) {
         result = std::make_unique<StartupLibrary>();
-        result->workbench = state->workbench;
         result->error = state->startupLibraryError;
     }
     state->tables = std::move(result->tables);
@@ -177,22 +205,19 @@ void finishStartupLibrary(AppState *state) {
     state->inferredArtworkLoaded = true;
     for (HWND control : state->startupDisabledControls) EnableWindow(control, TRUE);
     state->startupDisabledControls.clear();
-    state->artworkInstalled.achievements = result->achievementArtwork;
-    downloadEnabledTopperArtwork(state);
+    refreshArtworkInstalledState(state);
     HWND list = GetDlgItem(state->window, IdSimpleTableList);
     SendMessageW(list, LB_RESETCONTENT, 0, 0);
     if (!state->tables.empty()) SendMessageW(list, LB_SETCURSEL, 0, 0);
     rebuildGalleryConfigurationTooltips(list);
     refreshVpxStatus(state);
-    layoutControls(state);
-    showLaunchpad(state);
     refreshSimpleSelection(state);
     if (!result->error.empty()) {
+        state->startupAutoStart = false;
         appendStatus(state, result->error);
         kiki::native::notice::show(state->window, result->error.c_str(), L"Library loading", MB_OK | MB_ICONWARNING);
     }
     logStartupStage(state, L"library ready");
-    if (state->startupAutoStart) PostMessageW(state->window, kAutoStartMessage, 0, 0);
     if (!state->startupReplayLog.empty())
         state->workspaceWindows.showLedReplayLog(state->startupReplayLog);
     PostMessageW(state->window, kShowReleaseNotesMessage, 0, 0);
@@ -209,7 +234,6 @@ void refreshSimpleSelection(AppState *state) {
         stepStarted = now;
     };
     beginTableIntegrationScan(state);
-    checkForNewerTable(state);
     noteStep(L"identify");
     synchronizeSelectedGameState(state);
     refreshSelectedTableAvailability(state);
@@ -238,6 +262,7 @@ void refreshSimpleSelection(AppState *state) {
         EnableWindow(GetDlgItem(state->window, IdSimpleRomRootBrowse), FALSE);
         ShowWindow(GetDlgItem(state->window, IdSimpleTablesBrowse), SW_HIDE);
         ShowWindow(GetDlgItem(state->window, IdSimplePlay), SW_SHOW);
+        showLaunchpad(state);
         redrawWindowAndChildren(state->window);
         return;
     }
@@ -246,7 +271,7 @@ void refreshSimpleSelection(AppState *state) {
     for (int id : {kMaintainOpenFolder, kMaintainOpenManual, kMaintainDriveTables, kMaintainBugs})
         ShowWindow(GetDlgItem(state->window, id),
                    state->launchpadPage == LaunchpadPage::Games &&
-                       (id != kMaintainDriveTables || selectedGameHasDriveFolder(state)) &&
+                       (id != kMaintainDriveTables || state->sharedAccess) &&
                        (id != kMaintainOpenManual || selectedTableUsesKiki(state)) ? SW_SHOW
                                                                  : SW_HIDE);
     EnableWindow(GetDlgItem(state->window, kMaintainBackglass), TRUE);
@@ -281,21 +306,11 @@ void refreshSimpleSelection(AppState *state) {
     setControlText(state->window, IdSimpleTableDetail, detail);
     auto toolSettings = state->selectedGameToolSettings;
     toolSettings.runtimePath = state->settings.runtimePath;
-    const auto &catalog = state->libraryProfiles.forRuntime(toolSettings.runtimePath);
-    const auto inspected = state->inspectedRoots.find(libraryArtworkKey(romRoot));
-    const auto *report = !romRoot.empty() && inspected != state->inspectedRoots.end()
-        ? &inspected->second : nullptr;
-    const bool identified = report &&
-        (!report->identity.gameId.empty() || !report->identity.titleDirectory.empty());
-    const auto &profile = toolSettings.profileId.empty() && !identified
-        ? table->profileId : toolSettings.profileId;
-    const auto model = report ? playfieldForGame(*report, profile, catalog)
-                              : pb::modelForGame(profile, {}, catalog);
     noteStep(L"details");
     state->workspaceWindows.setGameScope(table->title, selectedName,
                                           table->directory,
                                           gameSelectionIdentity(*table), toolSettings, tableFile,
-                                          model, state->libraryProfiles.playfields);
+                                          [state] { return playfieldSources(state); });
     noteStep(L"tool-scope");
     const bool selectionUnlocked = !state->runtime->running();
     EnableWindow(GetDlgItem(state->window, IdSimpleRefreshGame), selectionUnlocked && !(state->romStart.busy() || (state->vpxSaveSnapshot.busy() || state->vpxLaunchPreparation.busy())) && !state->gameTableRefresh.busy());
@@ -343,9 +358,12 @@ void finishVpxStatusRefresh(AppState *state) {
     std::unique_ptr<VpxStatusResult> result;
     try { result = state->vpxStatusRefresh.take(); }
     catch (const std::exception &error) {
+        state->startupAutoStart = false;
         appendStatus(state, L"VPX status could not be checked: " + kiki::native::wide(error.what()));
     }
-    if (!result || state->vpxSetupRunning.load()) return;
+    if (!result) return;
+    const bool autoStart = std::exchange(state->startupAutoStart, false);
+    if (state->vpxSetupRunning.load()) return;
     const auto selectedVpx = findVpxExecutable(state);
     if (!samePath(result->executable, selectedVpx)) return;
     {
@@ -431,8 +449,9 @@ void finishVpxStatusRefresh(AppState *state) {
             SetTimer(state->window, kGuidedSetupGlowTimer, 40, nullptr);
         else
             KillTimer(state->window, kGuidedSetupGlowTimer);
-        showLaunchpad(state);
         if (state->setupReady() && !wasSetupReady) refreshSimpleSelection(state);
+        else showLaunchpad(state);
+        if (autoStart && state->setupReady()) PostMessageW(state->window, kAutoStartMessage, 0, 0);
         InvalidateRect(guided, nullptr, TRUE);
         // A setup-state change also clears any aura around the primary button.
         InvalidateRect(state->window, nullptr, FALSE);
@@ -441,7 +460,6 @@ void finishVpxStatusRefresh(AppState *state) {
 }
 
 void refreshSimpleTables(AppState *state, std::function<void()> afterRefresh) {
-    state->libraryRefreshSchedule.noteRefresh(GetTickCount64());
     state->refreshedGameTables.clear();
     // The next selection refresh checks linked-table availability again.
     state->tableAvailabilityRequest.clear();
@@ -455,12 +473,11 @@ void refreshSimpleTables(AppState *state, std::function<void()> afterRefresh) {
             next();
         };
     }
-    const auto settings = state->workbench;
     const auto paths = state->paths;
     SessionLog *log = &state->log;
-    state->libraryRefresh.request([settings, paths, log, runtime = state->probe.path](const auto &cancel) {
+    state->libraryRefresh.request([settings = state->workbench, paths, log, runtime = state->probe.path](const auto &cancel) mutable {
         const auto started = GetTickCount64();
-        auto result = scanLibrary(settings, paths, runtime, *log, cancel, false);
+        auto result = scanLibrary(std::move(settings), paths, runtime, *log, cancel);
         log->write(L"[library] background scan_ms=" + std::to_wstring(GetTickCount64() - started));
         return std::move(*result);
     });
@@ -538,7 +555,7 @@ void finishLibraryRefresh(AppState *state) {
     state->inspectedRoots = std::move(result->roots);
     state->inferredRootArtwork = std::move(result->artwork);
     state->inferredArtworkLoaded = true;
-    state->tableIntegrationRequest.clear();
+    state->tableIntegrationsCurrent = false;
     state->gamePreparationStatus.invalidate();
     noteStep(L"adopt");
     HWND list = GetDlgItem(state->window, IdSimpleTableList);
@@ -556,8 +573,8 @@ void finishLibraryRefresh(AppState *state) {
     // A new inventory changes card contents and grid geometry, not the shell's
     // control rectangles. Relaying out every hidden page here is unnecessary.
     InvalidateRect(list, nullptr, FALSE);
-    // Changing the library does not change the VPX installation. Setup and
-    // activation paths explicitly request its separate background validation.
+    // Compare local VPX dates only after refreshing the files, never while browsing.
+    checkForNewerTable(state);
     refreshSimpleSelection(state);
     noteStep(L"selection");
     state->log.write(L"[library] apply_ms=" + std::to_wstring(GetTickCount64() - started));

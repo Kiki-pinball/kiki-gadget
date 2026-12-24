@@ -53,7 +53,6 @@ bool selectConvertedRoot(AppState *state, const std::wstring &oldRoot, const std
                                   L"ROM set selection needs attention", MB_OK | MB_ICONWARNING);
         return false;
     }
-    forgetInspectedRoots(state);
     refreshGameRoots(state);
     refreshSimpleTables(state);
     refreshSimpleSelection(state);

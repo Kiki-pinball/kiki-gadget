@@ -27,11 +27,4 @@ inline void paintDownloadIcon(HDC dc, RECT area, UINT dpi, COLORREF ink) {
     LineTo(dc,cx+reach,cy+reach); LineTo(dc,cx+reach,cy+reach/2);
     RestoreDC(dc,saved); DeleteObject(pen);
 }
-inline void paintStatusDot(HDC dc, RECT bounds, UINT dpi, COLORREF accent, bool contrast) {
-    const int saved=SaveDC(dc), size=MulDiv(7,dpi,96), inset=MulDiv(6,dpi,96);
-    const auto brush=CreateSolidBrush(contrast ? GetSysColor(COLOR_HIGHLIGHT) : accent);
-    SelectObject(dc,brush); SelectObject(dc,GetStockObject(NULL_PEN));
-    Ellipse(dc,bounds.right-inset-size,bounds.top+inset,bounds.right-inset,bounds.top+inset+size);
-    RestoreDC(dc,saved); DeleteObject(brush);
-}
 } // namespace kiki::native::update_availability

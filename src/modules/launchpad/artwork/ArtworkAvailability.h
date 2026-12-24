@@ -23,13 +23,18 @@ inline bool matchesInventory(const Pack &pack, const Inventory &files) {
     return update::sha256Bytes(manifest, &digest) && digest == pack.inventory;
 }
 
-inline bool installed(const std::filesystem::path &data, const Pack &pack) {
+inline bool hasCurrentRevision(const std::filesystem::path &data, const Pack &pack) {
     if (data.empty()) return false;
     const auto directory = root(data, pack);
     std::ifstream marker(directory / L".complete", std::ios::binary);
     std::string revision;
     std::getline(marker, revision);
-    if (revision != pack.revision) return false;
+    return revision == pack.revision;
+}
+
+inline bool installed(const std::filesystem::path &data, const Pack &pack) {
+    if (!hasCurrentRevision(data, pack)) return false;
+    const auto directory = root(data, pack);
     if (pack.inventory) {
         namespace fs = std::filesystem;
         Inventory files;

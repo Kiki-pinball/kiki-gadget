@@ -27,11 +27,11 @@ void runInVpxAction(AppState *state) {
         (table->standaloneExtractedRoot || selectedTableFile(state, *table).empty())) {
         const std::wstring gameDirectory = table->directory;
         int choice = 2;
-        if (selectedGameHasDriveFolder(state)) {
+        if (state->sharedAccess) {
             choice = kiki::native::choice::show(state->window,
                 L"Install a VPX table", L"Choose a table for this game",
                 L"The ROM runs the game software. A VPX table adds the playfield.",
-                {{1, L"Download a table", L"Browse matching tables from Kiki's Google Drive"},
+                {{1, L"Browse shared tables", L"Look for a table on Kiki's Google Drive"},
                  {2, L"Use a table I already have", L"Choose an existing .vpx file"}},
                 1, dialogTheme(state));
         }

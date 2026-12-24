@@ -29,7 +29,8 @@ bool saveRomSelection(AppState *state, const native::TableEntry &table,
         showSelectionError(state, std::wstring(failure) + L"\r\n\r\n" + error);
         return false;
     }
-    forgetInspectedRoots(state);
+    state->tableIntegrationsCurrent = false;
+    state->libraryProfiles.forgetVersions();
     return true;
 }
 }
@@ -73,7 +74,9 @@ bool chooseRomRootForTable(AppState *state, const kiki::native::TableEntry &tabl
     if (explainAndRejectMismatchedRom(state, *active, report)) return false;
     if (!saveRomSelection(state, *active, report.path, L"The ROM selection could not be saved."))
         return false;
+    state->inspectedRoots[lowercase(fs::path(report.path).lexically_normal().wstring())] = report;
     refreshSelectedTableReadiness(state);
+    synchronizeSelectedGameState(state, GameStateUse::Prepare);
     return true;
 }
 
@@ -184,5 +187,6 @@ void finishImportedRomSelection(AppState *state, const TableScriptResult &result
             L"The ROM is installed, but its selection could not be saved.")) return;
     appendStatus(state, L"Selected " + result.profile + L" for Run ROM. Table scripts were left unchanged.");
     refreshSimpleSelection(state);
+    synchronizeSelectedGameState(state, GameStateUse::Prepare);
 }
 }

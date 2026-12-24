@@ -15,6 +15,7 @@
 #include <filesystem>
 #include <fstream>
 #include <initializer_list>
+#include <map>
 #include <sstream>
 #include <tuple>
 #include <cwchar>
@@ -31,11 +32,6 @@ namespace {
 // Keep all per-table collections aligned for large cabinet libraries while
 // bounding reads of corrupt INI counts.
 constexpr int maximumLibraryEntries = 10000;
-
-int overrideValue(const PortablePaths &paths, const std::wstring &key) {
-    const std::wstring value = iniValue(paths, key.c_str(), L"-1");
-    return value == L"0" ? 0 : value == L"1" ? 1 : -1;
-}
 
 int oldManagedOptionState(const std::wstring &text,
                           const std::vector<std::wstring_view> &names) {
@@ -123,16 +119,44 @@ bool loadSettings(const PortablePaths &paths, Settings *settings,
     settings->vpxExecutable = iniValue(paths, L"vpx_executable");
     settings->layoutEditorGadgetRoot =
         iniValue(paths, L"layout_editor_gadget_root");
+
+    // Read the library rows as a section. GetPrivateProfileStringW otherwise
+    // searches the same INI for every field of every registered game.
+    std::vector<wchar_t> section(256 * 1024);
+    DWORD length = 0;
+    for (;;) {
+        length = GetPrivateProfileSectionW(L"workbench", section.data(),
+            static_cast<DWORD>(section.size()), paths.configFile.c_str());
+        if (length + 2 < section.size()) break;
+        if (section.size() >= (1u << 24)) { length = 0; break; }
+        section.resize(section.size() * 2);
+    }
+    std::map<std::wstring, std::wstring> fields;
+    for (const wchar_t *row = section.data(); row < section.data() + length; row += std::wcslen(row) + 1) {
+        if (const auto *equals = std::wcschr(row, L'='))
+            fields.try_emplace(lower(std::wstring(row, equals)), equals + 1);
+    }
+    const auto field = [&](const std::wstring &key, const wchar_t *fallback = L"") {
+        const auto it = fields.find(key);
+        if (it == fields.end()) return length ? std::wstring(fallback) : iniValue(paths, key.c_str(), fallback);
+        // Let Windows handle quotes, oversized values.
+        if (it->second.size() >= 32767 || it->second.find_first_of(L"\"'") == 0)
+            return iniValue(paths, key.c_str(), fallback);
+        return it->second;
+    };
+    const auto overrideValue = [&](const std::wstring &key) {
+        const auto value = field(key);
+        return value == L"0" ? 0 : value == L"1" ? 1 : -1;
+    };
     settings->tableDirectories.clear();
     const bool hasExplicitTableRegistry =
-        !iniValue(paths, L"table_directory_count").empty();
+        !field(L"table_directory_count").empty();
     const int tableDirectoryCount = std::clamp(
         static_cast<int>(GetPrivateProfileIntW(
             L"workbench", L"table_directory_count", 0,
             paths.configFile.c_str())), 0, maximumLibraryEntries);
     for (int index = 0; index < tableDirectoryCount; ++index) {
-        const std::wstring directory = iniValue(
-            paths, (L"table_directory_" + std::to_wstring(index)).c_str());
+        const std::wstring directory = field(L"table_directory_" + std::to_wstring(index));
         if (!directory.empty()) settings->tableDirectories.push_back(directory);
     }
     settings->gameSelections.clear();
@@ -144,39 +168,31 @@ bool loadSettings(const PortablePaths &paths, Settings *settings,
         const std::wstring prefix = L"game_selection_" +
                                     std::to_wstring(index) + L"_";
         GameSelection selection;
-        selection.identity = iniValue(paths, (prefix + L"identity").c_str());
-        selection.tableFile = iniValue(paths, (prefix + L"table_file").c_str());
-        selection.ignoredNewerTable = iniValue(paths, (prefix + L"ignored_newer_table").c_str());
-        selection.manualTableSelection = iniValue(paths, (prefix + L"manual_table_selection").c_str()) == L"1";
-        selection.romRoot = iniValue(paths, (prefix + L"rom_root").c_str());
-        selection.legacyCpuBackend = iniValue(paths, (prefix + L"cpu_backend").c_str());
-        const auto startupMessages = iniValue(paths,
-            (prefix + L"show_startup_messages").c_str());
+        selection.identity = field(prefix + L"identity");
+        selection.tableFile = field(prefix + L"table_file");
+        selection.ignoredNewerTable = field(prefix + L"ignored_newer_table");
+        selection.manualTableSelection = field(prefix + L"manual_table_selection") == L"1";
+        selection.romRoot = field(prefix + L"rom_root");
+        selection.legacyCpuBackend = field(prefix + L"cpu_backend");
+        const auto startupMessages = field(prefix + L"show_startup_messages");
         if (startupMessages == L"0" || startupMessages == L"1")
             selection.showStartupMessages = startupMessages == L"1";
-        selection.integrationOverrideFile = iniValue(paths, (prefix + L"integration_file").c_str());
-        selection.integrationOverride = iniValue(paths, (prefix + L"integration").c_str());
-        selection.pinMameRomName = iniValue(paths, (prefix + L"pinmame_rom_name").c_str());
-        selection.detectedFile = iniValue(paths, (prefix + L"detected_file").c_str());
-        selection.detectedIntegration = iniValue(paths, (prefix + L"detected_integration").c_str());
-        selection.detectedIntegrationRevision = iniValue(paths, (prefix + L"detected_integration_revision").c_str());
-        selection.detectedRomRequirement = iniValue(paths, (prefix + L"detected_rom_requirement").c_str());
-        selection.detectedRomName = iniValue(paths, (prefix + L"detected_rom_name").c_str());
-        selection.detectedRomCandidates = iniValue(paths, (prefix + L"detected_rom_candidates").c_str());
-        selection.runtimeOverrides.factoryConfigInvalid =
-            overrideValue(paths, prefix + L"factory_config_invalid");
-        selection.runtimeOverrides.qrReaderDisconnected =
-            overrideValue(paths, prefix + L"qr_reader_disconnected");
-        selection.runtimeOverrides.insiderConnected =
-            overrideValue(paths, prefix + L"insider_connected");
-        selection.runtimeOverrides.topper =
-            overrideValue(paths, prefix + L"topper");
-        selection.runtimeOverrides.spike2Serialized =
-            overrideValue(paths, prefix + L"spike2_serialized");
-        selection.runtimeOverrides.spike2DirectVideo =
-            overrideValue(paths, prefix + L"spike2_direct_video");
-        selection.topperSource =
-            iniValue(paths, (prefix + L"topper_source").c_str());
+        selection.integrationOverrideFile = field(prefix + L"integration_file");
+        selection.integrationOverride = field(prefix + L"integration");
+        selection.pinMameRomName = field(prefix + L"pinmame_rom_name");
+        selection.detectedFile = field(prefix + L"detected_file");
+        selection.detectedIntegration = field(prefix + L"detected_integration");
+        selection.detectedIntegrationRevision = field(prefix + L"detected_integration_revision");
+        selection.detectedRomRequirement = field(prefix + L"detected_rom_requirement");
+        selection.detectedRomName = field(prefix + L"detected_rom_name");
+        selection.detectedRomCandidates = field(prefix + L"detected_rom_candidates");
+        selection.runtimeOverrides.factoryConfigInvalid = overrideValue(prefix + L"factory_config_invalid");
+        selection.runtimeOverrides.qrReaderDisconnected = overrideValue(prefix + L"qr_reader_disconnected");
+        selection.runtimeOverrides.insiderConnected = overrideValue(prefix + L"insider_connected");
+        selection.runtimeOverrides.topper = overrideValue(prefix + L"topper");
+        selection.runtimeOverrides.spike2Serialized = overrideValue(prefix + L"spike2_serialized");
+        selection.runtimeOverrides.spike2DirectVideo = overrideValue(prefix + L"spike2_direct_video");
+        selection.topperSource = field(prefix + L"topper_source");
         if (!selection.identity.empty())
             settings->gameSelections.push_back(std::move(selection));
     }
@@ -189,14 +205,11 @@ bool loadSettings(const PortablePaths &paths, Settings *settings,
         const std::wstring prefix = L"dashboard_preference_" +
                                     std::to_wstring(index) + L"_";
         kiki::launchpad::dashboard::ItemPreference preference;
-        preference.directory = iniValue(paths, (prefix + L"directory").c_str());
-        preference.displayName =
-            iniValue(paths, (prefix + L"display_name").c_str());
-        preference.artworkPath =
-            iniValue(paths, (prefix + L"artwork_path").c_str());
-        preference.updateNotifications = iniValue(paths, (prefix + L"update_notifications").c_str(), L"1") == L"1";
-        preference.favorite =
-            iniValue(paths, (prefix + L"favorite").c_str(), L"0") == L"1";
+        preference.directory = field(prefix + L"directory");
+        preference.displayName = field(prefix + L"display_name");
+        preference.artworkPath = field(prefix + L"artwork_path");
+        preference.updateNotifications = field(prefix + L"update_notifications", L"1") == L"1";
+        preference.favorite = field(prefix + L"favorite", L"0") == L"1";
         if (!preference.directory.empty())
             settings->dashboardPreferences.push_back(std::move(preference));
     }

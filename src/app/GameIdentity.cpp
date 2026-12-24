@@ -78,6 +78,7 @@ void refreshSelectedTableAvailability(AppState *state, bool force) {
     if (!force && key == state->tableAvailabilityRequest && directory == state->tableAvailabilityDirectory &&
         (state->tableAvailabilityApplied || state->tableAvailabilityCheck.busy()))
         return;
+    if (force) state->tableIntegrationsCurrent = false;
     state->tableAvailabilityRequest = key;
     state->tableAvailabilityDirectory = directory;
     state->tableAvailability = {};

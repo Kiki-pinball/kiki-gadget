@@ -79,14 +79,6 @@ public:
                 std::wstring *error, const SignInLog &log = {});
     bool signOut(std::wstring *error = nullptr);
 
-    /* Touches the site's front page with the saved cookies so the session
-     * stays current, re-saving whatever cookies the site rotates. A page
-     * the site renders for a guest means the sign-in is no longer
-     * honoured: the saved session is removed and `error` says to sign in
-     * again. A transport or edge failure keeps the session and reports
-     * it. Returns true while the session is still good. */
-    bool refresh(std::wstring *error, const SignInLog &log = {});
-
     /* Follows the site's download pages until a file or an asset choice.
      * A choice returns false with an empty error and populated choices.
      * Resume with the exact URL selected by the user. */

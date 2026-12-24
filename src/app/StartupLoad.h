@@ -14,7 +14,7 @@ template<class Result> class StartupLoad {
 public:
     ~StartupLoad() { stop(); }
     template<class Work> void start(Work work) {
-        worker_ = std::thread([this, work = std::move(work)] {
+        worker_ = std::thread([this, work = std::move(work)]() mutable {
             try { result_ = work(cancelled_); }
             catch (...) { error_ = std::current_exception(); }
             ready_.store(true);

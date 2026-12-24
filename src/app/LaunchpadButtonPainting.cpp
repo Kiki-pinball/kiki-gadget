@@ -462,12 +462,6 @@ void drawButton(const DRAWITEMSTRUCT *item) {
             native::update_availability::buttonContent(item->rcItem,dpi).icon,dpi,
             highContrast?GetTextColor(item->hDC):blendColor(fill,ui_style::color::success,intensity,100));
     }
-    if (item->CtlID == kMaintainDriveTables) {
-        const auto *table = selectedSimpleTable(state);
-        if (table && hasAvailableUpdates(state, table->directory, true))
-            native::update_availability::paintStatusDot(item->hDC,item->rcItem,dpi,
-                palette.primaryButton,highContrast);
-    }
     if (native::owner_draw_button::focusVisible(*item)) {
         RECT focus = item->rcItem;
         InflateRect(&focus, -dpiPixels(dpi,ui_style::button::focusInset), -dpiPixels(dpi,ui_style::button::focusInset));

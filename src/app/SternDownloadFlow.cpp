@@ -16,7 +16,7 @@ std::optional<InstalledRom> findInstalledRom(AppState *state, const std::wstring
     const auto *selected = selectedSimpleTable(state);
     std::optional<InstalledRom> only, current;
     bool multiple = false, ambiguous = false;
-    for (const auto &entry : state->libraryProfiles.installations) {
+    for (const auto &entry : installedRoms(state)) {
         if (profile.empty() || _wcsicmp(entry.profile.c_str(), profile.c_str()) != 0) continue;
         if (only && (!samePath(only->directory, entry.directory) || !samePath(only->root, entry.root)))
             multiple = true;
@@ -71,7 +71,7 @@ void showDownloadWindow(AppState *state, const std::wstring &directory = {}, con
     context.libraryRoot = kiki::native::stern_download::downloadRoot(storageParent(state, L"images"),
         state->setupSelections.selectedTablesDirectory, state->paths.cacheDirectory);
     if (directory.empty() && gameId.empty() && state->libraryProfiles.path == state->probe.path) {
-        for (const auto &entry : state->libraryProfiles.installations)
+        for (const auto &entry : installedRoms(state))
             context.installedProfiles.push_back(entry.profile);
         context.onInstalledGame = [state](const auto &profile) { return finishInstalledRom(state, profile); };
     }

@@ -79,9 +79,8 @@ void runSelectedRomForTinkering(AppState *state, ULONGLONG requestedAt) {
     if (!state || state->runtime->running() || (state->romStart.busy() || (state->vpxSaveSnapshot.busy() || state->vpxLaunchPreparation.busy()))) return;
     // Gate before any deferred callback is registered, so nothing starts by itself later.
     if (refuseLaunchForSystemGame(state)) return;
-    if (waitForSelectedGamePreparation(state, [state, requestedAt] {
-            runSelectedRomForTinkering(state, requestedAt);
-        })) return;
+    const auto resume = [state, requestedAt] { runSelectedRomForTinkering(state, requestedAt); };
+    if (waitForSelectedGamePreparation(state, resume)) return;
     saveSimpleRomOptions(state);
     const auto *table = selectedSimpleTable(state);
     if (!table) return;
@@ -110,8 +109,13 @@ void runSelectedRomForTinkering(AppState *state, ULONGLONG requestedAt) {
             state->workbench, gameSelection(state, *table, false));
     // Selection and preparation already refreshed the gallery and tool scope.
     // Refresh again only if launch had to resolve a different selection.
-    if (!runtimeSelected || root != state->settings.sysrootPath)
+    if (!runtimeSelected || root != state->settings.sysrootPath) {
         refreshSimpleSelection(state);
+        if (waitForSelectedGamePreparation(state, resume)) {
+            finishRomLoading(state);
+            return;
+        }
+    }
     startRuntime(state, requestedAt);
     if (!(state->romStart.busy() || (state->vpxSaveSnapshot.busy() || state->vpxLaunchPreparation.busy()))) finishRomLoading(state);
 }
@@ -136,6 +140,7 @@ void setupSelectedGame(AppState *state) {
             if (!prepareInstalledTableChoice(state, *table, table->tableFiles.front())) return;
             auto previous = state->workbench.gameSelections;
             gameSelection(state, *table, true)->tableFile = table->tableFiles.front();
+            state->tableIntegrationsCurrent = false;
             std::wstring error;
             if (!kiki::native::workbench::saveSettings(state->paths, state->workbench, &error)) {
                 state->workbench.gameSelections = std::move(previous);

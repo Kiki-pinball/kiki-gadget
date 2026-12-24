@@ -91,9 +91,8 @@ bool hashOpenFile(HANDLE file, DownloadChecksum kind, std::string *hex,
 }
 
 bool hashSha1File(const std::wstring &path, std::string *hex, std::wstring *error,
-                  const std::atomic<bool> *cancel = nullptr, bool shareChanges = false) {
-    const DWORD share = shareChanges ? FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE : FILE_SHARE_READ;
-    HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, share,
+                  const std::atomic<bool> *cancel = nullptr) {
+    HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ,
                               nullptr, OPEN_EXISTING,
                               FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
     if (file == INVALID_HANDLE_VALUE) {
@@ -163,10 +162,6 @@ std::shared_ptr<const VerifiedLocalDownload> verifyLocalDownload(
 
 bool sha1File(const std::wstring &path, std::string *digest, std::wstring *error) {
     return hashSha1File(path, digest, error);
-}
-
-bool sha1TableFile(const std::wstring &path, std::string *digest, const std::atomic<bool> &cancel) {
-    return hashSha1File(path, digest, nullptr, &cancel, true);
 }
 
 bool downloadHttpsBytes(const std::wstring &url, std::uint64_t maximumBytes,

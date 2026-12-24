@@ -119,7 +119,7 @@ void queueInstalledTableLayout(AppState *state, const std::wstring &path) {
             [&](const auto &file) { return samePath(file, path); })) return;
     pending.push_back(path);
     // Force one completion even when the table type was already cached.
-    state->tableIntegrationRequest.clear();
+    state->tableIntegrationsCurrent = false;
     beginTableIntegrationScan(state);
 }
 
@@ -137,10 +137,8 @@ bool libraryHasVpxTables(const AppState *state) {
  * of those queues a background script read; that read happens at the
  * logical points (adding a game, choosing a table file, Detect
  * automatically), and its result is saved so it never repeats. */
-void beginTableIntegrationScan(AppState *state) {
-    if (!state || state->startupLoading) return;
+static TableIntegrationResults applyKnownIntegrations(AppState *state) {
     TableIntegrationResults checks;
-    std::wstring request;
     for (auto &table : state->tables) {
         const bool spike1 = kiki::native::stern::isSpike1Profile(table.profileId);
         auto path = selectedTableFile(state, table);
@@ -158,12 +156,10 @@ void beginTableIntegrationScan(AppState *state) {
             table.integrationTable.clear();
             table.pinMameRom = {};
             table.integrationDetail = L"Choose the VPX table to identify its integration.";
-            request += table.directory + L"\n";
             continue;
         }
         const auto *selection = gameSelection(state, table, false);
         const auto override = kiki::native::workbench::integrationOverrideForTable(selection, path);
-        request += table.directory + L"|" + path + L"|" + override + L"\n";
         const auto found = state->tableIntegrationCache.find(lowercase(path));
         const bool cached = found != state->tableIntegrationCache.end();
         const bool detected = selection && selection->detectedIntegrationRevision == L"2" &&
@@ -224,8 +220,19 @@ void beginTableIntegrationScan(AppState *state) {
             checks.push_back({table.directory, path});
         }
     }
-    if (request == state->tableIntegrationRequest) return;
-    state->tableIntegrationRequest = std::move(request);
+    return checks;
+}
+
+void beginTableIntegrationScan(AppState *state) {
+    if (!state || state->startupLoading || state->tableIntegrationsCurrent) return;
+    state->tableIntegrationsCurrent = true;
+    auto checks = applyKnownIntegrations(state);
+    if (checks.empty() && state->installedTablesAwaitingLayout.empty() &&
+        state->pendingCompanionTableChange.second.empty()) {
+        state->tableIntegrationScan.cancel();
+        refreshTableReadiness(state);
+        return;
+    }
     const auto paths = state->paths;
     state->tableIntegrationScan.request([checks = std::move(checks), paths](const auto &cancel) mutable {
         for (auto &check : checks) {
@@ -250,6 +257,9 @@ void beginTableIntegrationScan(AppState *state) {
 }
 
 void finishTableIntegrationScan(AppState *state) {
+    // A Members installation must resolve its own state before SPIKE setup.
+    if (state->tableAvailabilityCheck.busy() && (!state->installedTablesAwaitingLayout.empty() ||
+            !state->pendingCompanionTableChange.second.empty())) return;
     try {
         auto result = state->tableIntegrationScan.take();
         if (!result) return;
@@ -279,16 +289,24 @@ void finishTableIntegrationScan(AppState *state) {
             kiki::native::workbench::saveSettings(state->paths, state->workbench, nullptr);
         auto installs = std::move(state->installedTablesAwaitingLayout);
         state->installedTablesAwaitingLayout.clear();
-        beginTableIntegrationScan(state);
+        if (!result->empty()) applyKnownIntegrations(state);
         refreshTableReadiness(state);
         refreshSimpleSelection(state);
-        if (!state->pendingCompanionTableChange.second.empty()) {
-            const auto change = std::move(state->pendingCompanionTableChange);
-            state->pendingCompanionTableChange = {};
+        const auto change = std::move(state->pendingCompanionTableChange);
+        state->pendingCompanionTableChange = {};
+        if (!change.second.empty()) {
             const auto *selected = selectedSimpleTable(state);
             if (selected && selected->integration == TableIntegration::Kiki &&
                 samePath(selectedTableFile(state, *selected), change.second))
                 prepareCompanionsAfterTableChange(state, change.first, change.second);
+        }
+        // Provision the chosen table on installation so it can also run directly in VPX.
+        if (const auto *table = selectedSimpleTable(state); table && table->integration == TableIntegration::Kiki &&
+                (!change.second.empty() || !installs.empty())) {
+            const auto file = selectedTableFile(state, *table);
+            if (!file.empty() && (samePath(file, change.second) || std::any_of(installs.begin(), installs.end(),
+                    [&](const auto &installed) { return samePath(file, installed); })))
+                synchronizeSelectedGameState(state, GameStateUse::Prepare);
         }
         for (const auto &path : installs) {
             // Use the actual installed file, even if another game is now selected.
@@ -393,7 +411,7 @@ void chooseSelectedTableIntegration(AppState *state) {
         return;
     }
     state->tableIntegrationCache.erase(lowercase(path));
-    state->tableIntegrationRequest.clear();
+    state->tableIntegrationsCurrent = false;
     refreshSimpleSelection(state);
 }
 } // namespace kiki::gadget_app

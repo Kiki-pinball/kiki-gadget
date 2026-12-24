@@ -127,16 +127,13 @@ bool romSetFileName(std::wstring name) {
 void populateExtractedRomRoots(TableEntry *entry) {
     const std::wstring images =
         library_onboarding::plannedStorageDirectory(entry->directory, L"images", {});
-    for (const std::wstring &candidate : detail::childDirectories(images)) {
-        if (containsGameExecutable(candidate))
-            entry->extractedRomRoots.push_back(candidate);
-    }
-    // A Spike 2 game may instead be installed as one self-contained set file.
+    // Extracted games and ZIP sets share the same images folder.
     std::error_code failure;
     for (fs::directory_iterator item(images, failure), end; !failure && item != end;
          item.increment(failure)) {
         std::error_code kind;
-        if (item->is_regular_file(kind) && romSetFileName(item->path().filename().wstring()))
+        if ((item->is_directory(kind) && containsGameExecutable(item->path().wstring())) ||
+            (item->is_regular_file(kind) && romSetFileName(item->path().filename().wstring())))
             entry->extractedRomRoots.push_back(item->path().wstring());
     }
     std::sort(entry->extractedRomRoots.begin(),

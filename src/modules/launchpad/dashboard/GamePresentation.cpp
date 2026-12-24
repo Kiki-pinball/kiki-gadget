@@ -94,13 +94,6 @@ void setDisplayName(std::vector<ItemPreference> *preferences,
     removeEmptyPreference(preferences, directory);
 }
 
-void setUpdateNotifications(std::vector<ItemPreference> *preferences,
-                            std::wstring_view directory, bool enabled) {
-    if (auto *preference = mutablePreference(preferences, directory))
-        preference->updateNotifications = enabled;
-    removeEmptyPreference(preferences, directory);
-}
-
 void setFavorite(std::vector<ItemPreference> *preferences,
                  std::wstring_view directory, bool favorite) {
     if (auto *preference = mutablePreference(preferences, directory))

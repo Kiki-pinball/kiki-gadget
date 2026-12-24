@@ -54,6 +54,9 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wParam,
             if (context->kind == Kind::Rom && IsChild(window, reinterpret_cast<HWND>(wParam))) break;
             if (usesNativeFrame(context->kind)) releaseRequestedSwitches(context);
             break;
+        case WM_SHOWWINDOW:
+            if (wParam && context->kind == Kind::Palette) updatePaletteGame(context);
+            break;
         case WM_ACTIVATE:
             if (LOWORD(wParam) != WA_INACTIVE) {
                 // A Toolkit button press activates the Toolkit first; the

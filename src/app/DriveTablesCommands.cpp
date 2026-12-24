@@ -1,9 +1,7 @@
 #include "KikiGadgetOperations.h"
-#include "modules/runtime/host/LinkedPlatforms.h"
 #include "TableFileAcceptance.h"
 #include "modules/launchpad/dashboard/VpxNextStep.h"
 #include "SystemTableSelection.h"
-#include "modules/game_library/stern/SternGameCode.h"
 
 #include "../modules/launchpad/drive_tables/DriveTablesWindow.h"
 
@@ -41,36 +39,8 @@ bool recordInstalledTable(AppState *state, const std::wstring &path) {
     return true;
 }
 
-native::drive_tables::GameKey selectedDriveGame(AppState *state) {
-    const auto identity = selectedGameIdentity(state, true);
-    return {identity.known() ? identity.title : selectedDashboardDisplayName(state),
-            identity.edition, identity.year, identity.gameId};
-}
-
-bool selectedGameHasDriveFolder(AppState *state) {
-    if (!state || !state->sharedAccess) return false;
-    const auto *table = selectedSimpleTable(state);
-    if (!table) return false;
-    const auto game = selectedDriveGame(state);
-    // Card visibility must never trigger a ROM inspection on a cache miss.
-    bool spike = false;
-    if (table->integration == TableIntegration::Kiki) {
-        const auto root = fs::path(selectedRomRoot(state, *table)).lexically_normal().wstring();
-        const auto cached = state->inspectedRoots.find(lowercase(root));
-        if (cached != state->inspectedRoots.end()) {
-            const auto &platform = cached->second.runtime.platform;
-            spike = native::linked::supports(platform);
-        }
-        if (!spike && !game.gameId.empty()) {
-            for (const auto *image : native::stern::sdImagesForGame(game.gameId))
-                if (native::stern::supportsSdImage(image->platform, image->secure)) spike = true;
-        }
-    }
-    return native::drive_tables::showTableFolder(state->driveFolders, game, spike);
-}
-
 void showSelectedGameDriveTables(AppState *state) {
-    if (!selectedGameHasDriveFolder(state)) return;
+    if (!state || !state->sharedAccess) return;
     const auto *table = selectedSimpleTable(state);
     if (!table) return;
     if (table->directory.empty()) {
@@ -83,9 +53,8 @@ void showSelectedGameDriveTables(AppState *state) {
     }
     kiki::native::drive_tables::DriveTablesContext context;
     context.gameDisplayName = selectedDashboardDisplayName(state);
-    const auto identity = selectedDriveGame(state);
-    context.initialFolders = state->driveFolders;
-    context.title = identity.title;
+    const auto identity = selectedGameIdentity(state, true);
+    context.title = identity.known() ? identity.title : context.gameDisplayName;
     context.edition = identity.edition;
     context.year = identity.year;
     context.gameId = identity.gameId;
@@ -115,7 +84,6 @@ void showSelectedGameDriveTables(AppState *state) {
     };
     const std::wstring destination = context.tableDirectory;
     context.onTableInstalled = [state, standalone, originalDirectory, romRoot, destination](const std::wstring &path) {
-        completeDriveTableUpdates(state,destination,path);
         if (!standalone) return recordInstalledTable(state, path);
         if (!vpxTableFileInsideGameFolder(path, destination) || state->runtime->running()) return false;
         const auto &registered = state->workbench.tableDirectories;

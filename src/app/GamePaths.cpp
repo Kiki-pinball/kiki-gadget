@@ -25,7 +25,6 @@ struct GamePreparationRequest {
     kiki::native::TableEntry table;
     PortablePaths paths;
     std::wstring key, tableFile, romRoot, runtimePath;
-    bool artwork = false;
     bool reviewSaves = false;
 };
 
@@ -76,11 +75,13 @@ SelectedGamePreparationResult prepareSelectedGame(
                          request.table, paths, &rootSettings, *profiles);
     if (cancel.load()) return result;
     const auto preparationPaths = gamePreparationPaths(
-        tableFile, request.table.profileId, request.romRoot, rootSettings, *profiles);
+        tableFile, request.table.profileId, rootSettings);
     preparationPaths.useMatchingTableState(rootSettings);
     result.profileId = preparationPaths.profile;
     result.statePath = preparationPaths.state;
-    const auto &image = preparationPaths.image;
+    const auto image = preparationPaths.forTable
+        ? kiki::native::managed_vpx::resolvedTableImagePath(tableFile, result.profileId, *profiles)
+        : request.romRoot;
     result.toolSettings = rootSettings;
     if (result.toolSettings.profileId.empty() && !image.empty())
         settingsFromRoot(kiki::native::inspect::inspectRoot(image),
@@ -93,9 +94,6 @@ SelectedGamePreparationResult prepareSelectedGame(
         return result;
     }
 
-    // Existing saves can also be prepared by the library worker. Central-data
-    // preparation acquires this lock only on workers; the legacy portable lane
-    // retains its synchronous identity-migration behavior.
     const std::lock_guard<std::mutex> preparing(gamePreparationMutex());
     if (cancel.load()) return result;
     std::wstring error;
@@ -252,6 +250,8 @@ const kiki::native::inspect::RootReport &inspectRootForListing(
 void forgetInspectedRoots(AppState *state) {
     if (state) {
         state->inspectedRoots.clear();
+        state->libraryProfiles.forgetVersions();
+        state->tableIntegrationsCurrent = false;
         state->gamePreparationStatus.invalidate();
     }
 }
@@ -280,7 +280,7 @@ std::wstring selectedVpxStatePath(
         tableFile, selectedTableProfileId(state, table));
 }
 
-std::wstring synchronizeSelectedGameState(AppState *state, bool reviewSaves) {
+std::wstring synchronizeSelectedGameState(AppState *state, GameStateUse use) {
     if (!state) return {};
     const auto *table = selectedSimpleTable(state);
     GamePreparationRequest request;
@@ -291,31 +291,44 @@ std::wstring synchronizeSelectedGameState(AppState *state, bool reviewSaves) {
         const auto *selection = gameSelection(state, *table, false);
         request.tableFile = selection ? selection->tableFile : std::wstring();
         request.romRoot = selectedRomRoot(state, *table);
-        request.artwork = state->artworkInstalled.achievements;
-        request.reviewSaves = reviewSaves;
+        request.reviewSaves = use == GameStateUse::ReviewSaves;
         request.key = gamePreparationIdentity({table->directory, table->profileId,
-            request.tableFile, request.romRoot,
-            kiki::native::managed_vpx::existingTableSidecar(request.tableFile), request.artwork});
+            request.tableFile, request.romRoot});
         // A completed download takes effect on the next preparation without
         // cancelling an in-flight launch or scheduling any background traffic.
         request.key += L"|runtime:" + request.runtimePath;
         request.key += L"|insider:" + std::to_wstring(state->insiderArtworkRevision);
     }
-    if (reviewSaves) state->gamePreparationStatus.invalidate();
-    if (!state->gamePreparationStatus.begin(request.key))
+    if (request.reviewSaves) state->gamePreparationStatus.invalidate();
+    const bool prepare = use != GameStateUse::Browse;
+    if (!state->gamePreparationStatus.begin(request.key, prepare))
         return state->selectedGameStatePath;
     state->selectedGamePreparationContinuation = {};
     state->selectedGameStatePath.clear();
     state->selectedGameProfileId.clear();
     state->selectedGameToolSettings = {};
-    // Even clearing selection supersedes an in-flight result. AsyncSnapshot
-    // cancels it without waiting and will publish only the newest request.
+    if (!prepare || request.key.empty()) {
+        state->selectedGamePreparation.cancel();
+        if (request.key.empty()) return {};
+        // Keep offline tools and the viewer pointed at this selection without
+        // opening the ROM or creating, upgrading or redirecting any saves.
+        auto &tools = state->selectedGameToolSettings;
+        const auto &profiles = state->libraryProfiles.forRuntime(request.runtimePath);
+        const auto root = state->inspectedRoots.find(lowercase(fs::path(request.romRoot).lexically_normal().wstring()));
+        if (root != state->inspectedRoots.end())
+            settingsFromRoot(root->second, *table, state->paths, &tools, profiles);
+        const auto paths = gamePreparationPaths(selectedTableFile(state, *table),
+            table->profileId, tools);
+        state->selectedGameProfileId = paths.profile;
+        state->selectedGameStatePath = paths.state;
+        if (tools.profileId.empty()) tools.profileId = paths.profile;
+        paths.useMatchingTableState(tools);
+        return state->selectedGameStatePath;
+    }
     auto preparation = [request = std::move(request)](const std::atomic<bool> &cancel) {
-        return request.key.empty() ? SelectedGamePreparationResult{}
-                                   : prepareSelectedGame(request, cancel);
+        return prepareSelectedGame(request, cancel);
     };
-    if (!state->gamePreparationStatus.request().empty() &&
-        fs::path(state->paths.dataRoot) != fs::path(kiki::native::centralDataRoot())) {
+    if (fs::path(state->paths.dataRoot) != fs::path(kiki::native::centralDataRoot())) {
         // Portable roots still migrate saved IC identities. That legacy path
         // must run on the UI thread so an open IC editor cannot save changes
         // between loading and committing the recovered player store. Preserve
@@ -346,7 +359,7 @@ bool waitForSelectedGamePreparation(AppState *state, std::function<void()> conti
     // after every completion. Failed attempts must never resume a launch.
     if (!state->gamePreparationStatus.loading() && !state->gamePreparationStatus.error().empty())
         state->gamePreparationStatus.invalidate();
-    synchronizeSelectedGameState(state);
+    synchronizeSelectedGameState(state, GameStateUse::Prepare);
     if (!state->gamePreparationStatus.loading()) return false;
     state->selectedGamePreparationContinuation = std::move(continuation);
     refreshRunInVpxAction(state);
@@ -409,7 +422,6 @@ void finishSelectedGamePreparation(AppState *state) {
         request.runtimePath = state->probe.path;
         request.tableFile = selectedTableFile(state, *table);
         request.romRoot = selectedRomRoot(state, *table);
-        request.artwork = state->artworkInstalled.achievements;
         request.key = result->request;
         state->selectedGamePreparation.request([request, review = result->saveReview, picked](const auto &cancel) {
             std::wstring error;
@@ -566,7 +578,7 @@ bool selectGameTableFile(AppState *state, const kiki::native::TableEntry &reques
         : std::pair<std::wstring, std::wstring>{};
     if (installing) queueInstalledTableLayout(state, path);
     else {
-        state->tableIntegrationRequest.clear();
+        state->tableIntegrationsCurrent = false;
         beginTableIntegrationScan(state);
     }
     return true;
@@ -594,7 +606,7 @@ void refreshSelectedGameTables(AppState *state) {
          fileAction(4, Mark::Save, L"Review saved progress", L"Compare earlier saves and carry over compatible progress.")},
         1, dialogTheme(state));
     if (action == 4) {
-        synchronizeSelectedGameState(state, true);
+        synchronizeSelectedGameState(state, GameStateUse::ReviewSaves);
         return;
     }
     if (action == 3) {
@@ -686,7 +698,7 @@ void finishSelectedGameTableRefresh(AppState *state) {
         if (samePath(table.directory, directory)) table.tableFiles = *files;
     const auto *selected = selectedSimpleTable(state);
     if (selected && samePath(selected->directory, directory)) {
-        forgetInspectedRoots(state);
+        state->tableIntegrationsCurrent = false;
         checkForNewerTable(state, true);
         refreshSimpleSelection(state);
     }
@@ -701,7 +713,7 @@ void checkForNewerTable(AppState *state, bool explicitRefresh) {
     const auto *table = selectedSimpleTable(state);
     if (!table) return;
     const auto *saved = gameSelection(state, *table, false);
-    if (!explicitRefresh && saved && saved->manualTableSelection) return;
+    if (!explicitRefresh && ((saved && saved->manualTableSelection) || table->tableFiles.size() < 2)) return;
     const auto selected = selectedTableFile(state, *table);
     const auto candidate = kiki::native::workbench::findNewerTable(selected, table->tableFiles);
     if (!kiki::native::workbench::shouldOfferNewerTable(state->workbench.newerTablePreference,
@@ -773,7 +785,8 @@ void restoreAutomaticTableSelection(AppState *state) {
                                   MB_OK | MB_ICONWARNING);
         return;
     }
-    refreshSimpleTables(state);
+    checkForNewerTable(state);
+    refreshSimpleSelection(state);
 }
 
 bool chooseTableFileForSelected(AppState *state) {
@@ -828,6 +841,18 @@ bool selectTableDirectory(AppState *state, const std::wstring &directory) {
     return false;
 }
 
+static kiki::native::game_readiness::State tableReadiness(
+    AppState *state, const kiki::native::TableEntry &table,
+    const kiki::native::inspect::RootReport &root) {
+    const auto file = selectedTableFile(state, table);
+    return kiki::native::game_readiness::forIntegration(table.integration,
+        !root.path.empty() && extractedRomMatchesTableProfile(table, root, state->paths,
+            state->libraryProfiles.forRuntime(state->probe.path)),
+        !file.empty(), !kiki::native::managed_vpx::existingTableSidecar(file).empty(),
+        table.integration == TableIntegration::PinFusion ||
+            kiki::native::pinmame_roms::availableCached(file, table.pinMameRom));
+}
+
 void refreshTableReadiness(AppState *state) {
     state->gameReadiness.clear();
     state->gameReadiness.reserve(state->tables.size());
@@ -835,14 +860,7 @@ void refreshTableReadiness(AppState *state) {
         const std::wstring rootPath = selectedRomRoot(state, table);
         const auto &root = inspectRootForListing(state, rootPath);
         state->gameReadiness.push_back(
-            kiki::native::game_readiness::forIntegration(table.integration,
-                !rootPath.empty() &&
-                    extractedRomMatchesTableProfile(table, root, state->paths,
-                        state->libraryProfiles.forRuntime(state->probe.path)),
-                !selectedTableFile(state, table).empty(),
-                !kiki::native::managed_vpx::existingTableSidecar(selectedTableFile(state, table)).empty(),
-                (table.integration == TableIntegration::PinFusion ||
-                    kiki::native::pinmame_roms::availableCached(selectedTableFile(state, table), table.pinMameRom))));
+            tableReadiness(state, table, root));
     }
 }
 
@@ -858,14 +876,7 @@ void refreshSelectedTableReadiness(AppState *state) {
     const std::wstring rootPath = selectedRomRoot(state, table);
     const auto &root = inspectRootForListing(state, rootPath);
     state->gameReadiness[static_cast<size_t>(selected)] =
-        kiki::native::game_readiness::forIntegration(table.integration,
-            !rootPath.empty() &&
-                extractedRomMatchesTableProfile(table, root, state->paths,
-                    state->libraryProfiles.forRuntime(state->probe.path)),
-            !selectedTableFile(state, table).empty(),
-            !kiki::native::managed_vpx::existingTableSidecar(selectedTableFile(state, table)).empty(),
-            (table.integration == TableIntegration::PinFusion ||
-                kiki::native::pinmame_roms::availableCached(selectedTableFile(state, table), table.pinMameRom)));
+        tableReadiness(state, table, root);
 }
 
 }  // namespace kiki::gadget_app

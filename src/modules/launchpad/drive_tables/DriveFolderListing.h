@@ -2,7 +2,6 @@
 
 #include "modules/download_accounts/GoogleDriveEntry.h"
 #include <cstdint>
-#include <future>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -54,14 +53,6 @@ std::wstring companionSummary(const TableOffer &offer);
  * sorted alphabetically. */
 std::vector<DriveEntry> gameFolders(const std::vector<DriveEntry> &rootEntries);
 
-// One permission-filtered root listing per membership check. Background
-// readers can share the pending result. The launchpad only polls it.
-struct GameFolderList {
-    std::vector<DriveEntry> folders;
-    std::wstring error;
-};
-using SharedGameFolders = std::shared_future<GameFolderList>;
-
 /* The selected game in Stern's terms, as the app knows it. Any field may
  * be empty; the score uses whatever is there. */
 struct GameKey {
@@ -84,8 +75,6 @@ int tableFolderMatchScore(const std::wstring &folderName, const GameKey &game);
 // Only a unique, compatible table folder can be picked automatically.
 int bestFolderIndex(const std::vector<DriveEntry> &folders,
                     const GameKey &game);
-
-bool showTableFolder(const SharedGameFolders &listing, const GameKey &game, bool knownSpike);
 
 // Explain an unmatched selection without confusing restricted access with a tie.
 std::wstring unmatchedFolderNotice(const std::vector<DriveEntry> &folders,

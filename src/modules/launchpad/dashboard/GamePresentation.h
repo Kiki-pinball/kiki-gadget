@@ -35,8 +35,6 @@ const ItemPreference *findPreference(
 void setDisplayName(std::vector<ItemPreference> *preferences,
                     std::wstring_view directory,
                     std::wstring_view displayName);
-void setUpdateNotifications(std::vector<ItemPreference> *preferences,
-                            std::wstring_view directory, bool enabled);
 void setFavorite(std::vector<ItemPreference> *preferences,
                  std::wstring_view directory, bool favorite);
 void setArtworkPath(std::vector<ItemPreference> *preferences,

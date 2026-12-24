@@ -10,9 +10,9 @@ void refreshArtworkInstalledState(AppState *state) {
     if (!state) return;
     using namespace kiki::native;
     state->artworkInstalled.dndTopper =
-        artwork::installed(state->paths.dataRoot, artwork::dnd_topper);
+        artwork::hasCurrentRevision(state->paths.dataRoot, artwork::dnd_topper);
     state->artworkInstalled.achievements =
-        artwork::installed(state->paths.dataRoot, artwork::achievements);
+        artwork::hasCurrentRevision(state->paths.dataRoot, artwork::achievements);
 }
 
 namespace {

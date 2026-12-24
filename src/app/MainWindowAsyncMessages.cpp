@@ -1,5 +1,4 @@
 #include "KikiGadgetOperations.h"
-#include "ForumSessionRefresh.h"
 
 namespace kiki::gadget_app {
 
@@ -20,9 +19,6 @@ bool handleMainWindowAsyncMessage(AppState *state, UINT message,
     case kNodeLcdFinishedMessage:
         if (state) finishNodeLcdBank(state, std::unique_ptr<ArtworkWorkResult>(reinterpret_cast<ArtworkWorkResult *>(lParam)));
         else delete reinterpret_cast<ArtworkWorkResult *>(lParam);
-        return true;
-    case kForumSessionsRefreshedMessage:
-        finishForumSessionRefresh(state, reinterpret_cast<std::wstring *>(lParam));
         return true;
     case kTableScriptFinishedMessage: {
         std::unique_ptr<TableScriptResult> result(reinterpret_cast<TableScriptResult *>(lParam));
@@ -84,7 +80,7 @@ bool handleMainWindowAsyncMessage(AppState *state, UINT message,
             delete reinterpret_cast<ExtractionWorkResult *>(lParam);
         return true;
     case kAutoStartMessage:
-        if (!state || !state->setupReady()) return true;
+        if (!state || state->closeDeadline || !state->setupReady()) return true;
         startRuntime(state);
         if (state && state->displayOnly && state->runtime->running()) {
             state->workspaceWindows.showRom();

@@ -38,29 +38,20 @@ bool ensureFolder(const std::wstring &folder, std::wstring *error) {
     return false;
 }
 
-void fetchListing(WorkerPool *workers, HWND target, const std::wstring &folderId, SessionLog *logger,
-                  SharedGameFolders initialFolders = {}) {
-    auto job = [target, folderId, logger, initialFolders](const CancelToken &cancel) {
+void fetchListing(WorkerPool *workers, HWND target, const std::wstring &folderId, SessionLog *logger) {
+    auto job = [target, folderId, logger](const CancelToken &cancel) {
         auto result = std::make_unique<ListingResult>();
         result->folderId = folderId;
         const auto log = [logger](const std::wstring &line) { if (logger) logger->write(line); };
         try {
-            if (initialFolders.valid()) {
-                const auto &listing = initialFolders.get();
-                if (cancel->load()) return;
-                result->ok = listing.error.empty();
-                result->entries = listing.folders;
-                result->error = listing.error;
-            } else {
-                google_drive::Session account(centralDataRoot());
-                bool needsSignIn = false;
-                if (!account.account().signedIn)
-                    result->error = L"Sign in through Options > Shared Library, then Retry.";
-                else if (account.checkMembership(&result->error, &needsSignIn, log) && !cancel->load())
-                    result->ok = google_drive::listGoogleFolder(folderId, &result->entries, &result->error, log);
-                else
-                    result->error = L"Could not verify access. Check Options > Shared Library.";
-            }
+            google_drive::Session account(centralDataRoot());
+            bool needsSignIn = false;
+            if (!account.account().signedIn)
+                result->error = L"Sign in through Options > Shared Library, then Retry.";
+            else if (account.checkMembership(&result->error, &needsSignIn, log) && !cancel->load())
+                result->ok = google_drive::listGoogleFolder(folderId, &result->entries, &result->error, log);
+            else
+                result->error = L"Could not verify access. Check Options > Shared Library.";
         } catch (const std::exception &) {
             log(L"[drive-tables] Folder lookup failed unexpectedly.");
             result->ok = false;
@@ -210,9 +201,7 @@ void State::loadRoot() {
     refreshRows();
     setNotice(L"", false);
     ShowWindow(GetDlgItem(window, IdRetry), SW_HIDE);
-    // An explicit Retry reads a fresh listing.
-    fetchListing(&workers, window, std::wstring(kKikiRootFolderId), context.log,
-                 std::exchange(context.initialFolders, {}));
+    fetchListing(&workers, window, std::wstring(kKikiRootFolderId), context.log);
 }
 
 /* Picks the game's folder from the loaded root. No match is not a failure:

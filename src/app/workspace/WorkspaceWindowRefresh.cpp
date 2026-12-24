@@ -160,15 +160,6 @@ void Windows::refresh(bool displayChanged) {
                     ShowWindow(topperTest, romRunning ? SW_SHOW : SW_HIDE);
                     relayout = true;
                 }
-                HWND expression =
-                    GetDlgItem(context.window, IdPaletteExpression);
-                if (expression &&
-                    (IsWindowVisible(expression) != FALSE) !=
-                        impl_->expressionLightingAvailable) {
-                    ShowWindow(expression, impl_->expressionLightingAvailable
-                                               ? SW_SHOW : SW_HIDE);
-                    relayout = true;
-                }
                 const bool twoScreens = impl_->secondScreenAvailable();
                 HWND secondScreen =
                     GetDlgItem(context.window, IdPaletteSecondScreen);

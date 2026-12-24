@@ -104,7 +104,6 @@ set(KIKI_APPLICATION_SHELL_SOURCES
   ../../app/MainWindowCommandRouting.cpp
   ../../app/MainWindowLifecycle.cpp
   ../../app/LibraryViewContext.cpp
-  ../../app/LibraryPreparation.cpp
   ../../app/MainWindowProcedure.cpp
   ../../app/ReleaseNotes.cpp
   ../../app/RuntimeOptionsWindow.cpp
@@ -118,7 +117,6 @@ set(KIKI_APPLICATION_SHELL_SOURCES
   ../../app/DownloadAccountsWindow.cpp
   ../../app/PrivateLibraryDialog.cpp
   ../../modules/launchpad/scores/ScoreSources.cpp
-  ../../app/ForumSessionRefresh.cpp
   ../../app/TableCardPainting.cpp
   ../../app/TableCardSupport.cpp
   ../../app/TableIntegration.cpp

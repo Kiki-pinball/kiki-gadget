@@ -228,7 +228,6 @@ void beginAddGame(AppState *state) {
             if (const auto *table = selectedSimpleTable(state)) {
                 gameSelection(state, *table, true)->romRoot = root.path;
                 kiki::native::workbench::saveSettings(state->paths, state->workbench, nullptr);
-                forgetInspectedRoots(state);
                 refreshSimpleSelection(state);
             }
         });

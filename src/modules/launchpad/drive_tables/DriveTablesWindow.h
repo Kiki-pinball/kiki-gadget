@@ -17,7 +17,6 @@
 namespace kiki::native::drive_tables {
 
 struct DriveTablesContext {
-    SharedGameFolders initialFolders;
     std::wstring gameDisplayName;  // shown above the folder choice
     /* The selected game in Stern's terms, used to pick its Drive folder.
      * Any of these may be empty or zero. */

@@ -59,6 +59,7 @@ void beginManualExtractionForSelected(AppState *state) {
         table->tableFiles.size() == 1) {
         if (!prepareInstalledTableChoice(state, *table, table->tableFiles.front())) return;
         gameSelection(state, *table, true)->tableFile = table->tableFiles.front();
+        state->tableIntegrationsCurrent = false;
         kiki::native::workbench::saveSettings(
             state->paths, state->workbench, nullptr);
     } else if (selectedTableFile(state, *table).empty() &&

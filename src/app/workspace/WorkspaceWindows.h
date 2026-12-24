@@ -37,6 +37,11 @@ enum class ToolWindow {
     Performance,
 };
 
+struct PlayfieldSources {
+    std::string model;
+    std::shared_ptr<const playfield_bundles::GamePaths> games;
+};
+
 class Windows {
 public:
     struct Impl;
@@ -59,8 +64,7 @@ public:
                       const std::wstring &runtimeIdentity = {},
                       const LaunchSettings &gameSettings = {},
                       const std::wstring &tableFile = {},
-                      const std::string &playfieldModel = {},
-                      std::shared_ptr<const playfield_bundles::GamePaths> playfieldGames = {});
+                      std::function<PlayfieldSources()> playfieldSources = {});
     void setRuntime(RuntimeHost *runtime);
     std::wstring actOnPlayer(ic_player_window::PlayerAction action, const std::string &uuid);
     void setAvatarDownload(ic_player_window::AvatarDownload download);

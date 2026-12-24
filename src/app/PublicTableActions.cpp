@@ -1,6 +1,13 @@
 #include "TableActions.h"
+#include "KikiGadgetOperations2.h"
 
 #include <stdexcept>
+
+namespace kiki::gadget_app {
+const kiki::table_actions::Availability *cardLink(const AppState *, const kiki::native::TableEntry &) {
+    return nullptr;
+}
+}
 
 namespace kiki::table_actions {
 

@@ -115,7 +115,7 @@ void showLaunchpad(AppState *state) {
             id == IdSimpleWindowMinimize ||
             id == IdSimpleWindowMaximize || id == IdSimpleWindowClose;
         const bool visible = (tab || chrome || (launchpad && gamesVisible)) &&
-            (id != kMaintainDriveTables || selectedGameHasDriveFolder(state)) &&
+            (id != kMaintainDriveTables || state->sharedAccess) &&
             (id != IdSimpleRunRom || !pinFusion) &&
             (id != IdSimpleSecondScreen || state->secondScreenAvailable) &&
             (usesKiki || (id != IdSimplePalette && id != IdSimpleDebugLogs &&
@@ -211,7 +211,7 @@ void layoutControls(AppState *state) {
         const int cardX = selectedCardX;
         const int cardBottom = listTop + addGameCardHeight;
         const auto actions = kiki::native::game_card_actions::layout(
-            cardX, cardBottom, addGameCardWidth, selectedGameHasDriveFolder(state),
+            cardX, cardBottom, addGameCardWidth, state->sharedAccess,
             selectedTableUsesKiki(state));
         const auto place = [&](int id, const auto &rect) {
             moveControl(state->window, id, rect.x, rect.y, rect.width, rect.height);

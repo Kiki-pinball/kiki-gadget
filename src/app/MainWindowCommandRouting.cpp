@@ -5,7 +5,6 @@ namespace kiki::gadget_app {
 bool isMaintenanceCommand(int id) {
     switch (id) {
         case kToggleUpdateNotifications:
-        case kToggleTableUpdateNotifications:
         case kMaintainRename: case kMaintainFavorite:
         case kMaintainChooseArtwork: case kMaintainRemoveArtwork: case kMaintainFindArtwork:
         case kMaintainOpenFolder: case kMaintainChooseTable: case kMaintainAutomaticTable:
@@ -13,7 +12,7 @@ bool isMaintenanceCommand(int id) {
         case kMaintainConfigureVpx: case kMaintainRepair:
         case kMaintainDebug: case kMaintainRuntimeOptions:
         case kMaintainVideoGstreamer: case kMaintainVideoDirect:
-        case kMaintainSpike2Serialized: case kMaintainRomVersions: case kMaintainTableUpdates:
+        case kMaintainSpike2Serialized: case kMaintainRomVersions:
         case kMaintainRemove: case kMaintainOpenManual:
         case kMaintainBackglass: case kMaintainTopper:
         case kMaintainBugs: case kMaintainDriveTables: case kMaintainTableType: case kMaintainTableAuthoring:

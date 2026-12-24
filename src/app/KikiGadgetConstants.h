@@ -29,8 +29,6 @@ constexpr UINT kLoginKeyMessage = WM_APP + 14;
 constexpr UINT kArtworkProgressMessage = WM_APP + 15;
 constexpr UINT kArtworkFinishedMessage = WM_APP + 16;
 constexpr UINT kTableScriptFinishedMessage = WM_APP + 17;
-/* lParam: a heap std::wstring of stale sign-in notices, possibly empty. */
-constexpr UINT kForumSessionsRefreshedMessage = WM_APP + 18;
 // WM_APP + 20, + 21 and + 23 belong to workspace/WorkspaceWindows.h.
 constexpr UINT kNodeLcdProgressMessage = WM_APP + 24;
 constexpr UINT kNodeLcdFinishedMessage = WM_APP + 25;
@@ -213,9 +211,7 @@ inline constexpr int kMaintainSpike2Serialized = 6428;
 inline constexpr int kMaintainVideoGstreamer = 6442;
 inline constexpr int kMaintainVideoDirect = 6443;
 inline constexpr int kMaintainRomVersions = 6449;
-inline constexpr int kMaintainTableUpdates = 6450;
 inline constexpr int kToggleUpdateNotifications = 6431;
-inline constexpr int kToggleTableUpdateNotifications = 6432;
 inline constexpr int kMaintainMoveStorage = 6445;
 inline constexpr int kTroubleStorageDefaults = 6523;
 inline constexpr int kTroubleChangeVpx = 6502;

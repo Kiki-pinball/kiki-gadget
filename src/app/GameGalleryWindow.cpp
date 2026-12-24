@@ -169,14 +169,10 @@ LRESULT CALLBACK gameGalleryProcedure(HWND window, UINT message,
     const auto selection = [&]() {
         return static_cast<int>(GetWindowLongPtrW(window, 0));
     };
-    // Startup and library refresh set LB_SETCURSEL directly. Only a user
-    // moving to another card should request a table update.
     const auto selectCard = [&](int index) {
-        const bool changed = index != selection();
         SendMessageW(window, LB_SETCURSEL, index, 0);
         SendMessageW(GetParent(window), WM_COMMAND, MAKEWPARAM(IdSimpleTableList, LBN_SELCHANGE),
                      reinterpret_cast<LPARAM>(window));
-        if (changed && selection() == index) checkSelectedTableUpdates(state);
     };
     if (auto *view = galleryView(window); view && state &&
         (message == WM_LBUTTONDOWN || message == WM_LBUTTONUP || message == WM_MOUSEMOVE ||
@@ -426,9 +422,6 @@ LRESULT CALLBACK gameGalleryProcedure(HWND window, UINT message,
                         ? L"Use automatic selection" : L"Use global table-selection setting");
                 if (selectedTableUsesKiki(state))
                     AppendMenuW(menu, MF_STRING, kMaintainRomVersions, L"Game and ROM versions...");
-                if (state->sharedAccess && !selectedTableFile(state, table).empty())
-                    AppendMenuW(menu, MF_STRING, kMaintainTableUpdates, L"Check for table updates...");
-                appendTableUpdateNotificationsMenu(state, menu);
                 AppendMenuW(menu, MF_STRING, kMaintainBugs, L"Bugs");
                 AppendMenuW(menu, MF_STRING, kMaintainTableType, L"Table type...");
                 AppendMenuW(menu, MF_STRING, kMaintainTableAuthoring, L"Table Guidance...");
@@ -525,12 +518,11 @@ LRESULT CALLBACK gameGalleryProcedure(HWND window, UINT message,
                     groups::move(menu, grouped, {kMaintainFavorite, kMaintainOpenFolder, kMaintainChooseTable});
                     AppendMenuW(grouped, MF_SEPARATOR, 0, nullptr);
                     groups::group(menu, grouped, L"Library appearance", {kMaintainRename, kMaintainFindArtwork, kMaintainChooseArtwork, kMaintainRemoveArtwork});
-                    groups::group(menu, grouped, L"Game files and setup", {kMaintainAutomaticTable, kMaintainRomVersions, kMaintainTableUpdates, kMaintainChooseRom, kMaintainMoveStorage, kMaintainExtract, kMaintainConfigureVpx, kMaintainTableType});
+                    groups::group(menu, grouped, L"Game files and setup", {kMaintainAutomaticTable, kMaintainRomVersions, kMaintainChooseRom, kMaintainMoveStorage, kMaintainExtract, kMaintainConfigureVpx, kMaintainTableType});
                     groups::group(menu, grouped, L"Topper source", {kMaintainTopperAuto, kMaintainTopperKiki, kMaintainTopperDownloaded, kMaintainTopperOff});
                     groups::move(menu, grouped, {kMaintainTableAuthoring});
                     groups::group(menu, grouped, L"Advanced tools", {kMaintainRuntimeOptions, kMaintainDebug, kMaintainRepair, 0, kMaintainSpike2Serialized, kMaintainVideoGstreamer, kMaintainVideoDirect,
                     });
-                    groups::move(menu, grouped, {0, kToggleTableUpdateNotifications});
                     AppendMenuW(grouped, MF_SEPARATOR, 0, nullptr);
                     groups::move(menu, grouped, {kMaintainRemove});
                     DestroyMenu(menu);
@@ -551,7 +543,6 @@ LRESULT CALLBACK gameGalleryProcedure(HWND window, UINT message,
                         case kMaintainFavorite: return Icon::Star;
                         case kMaintainOpenFolder: return Icon::Folder;
                         case kMaintainChooseTable: return Icon::Table;
-                        case kMaintainTableUpdates: return Icon::Update;
                         case kMaintainRomVersions: return Icon::Files;
                         case kMaintainRename: return Icon::Image;
                         case kMaintainAutomaticTable: return Icon::Files;
@@ -560,7 +551,6 @@ LRESULT CALLBACK gameGalleryProcedure(HWND window, UINT message,
                         case kMaintainRuntimeOptions:
                         case kMaintainDebug:
                         case kMaintainRepair: return Icon::Sliders;
-                        case kToggleTableUpdateNotifications: return Icon::Bell;
                         case kMaintainRemove: return Icon::Remove;
                         default: return Icon::None;
                     }

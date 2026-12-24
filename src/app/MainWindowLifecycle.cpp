@@ -3,7 +3,6 @@
 #include "modules/vpx/setup/VpxSetup.h"
 #include "modules/playtest/ScenarioCatalog.h"
 #include "modules/launchpad/dashboard/VpxNextStep.h"
-#include "ForumSessionRefresh.h"
 #include "vps/VpsPlays.h"
 #include "modules/runtime/host/SystemRetirement.h"
 #include <thread>
@@ -19,7 +18,6 @@ void ensureLibraryViewsInitialized(AppState *state) {
     if (state->libraryViewsInitialized) return;
     state->libraryViewsInitialized = true;
     HWND window = state->window;
-    beginLibraryPreparation(state);
     {
         auto selectViewerPlayer = [state](const std::string &uuid) {
             state->workbench.viewerPlayerUuid = uuid;
@@ -140,7 +138,6 @@ void createMainWindow(AppState *state) {
     appendStatus(state, L"Player data: " + state->paths.dataRoot);
     appendStatus(state, state->probe.detail);
     logStartupStage(state, L"views initialised");
-    layoutControls(state);
     showLaunchpad(state);
 }
 
@@ -152,7 +149,7 @@ void serviceMainWindowTimer(AppState *state, WPARAM wParam) {
         return;
     }
     if (state->startupLoading) {
-        if (wParam == kPollTimer && (state->startupLibraryLoad.ready() || !state->startupLibraryError.empty()))
+        if (state->startupLibraryLoad.ready() || !state->startupLibraryError.empty())
             finishStartupLibrary(state);
         return;
     }
@@ -206,8 +203,6 @@ void serviceMainWindowTimer(AppState *state, WPARAM wParam) {
         finishSelectedGamePreparation(state);
         finishSelectedTableAvailability(state);
         finishTableIntegrationScan(state);
-        finishLibraryPreparation(state);
-        serviceForumSessionRefresh(state);
         serviceAvailableUpdates(state);
         if (state->updateCleanupAt && GetTickCount64() >= state->updateCleanupAt &&
             !state->updateWorkRunning.load()) {
@@ -453,13 +448,8 @@ void destroyMainWindow(AppState *state) {
         // WebView2 must release its controllers before the UI thread exits COM.
         state->workspaceWindows.shutdownPlayfieldTools();
         state->sharedAccessCheck.cancel();
-        state->driveFolderCheck.cancel();
-        state->tableUpdateCheck.cancel();
         state->availableUpdateCheck.stop();
         state->sharedAccessCheck.stop();
-        state->driveFolderCheck.stop();
-        state->tableUpdateCheck.stop();
-        state->libraryPreparation.cancel();
         state->selectedGamePreparation.cancel();
         state->tableAvailabilityCheck.cancel();
         state->startupLibraryLoad.stop();
@@ -472,7 +462,6 @@ void destroyMainWindow(AppState *state) {
         state->gameTableRefresh.stop();
         state->selectedGamePreparation.stop();
         state->tableAvailabilityCheck.stop();
-        state->libraryPreparation.stop();
         state->tableIntegrationScan.stop();
         if (state->tableScriptWorker.joinable()) state->tableScriptWorker.join();
         state->artworkCancel.store(true);
@@ -480,7 +469,6 @@ void destroyMainWindow(AppState *state) {
         if (state->nodeLcdWorker.joinable()) state->nodeLcdWorker.join();
         state->nodeLcdProgress.close();
         if (state->artworkWorker.joinable()) state->artworkWorker.join();
-        if (state->forumRefreshWorker.joinable()) state->forumRefreshWorker.join();
         state->artworkProgress.close();
         stopInputMonitoring(state);
         removeMainWindowTrayIcon(state);

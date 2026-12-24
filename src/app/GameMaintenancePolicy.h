@@ -24,7 +24,7 @@ inline bool gameSettingLockedDuringRom(int command) {
         case kMaintainTableType:
         case kMaintainChooseTable:
         case kMaintainAutomaticTable:
-        case kMaintainRomVersions: case kMaintainTableUpdates:
+        case kMaintainRomVersions:
         case kMaintainDriveTables:
         case kMaintainMoveStorage: case kMaintainChooseRom:
         case kMaintainExtract:

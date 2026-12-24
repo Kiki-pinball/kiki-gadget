@@ -5,7 +5,7 @@
 namespace kiki::gadget_app {
 
 struct GamePreparationPaths {
-    std::wstring profile, state, image;
+    std::wstring profile, state;
     bool forTable = false;
 
     // Run ROM and VPX share saves for an exact profile. A card alias
@@ -18,17 +18,15 @@ struct GamePreparationPaths {
 
 inline GamePreparationPaths gamePreparationPaths(
     const std::wstring &tableFile, const std::wstring &tableProfile,
-    const std::wstring &selectedRoot, const kiki::native::LaunchSettings &rootSettings,
-    const std::vector<kiki::native::rom_launch::RuntimeProfileCatalogEntry> &profiles = {}) {
+    const kiki::native::LaunchSettings &rootSettings) {
     using namespace kiki::native::managed_vpx;
     const auto profile = tableFile.empty() ? std::wstring()
         : resolvedTableProfileId(tableFile, tableProfile);
     if (!profile.empty())
-        return {profile, resolvedTableStatePath(tableFile, profile),
-            resolvedTableImagePath(tableFile, profile, profiles), true};
+        return {profile, resolvedTableStatePath(tableFile, profile), true};
     // A ROM selected for authoring does not configure the table. In particular,
     // profile aliases and normalized versions need not name its actual folder.
-    return {rootSettings.profileId, rootSettings.statePath, selectedRoot, false};
+    return {rootSettings.profileId, rootSettings.statePath, false};
 }
 
 } // namespace kiki::gadget_app

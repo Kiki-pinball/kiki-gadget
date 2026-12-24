@@ -59,11 +59,15 @@ const kiki::native::inspect::RootReport &inspectRootForListing(
 // Drops the memoised reports; call whenever a root may have changed on disk
 // or a table's root selection changed.
 void forgetInspectedRoots(AppState *state);
+const kiki::table_actions::Availability *cardLink(
+    const AppState *state, const kiki::native::TableEntry &table);
+const std::vector<InstalledRom> &installedRoms(AppState *state);
 std::wstring selectedTableProfileId(
     AppState *state, const kiki::native::TableEntry &table);
 std::wstring selectedVpxStatePath(
     AppState *state, const kiki::native::TableEntry &table);
-std::wstring synchronizeSelectedGameState(AppState *state, bool reviewSaves = false);
+enum class GameStateUse { Browse, Prepare, ReviewSaves };
+std::wstring synchronizeSelectedGameState(AppState *state, GameStateUse use = GameStateUse::Browse);
 bool settingsFromRoot(const kiki::native::inspect::RootReport &root,
                       const kiki::native::TableEntry &table,
                       const PortablePaths &paths,
@@ -212,8 +216,6 @@ void rememberTableCompanionChoice(AppState *state, const std::wstring &table, co
  * Kiki project keeps on its Google Drive for the selected game and records
  * the one downloaded (or already present) as the game's table, exactly as
  * choosing a table by hand does. */
-native::drive_tables::GameKey selectedDriveGame(AppState *state);
-bool selectedGameHasDriveFolder(AppState *state);
 void showSelectedGameDriveTables(AppState *state);
 void showSelectedGameBugs(AppState *state);
 void showSelectedTableAuthoring(AppState *state);

@@ -16,9 +16,7 @@ const wchar_t *windowTitle(Kind kind);
 bool usesPlayfieldView(Kind kind);
 bool usesNativeFrame(Kind kind);
 bool gameHasTopper(const Windows::Impl *owner);
-/* True when the selected game's layout (bundle first, then the table's own
- * or the built-in layout) carries an expression-lighting overlay. */
-bool gameHasExpressionLighting(Windows::Impl *owner);
+void updatePaletteGame(Context *context);
 void toggleTool(Windows::Impl *owner, ToolWindow window);
 // Restores a minimized window and brings it to the front; a Toolkit press on
 // an open window that is behind others.
@@ -80,6 +78,7 @@ void loadPlayfield(Context *context);
  * order: the developer checkout when one is configured, else the embedded
  * bundles under the viewer's own saved edits. The views read layouts and
  * artwork through the same provider so an edit shows up everywhere. */
+std::unique_ptr<playfield_bundles::Provider> layoutProviderForViews(Context *context);
 std::unique_ptr<playfield_bundles::Provider> bundleProviderForViews(
     Context *context);
 // Hosts the playfield layout editor from inside the Gadget over a loopback
@@ -92,6 +91,7 @@ std::unique_ptr<playfield_bundles::Provider> bundleProviderForViews(
 void openLayoutEditor(Context *context, const std::wstring &view = L"");
 void toggleLayoutEditor(Context *context, const std::wstring &view = L"");
 void stopLayoutEditor();
+void refreshLayoutLibrary(Windows::Impl *owner);
 void refreshLayoutViews(Windows::Impl *owner);
 bool layoutViewsActive();
 bool browserSwitchesActive();

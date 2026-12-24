@@ -8,8 +8,6 @@ namespace kiki::native::workspace {
 // Shared state used by the WebView tools, independent of the desktop shell.
 struct DiagnosticsHost {
     LaunchSettings playfieldSettings;
-    std::string playfieldModel;
-    std::shared_ptr<const playfield_bundles::GamePaths> playfieldGames;
     std::unique_ptr<advanced_session::Session> advancedSession;
     std::wstring scope = L"global";
     std::wstring tableDirectory;

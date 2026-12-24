@@ -32,7 +32,6 @@ void completeImportSuccess(AppState *state,
     state->pendingImportDashboardName.clear();
     state->pendingImportCreatesStandaloneLibraryItem = false;
     refreshGameRoots(state);
-    forgetInspectedRoots(state);
     auto root = kiki::native::inspect::inspectForImport(destination);
     // Only native packages use a provisional folder. A verified ROM set
     // already has its final filename.

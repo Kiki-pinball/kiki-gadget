@@ -130,20 +130,7 @@ LRESULT CALLBACK windowProcedure(HWND window, UINT message, WPARAM wParam,
                 // The hero card and the matching library tile expose the same actions.
                 return SendDlgItemMessageW(window, IdSimpleTableList, WM_CONTEXTMENU, wParam, MAKELPARAM(-1,-1));
             }
-            if (!state || !state->sharedAccess || !selectedSimpleTable(state) ||
-                (source != GetDlgItem(window, kMaintainDriveTables) &&
-                 source != GetDlgItem(window, IdSimpleAddGameCard))) break;
-            POINT point{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
-            if (point.x == -1 && point.y == -1) {
-                RECT anchor{}; GetWindowRect(source, &anchor); point = {anchor.left, anchor.bottom};
-            }
-            HMENU menu = CreatePopupMenu();
-            if (!menu) return 0;
-            appendTableUpdateNotificationsMenu(state, menu);
-            const int action = kiki::native::PopupMenu(
-                window, menu, state->workbench.launchpadPalette).choose(point);
-            if (action) handleMaintenanceCommand(state, action);
-            return 0;
+            break;
         }
         case WM_PAINT:
             paintShell(state);
@@ -202,15 +189,6 @@ LRESULT CALLBACK windowProcedure(HWND window, UINT message, WPARAM wParam,
                     reinterpret_cast<HWND>(lParam));
             break;
         case WM_ACTIVATEAPP:
-            // Returning from Explorer can mean a table was copied. Throttle this
-            // hint; Refresh game checks one folder immediately when requested.
-            if (wParam && state && !state->startupLoading && !state->checkingNewerTable && !state->romStart.busy() && !(state->vpxSaveSnapshot.busy() || state->vpxLaunchPreparation.busy()) &&
-                IsWindowEnabled(window) && !state->runtime->running() &&
-                !state->remoteSession.running() && !state->managedVpxProcess &&
-                !state->vpxSetupRunning.load() && !state->libraryRefresh.busy() &&
-                state->workbench.newerTablePreference != L"never" &&
-                state->libraryRefreshSchedule.due(GetTickCount64()))
-                refreshSimpleTables(state);
             if (wParam && state && !state->startupLoading && state->setupSelections.vpxWasSelected() &&
                 !state->vpxSetupRunning.load()) {
                 HWND button = GetDlgItem(window, IdSimpleGuidedSetup);

@@ -96,7 +96,7 @@ void createControls(AppState *state) {
     iconButton(L"Refresh game: newer tables or match filename to folder", IdSimpleRefreshGame);
     iconButton(L"Open game folder", kMaintainOpenFolder);
     iconButton(L"Open the service manual", kMaintainOpenManual);
-    iconButton(L"Get a table from Kiki's Google Drive", kMaintainDriveTables);
+    iconButton(L"Browse shared VPX tables", kMaintainDriveTables);
     iconButton(L"Bugs", kMaintainBugs);
     HWND simpleDetail = addPageControl(state, state->font, 0,
                                        kDetailClass, L"", 0,

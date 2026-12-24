@@ -14,7 +14,7 @@
 namespace kiki::native::achievements {
 
 struct PlayerChoice { std::string uuid; std::wstring name; };
-struct GameProgressSource { std::wstring profile; std::wstring statePath; std::wstring imagePath{}; std::wstring tableFile{}; };
+struct GameProgressSource { std::wstring profile, statePath; };
 struct ViewerContext {
     std::vector<PlayerChoice> players;
     std::vector<GameProgressSource> games;

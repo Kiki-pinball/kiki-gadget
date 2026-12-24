@@ -116,7 +116,6 @@ int main() {
           L"Gadget component update");
     check(!available::componentNeedsUpdate("kiki-gadget", "a", "b", L"1.0.0-alpha1", L"1.0.0-alpha1"),
           L"rebuild of the same Gadget version");
-    check(available::newer(L"v1.10", L"1.9"), L"table versions keep their own parser");
 
     if (failures) return 1;
     std::printf("release versions ok\n");

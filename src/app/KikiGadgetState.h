@@ -16,7 +16,6 @@
 #include "PinMameRomFlow.h"
 #include "../core/AsyncSnapshot.h"
 #include "TableActions.h"
-#include "modules/launchpad/drive_tables/DriveFolderListing.h"
 #include "modules/workspace/tooling/FirmwareArtworkProvider.h"
 
 #include "../modules/diagnostics/ic_player/ScannerPort.h"
@@ -126,26 +125,30 @@ struct ArtworkWorkResult {
     unsigned saved = 0;
 };
 
-// Owned by the library worker until StartupLoad publishes it. No UI
-// objects or live application settings are accessed while scanning.
 struct InstalledRom {
     std::wstring profile, directory, root;
 };
 
 struct LibraryProfiles {
-    std::vector<InstalledRom> installations;
     std::wstring path;
     std::shared_ptr<const kiki::native::MachineProfiles> catalog;
+    // Filled independently the first time each tool opens after a library change.
+    std::optional<std::vector<InstalledRom>> installations;
     std::shared_ptr<const kiki::native::playfield_bundles::GamePaths> playfields;
+    void forgetVersions() {
+        installations.reset();
+        playfields.reset();
+    }
     const kiki::native::MachineProfiles &forRuntime(const std::wstring &runtime) const {
         static const kiki::native::MachineProfiles unknown;
         return catalog && !path.empty() && path == runtime ? *catalog : unknown;
     }
 };
 
+// Owned by the library worker until StartupLoad publishes it. No UI
+// objects or live application settings are accessed while scanning.
 struct StartupLibrary {
     LibraryProfiles profiles;
-    bool achievementArtwork = false;
     kiki::native::workbench::Settings workbench;
     std::vector<kiki::native::TableEntry> tables;
     std::vector<kiki::launchpad::dashboard::PresentedItem> items;
@@ -167,19 +170,10 @@ struct AvailableUpdates {
     std::vector<std::wstring> messages;
     unsigned checkedSources = 0;
     std::optional<bool> checklistAlert;
-    bool sharedAccess = false;
-};
-struct TableUpdateResult {
-    std::wstring directory, file;
-    AvailableUpdates updates;
 };
 struct AppState {
     kiki::AsyncSnapshot<bool> sharedAccessCheck;
-    kiki::AsyncSnapshot<bool> driveFolderCheck;
-    native::drive_tables::SharedGameFolders driveFolders;
     kiki::AsyncSnapshot<AvailableUpdates> availableUpdateCheck;
-    kiki::AsyncSnapshot<TableUpdateResult> tableUpdateCheck;
-    std::unique_ptr<TableUpdateResult> lastTableUpdate;
     std::vector<kiki::native::update_availability::Offer> availableUpdates;
     ULONGLONG nextAvailableUpdateCheck = 0;
     std::optional<bool> checklistAlert;
@@ -224,17 +218,11 @@ struct AppState {
     std::function<void()> nodeLcdInstalled;
     std::set<std::wstring> nodeLcdSkipped;
     std::wstring nodeLcdRequestKey;
-    /* Saved forum sign-ins are touched after startup and every twelve hours
-     * (ForumSessionRefresh.cpp); forumRefreshAt is the tick the last one started. */
-    std::thread forumRefreshWorker;
-    std::atomic<bool> forumRefreshRunning{false};
-    ULONGLONG forumRefreshAt = 0;
     bool clearDataOnExit = false;
     ULONGLONG updateCleanupAt = 0;
     PortablePaths paths;
     LaunchSettings settings;
     SessionLog log;
-    kiki::AsyncSnapshot<std::vector<std::wstring>> libraryPreparation;
     StartupLoad<StartupLibrary> startupLibraryLoad; // Joins before log is destroyed.
     kiki::AsyncSnapshot<VpxStatusResult> vpxStatusRefresh;
     kiki::AsyncSnapshot<StartupLibrary> libraryRefresh;
@@ -243,7 +231,6 @@ struct AppState {
     kiki::AsyncSnapshot<std::wstring> storageMove;
     native::progress_popup::Window storageProgress;
     std::wstring tableFolderSyncDirectory;
-    kiki::native::workbench::LibraryRefreshSchedule libraryRefreshSchedule;
     kiki::AsyncSnapshot<std::vector<std::wstring>> gameTableRefresh;
     std::wstring gameTableRefreshDirectory;
     std::map<std::wstring, std::vector<std::wstring>> refreshedGameTables;
@@ -286,7 +273,7 @@ struct AppState {
     std::vector<kiki::native::TableEntry> tables;
     kiki::AsyncSnapshot<TableIntegrationResults> tableIntegrationScan;
     std::map<std::wstring, TableIntegrationCheck> tableIntegrationCache;
-    std::wstring tableIntegrationRequest;
+    bool tableIntegrationsCurrent = false;
     bool checkingNewerTable = false;
     std::pair<std::wstring, std::wstring> pendingCompanionTableChange;
     // Only explicit installs enqueue a layout choice. Library scans alone never prompt.

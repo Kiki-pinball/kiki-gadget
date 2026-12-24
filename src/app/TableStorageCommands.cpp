@@ -184,7 +184,6 @@ void finishStorageMove(AppState *state) {
     state->storageProgress.close();
     if (!result->empty()) storageError(state, *result);
     else appendStatus(state, L"Game storage is connected at the selected location.");
-    forgetInspectedRoots(state);
     refreshSimpleTables(state);
 }
 }

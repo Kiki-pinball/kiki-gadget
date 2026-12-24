@@ -1,4 +1,5 @@
 #include "KikiGadgetOperations.h"
+#include "LibraryArtwork.h"
 #include "modules/launchpad/PlayerSelection.h"
 #include "modules/launchpad/scores/ScoreSources.h"
 
@@ -9,15 +10,16 @@ kiki::native::achievements::ContextWork captureLibraryContext(
     bool includeHistoricalScores) {
     struct Source {
         kiki::native::TableEntry table;
-        std::wstring file, root;
+        std::wstring file;
+        kiki::native::inspect::RootReport root;
     };
     std::vector<Source> sources;
     if (includeGames) for (const auto &table : state->tables) {
         if (table.integration != TableIntegration::Kiki) continue;
         const auto *selection = gameSelection(state, table, false);
+        const auto found = state->inspectedRoots.find(libraryArtworkKey(selectedRomRoot(state, table)));
         sources.push_back({table, selection ? selection->tableFile : std::wstring(),
-            selection && !selection->romRoot.empty() ? selection->romRoot :
-                table.extractedRomRoots.size() == 1 ? table.extractedRomRoots.front() : std::wstring()});
+            found == state->inspectedRoots.end() ? kiki::native::inspect::RootReport{} : found->second});
     }
     kiki::native::achievements::ViewerContext initial;
     initial.historyRoot = (fs::path(state->paths.dataRoot) / L"achievement-history").wstring();
@@ -52,8 +54,8 @@ kiki::native::achievements::ContextWork captureLibraryContext(
             const auto file = kiki::native::regularFile(source.file) ? source.file : std::wstring();
             auto profile = kiki::native::managed_vpx::resolvedTableProfileId(file, source.table.profileId);
             LaunchSettings rootSettings;
-            if ((profile.empty() || file.empty()) && !source.root.empty()) {
-                if (settingsFromRoot(kiki::native::inspect::inspectRoot(source.root), source.table, paths, &rootSettings, *profiles) && profile.empty())
+            if ((profile.empty() || file.empty()) && !source.root.path.empty()) {
+                if (settingsFromRoot(source.root, source.table, paths, &rootSettings, *profiles) && profile.empty())
                     profile = rootSettings.profileId;
             }
             auto path = kiki::native::managed_vpx::resolvedTableStatePath(file, profile);
@@ -62,8 +64,7 @@ kiki::native::achievements::ContextWork captureLibraryContext(
             if (path.empty() && slash != std::wstring::npos)
                 path = (fs::path(kiki::native::library_onboarding::tableStatesDirectory(source.table.directory)) /
                     (lowercase(profile.substr(0, slash)) + L"-" + profile.substr(slash + 1))).wstring();
-            if (!path.empty()) games.push_back({profile, path,
-                file.empty() ? source.root : kiki::native::managed_vpx::resolvedTableImagePath(file, profile, *profiles), file});
+            if (!path.empty()) games.push_back({profile, path});
         }
         games.insert(games.end(), context.games.begin(), context.games.end());
         if(includeHistoricalScores) {

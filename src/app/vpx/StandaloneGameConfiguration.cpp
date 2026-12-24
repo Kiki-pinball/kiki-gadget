@@ -155,7 +155,9 @@ void configureSelectedStandaloneRootForVpx(AppState *state, bool chooseExistingO
             selection->tableFile = plan.tableFile;
             selection->romRoot = root.path;
             kiki::native::workbench::saveSettings(state->paths, state->workbench, nullptr);
+            state->tableIntegrationsCurrent = false;
             refreshSimpleSelection(state);
+            synchronizeSelectedGameState(state, GameStateUse::Prepare);
         }
     });
     selectTableDirectory(state, plan.tableDirectory);

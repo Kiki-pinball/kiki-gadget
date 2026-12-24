@@ -9,11 +9,12 @@ namespace kiki::gadget_app {
 // selection or an explicit retry invalidates it; repainting must not do so.
 class GamePreparationStatus {
 public:
-    bool begin(const std::wstring &request) {
-        if (valid_ && request == request_) return false;
+    bool begin(const std::wstring &request, bool prepare = true) {
+        if (matches(request) && (!prepare || preparationRequested_)) return false;
+        preparationRequested_ = prepare;
         request_ = request;
         valid_ = true;
-        loading_ = !request.empty();
+        loading_ = prepare && !request.empty();
         error_.clear();
         return true;
     }
@@ -35,6 +36,7 @@ public:
 private:
     std::wstring request_, error_;
     bool valid_ = true;
+    bool preparationRequested_ = false;
     bool loading_ = false;
 };
 

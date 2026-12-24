@@ -1,5 +1,4 @@
 #include "KikiGadgetOperations.h"
-#include "GameUpdates.h"
 #include "modules/game_library/workbench/TableFolderSync.h"
 #include "modules/game_library/paths/NearbyFolder.h"
 
@@ -119,8 +118,6 @@ void finishTableFolderSync(AppState *state) {
     state->workbench = std::move(updated);
     if (!plan.folderChanges.empty() && !rememberSelectedTablesDirectory(state, directory, &error))
         native::notice::show(state->window, error.c_str(), L"Library saved; default folder needs attention", MB_OK | MB_ICONWARNING);
-    clearTableUpdates(state);
-    forgetInspectedRoots(state);
     refreshSimpleTables(state);
     for (const auto &line : plan.repairs) state->log.write(L"[table-sync] " + line);
     state->log.write(L"[table-sync] reconnected=" + std::to_wstring(plan.reconnected) +

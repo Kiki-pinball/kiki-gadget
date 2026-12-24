@@ -40,12 +40,12 @@ RECT playfieldCanvas(Context *context) {
     return {x, y, x + width, y + height};
 }
 
-bool gameHasExpressionLighting(Windows::Impl *owner) {
+static bool gameHasExpressionLighting(Windows::Impl *owner) {
     if (!owner || owner->gameTitle == L"No table selected") return false;
     playfield::Layout layout;
     std::wstring ignored;
     if (!owner->playfieldSettings.profileId.empty()) {
-        const auto provider = bundleProviderForViews(owner->context(Kind::Expression));
+        const auto provider = layoutProviderForViews(owner->context(Kind::Expression));
         std::wstring profile;
         if (pb::loadLayoutForProfile(*provider, owner->playfieldSettings.profileId,
                                      &layout, &profile, &ignored) &&
@@ -62,6 +62,14 @@ bool gameHasExpressionLighting(Windows::Impl *owner) {
     return playfield::loadBuiltInForTable(owner->gameTitle, &layout, nullptr,
                                            &ignored) &&
            playfield::expressionOverlayIndex(layout) >= 0;
+}
+
+void updatePaletteGame(Context *context) {
+    auto *owner = context->owner;
+    SetWindowTextW(GetDlgItem(context->window, IdPaletteGame), owner->gameTitle.c_str());
+    ShowWindow(GetDlgItem(context->window, IdPaletteExpression),
+               gameHasExpressionLighting(owner) ? SW_SHOW : SW_HIDE);
+    layout(context);
 }
 
 void loadPlayfield(Context *context) {
@@ -81,7 +89,7 @@ void loadPlayfield(Context *context) {
     if (context->playfieldSource.empty() && context->playfieldError.empty() &&
         !context->owner->playfieldSettings.profileId.empty()) {
         std::wstring profile;
-        const auto provider = bundleProviderForViews(context);
+        const auto provider = layoutProviderForViews(context);
         if (pb::loadLayoutForProfile(*provider,
                                      context->owner->playfieldSettings.profileId,
                                      &context->playfieldLayout, &profile,

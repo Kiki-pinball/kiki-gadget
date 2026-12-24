@@ -2,7 +2,6 @@
 #include "KikiGadgetOperations.h"
 #include "modules/game_import/archive/rar/Rar.h"
 #include "GameUpdates.h"
-#include "platform/windows/FileRevision.h"
 #include "vps/VpsBrowser.h"
 #include "vps/VpsFeedbackDialog.h"
 #include "modules/game_import/vps/VpxDownload.h"
@@ -146,25 +145,6 @@ struct VpsDialog final : vps_ui::VpsBrowser {
                 if (!ok && created) fs::remove(destination, ec);
                 if (ok) installed = target.wstring();
             }, [this] { actions(); if (ok && !installed.empty()) {
-                {
-                    const auto *r = &sourceRelease;
-                    std::string digest; native::update::sha256Bytes(native::utf8(installed), &digest);
-                    const auto receipt = (fs::path(app->paths.configDirectory) / L"update-notifications.ini").wstring();
-                    WritePrivateProfileStringW(L"vps-source", native::wide(digest).c_str(), r->pageUrl.c_str(), receipt.c_str());
-                    WritePrivateProfileStringW(L"vps-version", native::wide(digest).c_str(), r->version.c_str(), receipt.c_str());
-                    WritePrivateProfileStringW(L"vps-revision", native::wide(digest).c_str(), native::fileRevisionToken(installed).c_str(), receipt.c_str());
-                    std::string fileHash;
-                    if (native::update::sha256File(installed, &fileHash))
-                        WritePrivateProfileStringW(L"vps-installed", native::wide(digest).c_str(), native::wide(fileHash).c_str(), receipt.c_str());
-                    const auto offers=app->availableUpdates;
-                    for (const auto &offer : offers) {
-                        const auto split=offer.revision.find(L'|');
-                        if (offer.kind==native::update_availability::Kind::Spreadsheet &&
-                            native::update_availability::forGame(offer,destination) &&
-                            offer.url==r->pageUrl && offer.revision.substr(0,split)==r->version)
-                            completeAvailableUpdate(app,offer.kind,offer.identity,offer.revision);
-                    }
-                }
                 DestroyWindow(window);
             } else status(error); });
         });
@@ -221,8 +201,6 @@ void beginVpsSearch(AppState *state) {
 }
 void searchGameTables(AppState *state, const std::wstring &query) {
     if (!state) return;
-    // Finish an already-running refresh before a second session writer starts.
-    if (state->forumRefreshWorker.joinable()) state->forumRefreshWorker.join();
     struct Pause { HWND window = nullptr; ~Pause() { if (window && IsWindow(window)) EnableWindow(window, TRUE); } } paused;
     if (!native::backglass::pauseBackglassForAccountManagement(&paused.window)) {
         native::notice::show(state->window, L"Wait for the current media download or sign-in to finish.", L"Download account is in use", MB_OK); return;

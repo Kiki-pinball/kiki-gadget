@@ -28,11 +28,9 @@ void Windows::setGameScope(const std::wstring &scope,
                            const std::wstring &runtimeIdentity,
                            const LaunchSettings &gameSettings,
                            const std::wstring &tableFile,
-                           const std::string &playfieldModel,
-                           std::shared_ptr<const playfield_bundles::GamePaths> playfieldGames) {
+                           std::function<PlayfieldSources()> playfieldSources) {
     impl_->topperTable = tableFile;
-    impl_->playfieldGames = std::move(playfieldGames);
-    impl_->playfieldModel = playfieldModel;
+    impl_->playfieldSources = std::move(playfieldSources);
     const std::wstring nextScope = scope.empty() ? L"global" : scope;
     const std::wstring nextTitle = title.empty() ? L"No table selected" : title;
     const auto &previous = impl_->playfieldSettings;
@@ -43,7 +41,9 @@ void Windows::setGameScope(const std::wstring &scope,
         previous.runtimePath == gameSettings.runtimePath && previous.openH264Path == gameSettings.openH264Path &&
         previous.runtimeOptions == gameSettings.runtimeOptions && previous.nodeLcdBankPath == gameSettings.nodeLcdBankPath && previous.videoDecode == gameSettings.videoDecode &&
         previous.debugLogs == gameSettings.debugLogs) {
-        refreshTopperRuntimeControls(impl_->context(Kind::Topper));
+        refreshLayoutLibrary(impl_.get());
+        auto *topper = impl_->context(Kind::Topper);
+        if (IsWindowVisible(topper->window)) refreshTopperRuntimeControls(topper);
         return;
     }
     const bool sourceChanged = impl_->scope != nextScope || impl_->runtimeIdentity != runtimeIdentity ||
@@ -74,17 +74,10 @@ void Windows::setGameScope(const std::wstring &scope,
         auto *context = impl_->context(kind);
         if (context->window && IsWindowVisible(context->window)) loadPlayfield(context);
     }
-    impl_->expressionLightingAvailable = gameHasExpressionLighting(impl_.get());
-    auto *palette = impl_->context(Kind::Palette);
-    if (palette->window) {
-        SetWindowTextW(GetDlgItem(palette->window, IdPaletteGame), impl_->gameTitle.c_str());
-        HWND expression = GetDlgItem(palette->window, IdPaletteExpression);
-        if (expression)
-            ShowWindow(expression, impl_->expressionLightingAvailable ? SW_SHOW : SW_HIDE);
-        layout(palette);
-    }
+    refreshLayoutLibrary(impl_.get());
+    if (paletteVisible()) updatePaletteGame(impl_->context(Kind::Palette));
     auto *topper = impl_->context(Kind::Topper);
-    refreshTopperRuntimeControls(topper);
+    if (IsWindowVisible(topper->window)) refreshTopperRuntimeControls(topper);
     auto *playtests = impl_->context(Kind::Playtests);
     if (playtests->window) reloadPlaytests(playtests);
 }

@@ -26,10 +26,6 @@ std::shared_ptr<const VerifiedLocalDownload> verifyLocalDownload(
     const std::string &expectedDigest, const std::atomic<bool> &cancel, std::wstring *error);
 
 bool sha1File(const std::wstring &path, std::string *digest, std::wstring *error = nullptr);
-// A table can be edited or replaced during discovery. The caller checks its
-// file revision before using the result. Downloads still deny writes during verification.
-bool sha1TableFile(const std::wstring &path, std::string *digest, const std::atomic<bool> &cancel);
-
 bool downloadHttpsBytes(const std::wstring &url, std::uint64_t maximumBytes,
                         std::string *bytes, std::wstring *error);
 bool downloadFile(const std::wstring &url, const std::wstring &destination,

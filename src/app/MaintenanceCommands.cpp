@@ -79,7 +79,6 @@ void requestClearSavedData(AppState *state) {
 void handleMaintenanceCommand(AppState *state, int id) {
     if (id == kConvertLegacyLibrary) { convertLegacyLibrary(state); return; }
     if (id == kToggleUpdateNotifications) { setUpdateNotifications(state, !state->workbench.updateNotifications); return; }
-    if (id == kToggleTableUpdateNotifications) { toggleSelectedTableUpdateNotifications(state); return; }
     HWND window = state->window;
     if (kikiOnlyGameCommand(id) && !selectedTableUsesKiki(state)) return;
     if (id == kTroubleOptions || id == kTroubleKeybindings) {
@@ -97,8 +96,6 @@ void handleMaintenanceCommand(AppState *state, int id) {
         showSelectedTableAuthoring(state);
     } else if (id == kMaintainRomVersions) {
         showSelectedRomVersions(state);
-    } else if (id == kMaintainTableUpdates) {
-        showSelectedTableUpdates(state);
     } else if (id == kTroubleOpenData) {
         if (reinterpret_cast<INT_PTR>(ShellExecuteW(window, L"open",
                 state->paths.dataRoot.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) <= 32)
@@ -143,8 +140,7 @@ void handleMaintenanceCommand(AppState *state, int id) {
     } else if (id == kMaintainBugs) {
         showSelectedGameBugs(state);
     } else if (id == kMaintainDriveTables) {
-        const auto *table = selectedSimpleTable(state);
-        if (!table || !showAvailableUpdates(state, table->directory, true)) showSelectedGameDriveTables(state);
+        showSelectedGameDriveTables(state);
     } else if (id == kMaintainRename) {
         renameSelectedDashboardItem(state);
     } else if (id == kMaintainFavorite) {

@@ -1,7 +1,6 @@
 #include "DriveFolderListing.h"
 
 #include <algorithm>
-#include <chrono>
 #include <cwctype>
 
 namespace kiki::native::drive_tables {
@@ -615,13 +614,6 @@ int bestFolderIndex(const std::vector<DriveEntry> &folders,
         }
     }
     return tied ? -1 : best;
-}
-
-bool showTableFolder(const SharedGameFolders &listing, const GameKey &game, bool knownSpike) {
-    if (!listing.valid()) return false;
-    if (listing.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return knownSpike;
-    const auto &result = listing.get();
-    return result.error.empty() && bestFolderIndex(result.folders, game) >= 0;
 }
 
 std::wstring unmatchedFolderNotice(const std::vector<DriveEntry> &folders,

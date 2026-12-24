@@ -46,7 +46,6 @@ void createPaletteControls(Context *context) {
     for (const auto &tool : kPaletteTools) {
         HWND control = button(tool.id, tool.label, tool.label);
         if ((tool.id == IdPaletteTopper && !(owner->runtime && owner->runtime->running())) ||
-            (tool.id == IdPaletteExpression && !owner->expressionLightingAvailable) ||
             (tool.id == IdPaletteSecondScreen && !owner->secondScreenAvailable()))
             ShowWindow(control, SW_HIDE);
     }

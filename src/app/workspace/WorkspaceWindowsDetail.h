@@ -167,10 +167,7 @@ struct Windows::Impl : DiagnosticsHost {
     const wchar_t *secondScreenAction();
     void cycleScreen();
     ULONGLONG nextTopperCheck = 0;
-    // Whether the selected game's layout carries an expression-lighting
-    // surface; refreshed with the game scope so the Toolkit button can
-    // follow it without re-reading layouts on every tick.
-    bool expressionLightingAvailable = false;
+    std::function<PlayfieldSources()> playfieldSources;
     // The window that was in front when the launchpad or the Toolkit was last
     // activated. A button press activates its own window before WM_COMMAND
     // arrives, so at press time this, not GetForegroundWindow, names the
