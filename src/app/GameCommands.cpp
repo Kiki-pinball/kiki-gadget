@@ -12,6 +12,15 @@ namespace kiki::gadget_app {
 
 void runInVpxAction(AppState *state) {
     if (!state || !state->libraryAvailable() || state->startupLoading) return;
+    if (const auto *selected = selectedSimpleTable(state)) {
+        const auto file = selectedTableFile(state, *selected);
+        if (!file.empty() && !kiki::native::regularFile(file)) {
+            kiki::native::notice::show(state->window, (L"Cannot open the saved table file.\r\n" + file).c_str(),
+                                       L"VPX table unavailable", MB_OK | MB_ICONWARNING);
+            return;
+        }
+    }
+    identifyTableForLaunch(state);
     if (!state->setupReady() && selectedTableUsesKiki(state)) {
         runGuidedSetup(state);
         return;
@@ -52,7 +61,7 @@ void refreshRunInVpxAction(AppState *state) {
     const bool needsTable = !table || table->standaloneExtractedRoot || path.empty();
     const bool unidentified = table && !needsTable && table->integration == TableIntegration::Unknown;
     const bool editorBypass = kiki::native::game_readiness::editorBypassAvailable(
-        state->workbench.vpxEditorLaunch, kiki::native::regularFile(path), selectedVpxReady(state));
+        state->workbench.vpxEditorLaunch, !path.empty(), selectedVpxReady(state));
     const auto step = kiki::native::vpx_next_step::describe(table != nullptr,
         selectedTableUsesKiki(state), !needsTable, selectedVpxReady(state),
         editorBypass, unidentified, state->tableIntegrationScan.busy());
@@ -70,13 +79,10 @@ void refreshRunInVpxAction(AppState *state) {
             InvalidateRect(card, nullptr, FALSE);
     }
     state->vpxInstallTableAction = step.install;
-    /* An ordinary table with a missing ROM stays launchable; the launch flow
-     * asks before starting VPX instead of the button going dead. The ROM row
-     * and readiness lights still show what is missing. */
     const bool enabled = table && state->libraryAvailable() && !state->startupLoading && !(state->vpxSaveSnapshot.busy() || state->vpxLaunchPreparation.busy()) &&
         !state->gamePreparationStatus.loading() &&
         (editorBypass || !unidentified || !state->tableIntegrationScan.busy());
-    const bool split = table && kiki::native::save_snapshots::supported(selectedTableProfileId(state, *table)) &&
+    const bool split = table && (state->selectedGameProfileId.empty() || kiki::native::save_snapshots::supported(state->selectedGameProfileId)) &&
         !state->gamePreparationStatus.loading() &&
         std::wstring(step.label) == ui_text::runInVpx && selectedTableUsesKiki(state);
     const std::wstring face(label);

@@ -24,7 +24,7 @@ void downloadEnabledTopperArtwork(AppState *state, const kiki::native::TableEntr
         artwork::installed(state->paths.dataRoot, artwork::dnd_topper);
     if (state->artworkInstalled.dndTopper) return;
     const auto enabled = [&](const TableEntry &table) {
-        const auto profile = selectedTableProfileId(state, table);
+        const auto profile = only ? selectedTableProfileId(state, table) : table.profileId;
         if (!artwork::needsDndTopperPhotos(profile)) return false;
         const auto *selection = gameSelection(state, table, false);
         const auto file = selectedTableFile(state, table);
@@ -124,6 +124,7 @@ void refreshSelectedTopperState(AppState *state) {
         on = photos && kiki::native::rom_launch::effectiveRuntimeOption(
             state->workbench, selection, kiki::native::rom_launch::RuntimeOption::Topper);
     }
+    state->topperKnown = true;
     state->selectedTopperOn = on;
     if (HWND button = GetDlgItem(state->window, kMaintainTopper)) {
         SetWindowTextW(button, on ? L"Topper: On" : L"Topper: Off");

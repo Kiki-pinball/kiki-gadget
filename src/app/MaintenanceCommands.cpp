@@ -311,7 +311,7 @@ void handleMaintenanceCommand(AppState *state, int id) {
             refreshSimpleTables(state);
         }
     } else if (id == IdSimpleRefresh) {
-        refreshSimpleTables(state);
+        refreshSimpleTables(state, {}, {}, true);
     } else if (id == IdSimpleRuntimeBrowse) {
         chooseAndConfigureRuntime(state);
     } else if (id == IdSimpleDebugLogs) {

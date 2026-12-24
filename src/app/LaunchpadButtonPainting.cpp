@@ -97,19 +97,16 @@ void drawButton(const DRAWITEMSTRUCT *item) {
     const bool editorBypass = item->CtlID == IdSimplePlay && state &&
         kiki::native::game_readiness::editorBypassAvailable(
             state->workbench.vpxEditorLaunch,
-            game && kiki::native::regularFile(selectedTableFile(state, *game)),
+            game && !selectedTableFile(state, *game).empty(),
             readiness.vpx);
     // Yellow distinguishes the editor-only escape hatch from a fully ready,
     // managed launch, which stays green.
     const bool launchWarning = item->CtlID == IdSimplePlay &&
         (readiness.missingSidecar || editorBypass || (state && state->vpxInstallTableAction));
-    /* The Backglass and Topper buttons read as status lights: Backglass is
-     * green when the table has one beside it; Topper is green only when
-     * the next launch will actually show a topper, amber while it is off
-     * or unconfigured. */
-    const bool backglassButton =
-        (item->CtlID == kMaintainBackglass || item->CtlID == kMaintainTopper) &&
-        state && !disabled;
+    // Media actions remain neutral until the user opens or changes the media.
+    const bool backglassButton = state && !disabled &&
+        ((item->CtlID == kMaintainBackglass && state->backglassKnown) ||
+         (item->CtlID == kMaintainTopper && state->topperKnown));
     const bool backglassInstalled = backglassButton &&
         (item->CtlID == kMaintainTopper ? state->selectedTopperOn
                                         : state->selectedBackglassInstalled);

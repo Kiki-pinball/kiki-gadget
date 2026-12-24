@@ -157,6 +157,13 @@ void sortByTitle(std::vector<TableEntry> *entries) {
 
 }  // namespace
 
+std::vector<std::wstring> installedRomRoots(const std::wstring &directory) {
+    TableEntry entry;
+    entry.directory = directory;
+    populateExtractedRomRoots(&entry);
+    return std::move(entry.extractedRomRoots);
+}
+
 TableEntry standaloneExtractedRootEntry(
     const inspect::RootReport &root,
     const std::wstring &registeredDirectory) {

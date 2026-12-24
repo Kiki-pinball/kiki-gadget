@@ -1,3 +1,4 @@
+#include "SavedLibrary.h"
 #include "KikiGadgetOperations.h"
 #include "modules/runtime/packages/SystemTableSetup.h"
 #include "modules/vpx/table_script/PinMameRoms.h"
@@ -184,12 +185,8 @@ SelectedGamePreparationResult prepareSelectedGame(
 
 std::wstring selectedTableFile(AppState *state,
                                const kiki::native::TableEntry &table) {
-    // A saved table file that still exists is honored even before the
-    // discovery list refreshes; membership in that list never gates launch.
     const auto *selection = gameSelection(state, table, false);
-    if (selection && kiki::native::regularFile(selection->tableFile))
-        return selection->tableFile;
-    return {};
+    return selection ? selection->tableFile : std::wstring();
 }
 
 std::wstring selectedRomRoot(AppState *state,
@@ -215,16 +212,7 @@ RomDetail romDetail(AppState *state, const kiki::native::TableEntry *table,
     if (table->integration == TableIntegration::PinFusion) return {L"Managed by Pin-Fusion Companion", false};
     switch (table->pinMameRom.requirement) {
     case RomRequirement::Required: {
-        const std::wstring tableFile = selectedTableFile(state, *table);
-        const bool found = !tableFile.empty() &&
-            kiki::native::pinmame_roms::availableCached(tableFile, table->pinMameRom);
-        if (found && fullPath)
-            return {kiki::native::pinmame_roms::requiredArchive(tableFile, table->pinMameRom.name).wstring(), false};
-        const auto resolved = kiki::native::pinmame_roms::resolvedName(tableFile, table->pinMameRom.name);
-        if (resolved.empty()) return {L"Invalid ROM alias", true};
-        const auto alias = resolved == table->pinMameRom.name ? std::wstring() :
-            L" (alias: " + kiki::native::wide(table->pinMameRom.name) + L")";
-        return {kiki::native::wide(resolved) + (found ? L".zip â€” found" : L".zip â€” missing") + alias, !found};
+        return {kiki::native::wide(table->pinMameRom.name) + L".zip", false};
     }
     case RomRequirement::None:
         return {L"No external ROM required", false};
@@ -313,16 +301,8 @@ std::wstring synchronizeSelectedGameState(AppState *state, GameStateUse use) {
         // Keep offline tools and the viewer pointed at this selection without
         // opening the ROM or creating, upgrading or redirecting any saves.
         auto &tools = state->selectedGameToolSettings;
-        const auto &profiles = state->libraryProfiles.forRuntime(request.runtimePath);
-        const auto root = state->inspectedRoots.find(lowercase(fs::path(request.romRoot).lexically_normal().wstring()));
-        if (root != state->inspectedRoots.end())
-            settingsFromRoot(root->second, *table, state->paths, &tools, profiles);
-        const auto paths = gamePreparationPaths(selectedTableFile(state, *table),
-            table->profileId, tools);
-        state->selectedGameProfileId = paths.profile;
-        state->selectedGameStatePath = paths.state;
-        if (tools.profileId.empty()) tools.profileId = paths.profile;
-        paths.useMatchingTableState(tools);
+        tools.profileId = state->selectedGameProfileId = table->profileId;
+        tools.gamePath = request.romRoot;
         return state->selectedGameStatePath;
     }
     auto preparation = [request = std::move(request)](const std::atomic<bool> &cancel) {
@@ -574,6 +554,8 @@ bool selectGameTableFile(AppState *state, const kiki::native::TableEntry &reques
         return false;
     }
     rename.commit();
+    state->integrationRequests.push_back(table.directory);
+    refreshSelectedTableAvailability(state, true);
     state->pendingCompanionTableChange = mayCarryKikiFiles ? std::make_pair(previous, path)
         : std::pair<std::wstring, std::wstring>{};
     if (installing) queueInstalledTableLayout(state, path);
@@ -841,42 +823,22 @@ bool selectTableDirectory(AppState *state, const std::wstring &directory) {
     return false;
 }
 
-static kiki::native::game_readiness::State tableReadiness(
-    AppState *state, const kiki::native::TableEntry &table,
-    const kiki::native::inspect::RootReport &root) {
-    const auto file = selectedTableFile(state, table);
-    return kiki::native::game_readiness::forIntegration(table.integration,
-        !root.path.empty() && extractedRomMatchesTableProfile(table, root, state->paths,
-            state->libraryProfiles.forRuntime(state->probe.path)),
-        !file.empty(), !kiki::native::managed_vpx::existingTableSidecar(file).empty(),
-        table.integration == TableIntegration::PinFusion ||
-            kiki::native::pinmame_roms::availableCached(file, table.pinMameRom));
+static kiki::native::game_readiness::State configuredGame(
+    AppState *state, const kiki::native::TableEntry &table) {
+    return configuredRoutes(selectedRomRoot(state, table), selectedTableFile(state, table));
 }
 
 void refreshTableReadiness(AppState *state) {
-    state->gameReadiness.clear();
-    state->gameReadiness.reserve(state->tables.size());
-    for (const auto &table : state->tables) {
-        const std::wstring rootPath = selectedRomRoot(state, table);
-        const auto &root = inspectRootForListing(state, rootPath);
-        state->gameReadiness.push_back(
-            tableReadiness(state, table, root));
-    }
+    state->gameReadiness.resize(state->tables.size());
+    for (size_t i = 0; i < state->tables.size(); ++i)
+        state->gameReadiness[i] = configuredGame(state, state->tables[i]);
 }
 
 void refreshSelectedTableReadiness(AppState *state) {
     const int selected = selectedSimpleTableIndex(state);
-    if (selected < 0 || static_cast<size_t>(selected) >= state->tables.size())
-        return;
-    if (state->gameReadiness.size() != state->tables.size()) {
-        refreshTableReadiness(state);
-        return;
-    }
-    const auto &table = state->tables[static_cast<size_t>(selected)];
-    const std::wstring rootPath = selectedRomRoot(state, table);
-    const auto &root = inspectRootForListing(state, rootPath);
-    state->gameReadiness[static_cast<size_t>(selected)] =
-        tableReadiness(state, table, root);
+    if (selected < 0) return;
+    state->gameReadiness.resize(state->tables.size());
+    state->gameReadiness[selected] = configuredGame(state, state->tables[selected]);
 }
 
 }  // namespace kiki::gadget_app

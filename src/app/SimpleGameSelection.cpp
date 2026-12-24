@@ -1,6 +1,6 @@
 #include "KikiGadgetOperations.h"
 #include "modules/runtime/packages/SystemTableSetup.h"
-#include "LibraryArtwork.h"
+#include "SavedLibrary.h"
 #include "modules/launchpad/artwork/ArtworkDownload.h"
 #include "../modules/launchpad/dashboard/InferredArtworkCache.h"
 
@@ -26,7 +26,8 @@ void visitLibraryRoms(AppState *state, Visit visit) {
     const auto &catalog = state->libraryProfiles.forRuntime(state->probe.path);
     for (const auto &table : state->tables) {
         if (cardLink(state, table)) continue;
-        auto candidates = table.extractedRomRoots;
+        // Inactive versions are relevant to these tools only.
+        auto candidates = native::installedRomRoots(table.directory);
         const auto *saved = gameSelection(state, table, false);
         if (saved && !saved->romRoot.empty() && std::none_of(candidates.begin(), candidates.end(),
                 [&](const auto &path) { return samePath(path, saved->romRoot); }))
@@ -44,7 +45,7 @@ void visitLibraryRoms(AppState *state, Visit visit) {
 
 kiki::native::workspace::PlayfieldSources playfieldSources(AppState *state) {
     auto &profiles = state->libraryProfiles;
-    const auto &catalog = profiles.forRuntime(state->settings.runtimePath);
+    const auto &catalog = profiles.forRuntime(state->probe.path);
     if (!profiles.playfields) {
         auto games = std::make_shared<pb::GamePaths>();
         visitLibraryRoms(state, [&](const auto &, const auto &path, const auto &report,
@@ -76,25 +77,34 @@ kiki::native::workspace::PlayfieldSources playfieldSources(AppState *state) {
     return {model, profiles.playfields};
 }
 
-std::unique_ptr<StartupLibrary> scanLibrary(
-    kiki::native::workbench::Settings settings, const PortablePaths &paths,
-    const std::wstring &runtime, SessionLog &log, const std::atomic<bool> &cancel) {
+std::unique_ptr<StartupLibrary> loadLibrary(
+    const native::workbench::Settings &settings, const PortablePaths &paths,
+    const std::atomic<bool> &cancel, const std::vector<native::TableEntry> *previous = nullptr,
+    const std::wstring &changedDirectory = {}, bool rediscover = false) {
     auto result = std::make_unique<StartupLibrary>();
-    result->workbench = std::move(settings);
     try {
-        if (cancel.load()) return result;
-        result->profiles.path = runtime;
-        result->profiles.catalog = kiki::native::runtimeMachineProfiles(runtime);
-        std::vector<kiki::native::TableEntry> discovered;
-        for (const auto &directory : result->workbench.tableDirectories) {
+        std::vector<native::TableEntry> discovered;
+        for (const auto &directory : settings.tableDirectories) {
             if (cancel.load()) return result;
-            auto entries = kiki::native::discoverRegisteredTables({directory}, &log);
-            for (auto &entry : entries) discovered.push_back(std::move(entry));
+            if (!previous) {
+                discovered.push_back(savedLibraryEntry(directory, settings));
+                continue;
+            }
+            const auto old = std::find_if(previous->begin(), previous->end(),
+                [&](const auto &entry) { return samePath(entry.directory, directory); });
+            if (old != previous->end() && !rediscover && !samePath(directory, changedDirectory)) {
+                discovered.push_back(*old);
+                continue;
+            }
+            // Only an explicit inventory refresh or an added/edited folder needs discovery.
+            for (auto &entry : native::discoverRegisteredTables({directory}))
+                discovered.push_back(std::move(entry));
+            result->changedDirectories.push_back(directory);
         }
         std::vector<kiki::launchpad::dashboard::DiscoveredItem> items;
         for (const auto &table : discovered) items.push_back({table.directory, table.title});
         result->items = kiki::launchpad::dashboard::presentFavoritesFirstAndAlphabetically(
-            items, result->workbench.dashboardPreferences);
+            items, settings.dashboardPreferences);
         const auto cachePath = kiki::native::joinPath(paths.cacheDirectory, L"root-artwork.tsv");
         kiki::launchpad::dashboard::inferred_artwork_cache::load(cachePath, &result->artwork);
         bool artworkChanged = false;
@@ -102,36 +112,17 @@ std::unique_ptr<StartupLibrary> scanLibrary(
             if (cancel.load()) return result;
             auto table = std::move(discovered[item.discoveredIndex]);
             item.discoveredIndex = result->tables.size();
-            const auto identity = gameSelectionIdentity(table);
-            const auto selection = std::find_if(result->workbench.gameSelections.begin(),
-                result->workbench.gameSelections.end(), [&](const auto &saved) {
-                    return _wcsicmp(saved.identity.c_str(), identity.c_str()) == 0;
-                });
-            const auto *savedSelection =
-                selection == result->workbench.gameSelections.end() ? nullptr : &*selection;
-            const auto rootPath = libraryArtworkRoot(table, savedSelection);
-            std::wstring tableFile;
-            if (selection != result->workbench.gameSelections.end()) {
-                if (kiki::native::regularFile(selection->tableFile)) tableFile = selection->tableFile;
-            }
-            const auto key = libraryArtworkKey(rootPath);
-            // Keep the inferred fallback even while custom artwork is chosen:
-            // the user can remove that preference before this scan publishes.
-            if (result->artwork.find(key) == result->artwork.end() &&
-                kiki::native::directoryExists(rootPath)) {
-                result->artwork.emplace(key,
-                    kiki::launchpad::dashboard::extracted_game_artwork::discover(rootPath));
+            const auto *saved = native::workbench::findGameSelection(settings, gameSelectionIdentity(table));
+            const auto root = libraryArtworkRoot(table, saved);
+            const auto key = libraryArtworkKey(root);
+            if (!key.empty() && !result->artwork.count(key) &&
+                std::find(result->changedDirectories.begin(), result->changedDirectories.end(),
+                          table.directory) != result->changedDirectories.end()) {
+                result->artwork.emplace(key, kiki::launchpad::dashboard::extracted_game_artwork::discover(root));
                 artworkChanged = true;
             }
-            item.artworkPath = libraryArtworkPath(table, savedSelection, item.artworkPath, result->artwork);
-            auto root = result->roots.find(key);
-            if (!rootPath.empty() && root == result->roots.end())
-                root = result->roots.emplace(key, kiki::native::inspect::inspectRoot(rootPath)).first;
-            result->readiness.push_back(kiki::native::game_readiness::fromAvailableLaunchPaths(
-                root != result->roots.end() && extractedRomMatchesTableProfile(
-                    table, root->second, paths, result->profiles.forRuntime(runtime)),
-                !tableFile.empty(),
-                !kiki::native::managed_vpx::existingTableSidecar(tableFile).empty()));
+            if (item.artworkPath.empty() && result->artwork.count(key))
+                item.artworkPath = result->artwork.at(key);
             result->tables.push_back(std::move(table));
         }
         if (artworkChanged && !cancel.load())
@@ -140,7 +131,6 @@ std::unique_ptr<StartupLibrary> scanLibrary(
         result->error = L"The library could not be loaded: " + kiki::native::wide(error.what());
         result->tables.clear();
         result->items.clear();
-        result->readiness.clear();
     }
     return result;
 }
@@ -169,12 +159,12 @@ void beginStartupLibrary(AppState *state) {
         EnableWindow(control.window, FALSE);
     }
     const auto paths = state->paths;
-    SessionLog *log = &state->log;
     try {
-        state->startupLibraryLoad.start([settings = state->workbench, paths, log, runtime = state->probe.path](const std::atomic<bool> &cancel) mutable {
-            // Leftovers of earlier launches go first; this never touches saves.
+        state->startupLibraryLoad.start([settings = state->workbench, paths](const std::atomic<bool> &cancel) {
+            auto result = loadLibrary(settings, paths, cancel);
+            // Only expired launch records, never game folders or saved progress.
             kiki::table_actions::sweep(paths.dataRoot, cancel);
-            return scanLibrary(std::move(settings), paths, runtime, *log, cancel);
+            return result;
         });
     } catch (const std::exception &) {
         state->startupLibraryError = L"The library loader could not start. Please restart Gadget.";
@@ -198,9 +188,6 @@ void finishStartupLibrary(AppState *state) {
     }
     state->tables = std::move(result->tables);
     state->dashboardItems = std::move(result->items);
-    state->gameReadiness = std::move(result->readiness);
-    state->libraryProfiles = std::move(result->profiles);
-    state->inspectedRoots = std::move(result->roots);
     state->inferredRootArtwork = std::move(result->artwork);
     state->inferredArtworkLoaded = true;
     for (HWND control : state->startupDisabledControls) EnableWindow(control, TRUE);
@@ -249,8 +236,8 @@ void refreshSimpleSelection(AppState *state) {
             ShowWindow(GetDlgItem(state->window, id), SW_HIDE);
         EnableWindow(GetDlgItem(state->window, kMaintainBackglass), FALSE);
         EnableWindow(GetDlgItem(state->window, kMaintainTopper), FALSE);
-        refreshSelectedBackglassState(state);
-        refreshSelectedTopperState(state);
+        state->selectedMediaKey.clear();
+        state->backglassKnown = state->topperKnown = false;
         state->achievements.followSelectedGame();
         refreshDebugLogsControl(state, nullptr);
         setControlText(state->window, IdSimpleTableDetail,
@@ -276,9 +263,13 @@ void refreshSimpleSelection(AppState *state) {
                                                                  : SW_HIDE);
     EnableWindow(GetDlgItem(state->window, kMaintainBackglass), TRUE);
     EnableWindow(GetDlgItem(state->window, kMaintainTopper), TRUE);
-    refreshSelectedBackglassState(state);
-    refreshSelectedTopperState(state);
-    noteStep(L"media");
+    const auto mediaKey = table->directory + L"|" + selectedTableFile(state, *table);
+    if (state->selectedMediaKey != mediaKey) {
+        state->selectedMediaKey = mediaKey;
+        state->backglassKnown = state->topperKnown = false;
+        state->selectedBackglassInstalled = state->selectedTopperOn = false;
+        SetWindowTextW(GetDlgItem(state->window, kMaintainTopper), L"Topper");
+    }
     state->achievements.followSelectedGame();
     noteStep(L"achievements");
     refreshDebugLogsControl(state, table);
@@ -459,7 +450,8 @@ void finishVpxStatusRefresh(AppState *state) {
     }
 }
 
-void refreshSimpleTables(AppState *state, std::function<void()> afterRefresh) {
+void refreshSimpleTables(AppState *state, std::function<void()> afterRefresh,
+                         std::wstring changedDirectory, bool rediscover) {
     state->refreshedGameTables.clear();
     // The next selection refresh checks linked-table availability again.
     state->tableAvailabilityRequest.clear();
@@ -474,12 +466,9 @@ void refreshSimpleTables(AppState *state, std::function<void()> afterRefresh) {
         };
     }
     const auto paths = state->paths;
-    SessionLog *log = &state->log;
-    state->libraryRefresh.request([settings = state->workbench, paths, log, runtime = state->probe.path](const auto &cancel) mutable {
-        const auto started = GetTickCount64();
-        auto result = scanLibrary(std::move(settings), paths, runtime, *log, cancel);
-        log->write(L"[library] background scan_ms=" + std::to_wstring(GetTickCount64() - started));
-        return std::move(*result);
+    state->libraryRefresh.request([settings = state->workbench, paths, previous = state->tables,
+                                    changedDirectory = std::move(changedDirectory), rediscover](const auto &cancel) {
+        return std::move(*loadLibrary(settings, paths, cancel, &previous, changedDirectory, rediscover));
     });
     refreshRunInVpxAction(state);
     refreshRomAction(state);
@@ -548,15 +537,13 @@ void finishLibraryRefresh(AppState *state) {
             gameSelection(state, result->tables[index], false), item.artworkPath, result->artwork);
         item.discoveredIndex = state->tables.size();
         state->tables.push_back(std::move(result->tables[index]));
-        state->gameReadiness.push_back(result->readiness[index]);
     }
     state->dashboardItems = std::move(items);
-    state->libraryProfiles = std::move(result->profiles);
-    state->inspectedRoots = std::move(result->roots);
     state->inferredRootArtwork = std::move(result->artwork);
     state->inferredArtworkLoaded = true;
-    state->tableIntegrationsCurrent = false;
-    state->gamePreparationStatus.invalidate();
+    forgetInspectedRoots(state);
+    for (const auto &directory : result->changedDirectories)
+        state->integrationRequests.push_back(directory);
     noteStep(L"adopt");
     HWND list = GetDlgItem(state->window, IdSimpleTableList);
     SendMessageW(list, LB_RESETCONTENT, 0, 0);
@@ -574,7 +561,10 @@ void finishLibraryRefresh(AppState *state) {
     // control rectangles. Relaying out every hidden page here is unnecessary.
     InvalidateRect(list, nullptr, FALSE);
     // Compare local VPX dates only after refreshing the files, never while browsing.
-    checkForNewerTable(state);
+    if (const auto *current = selectedSimpleTable(state); current &&
+        std::find(result->changedDirectories.begin(), result->changedDirectories.end(),
+                  current->directory) != result->changedDirectories.end())
+        checkForNewerTable(state);
     refreshSimpleSelection(state);
     noteStep(L"selection");
     state->log.write(L"[library] apply_ms=" + std::to_wstring(GetTickCount64() - started));

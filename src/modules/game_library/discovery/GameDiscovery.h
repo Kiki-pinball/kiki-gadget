@@ -33,6 +33,8 @@ struct TableEntry {
     table_script::PinMameRom pinMameRom;
 };
 
+std::vector<std::wstring> installedRomRoots(const std::wstring &directory);
+
 TableEntry standaloneExtractedRootEntry(
     const inspect::RootReport &root,
     const std::wstring &registeredDirectory);

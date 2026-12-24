@@ -32,9 +32,6 @@ std::wstring lowercase(std::wstring value);
 std::wstring gameSelectionIdentity(const kiki::native::TableEntry &table);
 kiki::native::workbench::GameSelection *gameSelection(
     AppState *state, const kiki::native::TableEntry &table, bool create);
-bool extractedRomMatchesTableProfile(
-    const kiki::native::TableEntry &table, const kiki::native::inspect::RootReport &root,
-    const PortablePaths &paths, const kiki::native::MachineProfiles &profiles);
 bool explainAndRejectMismatchedRom(
     AppState *state, const kiki::native::TableEntry &table,
     const kiki::native::inspect::RootReport &root);
@@ -131,7 +128,8 @@ void toggleDebugLogs(AppState *state);
 void showLogsMenu(AppState *state);
 void refreshSimpleSelection(AppState *state);
 void refreshVpxStatus(AppState *state);
-void refreshSimpleTables(AppState *state, std::function<void()> afterRefresh = {});
+void refreshSimpleTables(AppState *state, std::function<void()> afterRefresh = {},
+                         std::wstring changedDirectory = {}, bool rediscover = false);
 void finishLibraryRefresh(AppState *state);
 bool selectRuntimeForSimpleTable(AppState *state,
                                  const kiki::native::TableEntry &table);

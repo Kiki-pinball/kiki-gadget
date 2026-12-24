@@ -148,7 +148,7 @@ void completeImportSuccess(AppState *state,
                 ? L"The game and its native engine were verified and added to your dashboard. Choose Run ROM to open its displays and toolkit. No VPX table is needed."
                 : L"The game was added to your dashboard. Choose Install a VPX table on the game card to download or select its playfield.",
             L"Game added", MB_OK | MB_ICONINFORMATION);
-    });
+    }, libraryDirectory);
     selectTableDirectory(state, libraryDirectory);
 }
 

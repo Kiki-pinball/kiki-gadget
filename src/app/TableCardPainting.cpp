@@ -35,8 +35,8 @@ void drawStatusRow(HWND gallery, size_t index, HDC device, AppState *state, cons
         const RECT viewport = galleryViewport(gallery);
         IntersectRect(&romHit, &rom, &viewport);
         gallery_status_tooltips::update(tooltip, gallery, index, true, romHit,
-            readiness.rom ? L"ROM ready: the game is available for ROM Test."
-                          : L"ROM not ready: select an installed ROM or install a ROM set.");
+            readiness.rom ? L"ROM selected for ROM Test."
+                          : L"Choose a ROM or install a ROM set.");
         left = rom.right + gap;
     } else {
         gallery_status_tooltips::remove(tooltip, gallery, index, true);
@@ -44,14 +44,8 @@ void drawStatusRow(HWND gallery, size_t index, HDC device, AppState *state, cons
     RECT vpx{left, top, left + iconSize, top + iconSize};
     drawVpxReadinessIcon(device, vpx, readiness.vpx);
     const wchar_t *tableTip = readiness.vpx
-        ? L"Table ready: the VPX table and its required settings or ROM are available."
-        : integration == TableIntegration::Unknown
-            ? L"Table not ready: its type is unknown. Choose Table type from the game's menu."
-        : readiness.missingSidecar
-            ? L"Table not ready: its Kiki INI is missing. Choose Run in VPX to set it up."
-        : kiki
-            ? L"Table not ready: choose a VPX table and make sure its Kiki INI is configured."
-            : L"Table not ready: choose a VPX table and provide its required ROM, if any.";
+        ? L"VPX table selected."
+        : L"Choose a VPX table.";
     RECT vpxHit{};
     const RECT viewport = galleryViewport(gallery);
     IntersectRect(&vpxHit, &vpx, &viewport);

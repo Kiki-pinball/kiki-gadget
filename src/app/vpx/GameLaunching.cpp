@@ -12,7 +12,6 @@
 #include "VpxRuntimeChoice.h"
 #include "modules/vpx/saves/SaveSnapshots.h"
 #include "modules/vpx/setup/VpxLaunchCommand.h"
-#include "modules/vpx/table_script/PinMameRoms.h"
 #include "modules/vpx/setup/PinFusionSupport.h"
 #include "../../modules/game_library/paths/NearbyFolder.h"
 #include "../../modules/launchpad/backglass/TopperInstall.h"
@@ -682,7 +681,10 @@ void launchSelectedTable(AppState *state) {
     }
     if (kiki::native::game_readiness::editorBypassAvailable(
             state->workbench.vpxEditorLaunch,
-            kiki::native::regularFile(tableFile), selectedVpxReady(state))) {
+            kiki::native::regularFile(tableFile), selectedVpxReady(state) &&
+            table->integration != TableIntegration::Unknown &&
+            (table->integration != TableIntegration::Kiki ||
+             !kiki::native::managed_vpx::existingTableSidecar(tableFile).empty()))) {
         // Opening an unready table is an authoring escape hatch. Leave its
         // identity, ROM, sidecar and Kiki session untouched until it becomes
         // a normal managed launch.
@@ -729,27 +731,6 @@ void launchSelectedTable(AppState *state) {
     if (installedSystem || table->integration == TableIntegration::Vpx || table->integration == TableIntegration::PinFusion) {
         // The installed provider owns its game files and controller. Only topper
         // presentation may be leased; never attach or start a Kiki runtime.
-        if (!installedSystem && table->integration == TableIntegration::Vpx &&
-            !kiki::native::pinmame_roms::available(tableFile, table->pinMameRom)) {
-            refreshSimpleSelection(state);
-            /* Not a gate: whether the game starts without its ROM is VPX's
-             * call, so the missing ZIP is a warning with a way through. */
-            const bool identified = table->pinMameRom.requirement ==
-                kiki::native::table_script::RomRequirement::Required;
-            const auto resolvedRom = kiki::native::pinmame_roms::resolvedName(tableFile, table->pinMameRom.name);
-            const std::wstring question = identified && resolvedRom.empty()
-                ? L"The table's pinmame\\alias.txt has an invalid ROM target. VPX may fail to start the game. Launch anyway?"
-                : identified ? kiki::native::wide(resolvedRom) +
-                      L".zip is not installed beside the table in pinmame\\roms. "
-                      L"VPX will try to load it and may fail. Launch anyway?"
-                : L"The table's ROM could not be identified, so Gadget cannot "
-                  L"check whether it is installed. VPX may fail to start the "
-                  L"game. Launch anyway?";
-            if (kiki::native::notice::show(state->window, question.c_str(),
-                    identified ? L"ROM is missing" : L"ROM is not identified",
-                    MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
-                return;
-        }
         const auto executable = findVpxExecutable(state);
         if (!kiki::native::regularFile(executable)) {
             kiki::native::notice::show(state->window, L"Choose your VPX 10.9.0 executable in Setup.",

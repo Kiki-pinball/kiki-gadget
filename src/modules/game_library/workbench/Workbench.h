@@ -74,6 +74,8 @@ struct GameSelection {
     // These values never enter a launch.
     std::wstring legacyCpuBackend;
     std::optional<bool> showStartupMessages;
+    // Bind profile-keyed choices to their card even for externally stored games.
+    std::wstring libraryDirectory;
 };
 
 struct Settings {

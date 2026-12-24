@@ -15,6 +15,7 @@ void refreshSelectedBackglassState(AppState *state) {
     const auto *table = selectedSimpleTable(state);
     const std::wstring tableFile =
         table ? selectedTableFile(state, *table) : std::wstring();
+    state->backglassKnown = true;
     state->selectedBackglassInstalled =
         !tableFile.empty() && kiki::native::backglass::backglassInstalled(tableFile);
     if (HWND button = GetDlgItem(state->window, kMaintainBackglass))
@@ -35,6 +36,7 @@ void showSelectedGameBackglass(AppState *state) {
         table = selectedSimpleTable(state);
         if (!table) return;
     }
+    refreshSelectedBackglassState(state);
     kiki::native::backglass::BackglassContext context;
     context.sharedAccess = state->sharedAccess;
     context.tablePath = selectedTableFile(state, *table);

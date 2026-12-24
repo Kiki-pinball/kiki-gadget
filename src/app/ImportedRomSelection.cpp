@@ -38,7 +38,7 @@ bool saveRomSelection(AppState *state, const native::TableEntry &table,
 bool chooseRomRootForTable(AppState *state, const kiki::native::TableEntry &table) {
     const auto directory = table.directory;
     const auto selected = selectedRomRoot(state, table);
-    const auto roots = native::library_onboarding::installedRomChoices(table.extractedRomRoots, selected);
+    const auto roots = native::library_onboarding::installedRomChoices(native::installedRomRoots(directory), selected);
     std::wstring path;
     if (!roots.empty()) {
         std::vector<native::choice::Item> items;

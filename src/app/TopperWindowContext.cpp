@@ -23,6 +23,7 @@ void showSelectedGameTopper(AppState *state) {
         kiki::native::notice::show(state->window,
             L"You can download topper media now. To display it, install and enable the Kiki VPX plugin in this VPX installation. Pin-Fusion still runs the game.",
             L"Topper playback needs its renderer", MB_OK | MB_ICONINFORMATION);
+    refreshSelectedTopperState(state);
     kiki::native::backglass::BackglassContext context;
     context.sharedAccess = state->sharedAccess;
     context.kind = kiki::native::backglass::MediaKind::Topper;

@@ -171,10 +171,14 @@ kiki::native::workbench::GameSelection *gameSelection(
         state->workbench.gameSelections.end(), [&](const auto &selection) {
             return _wcsicmp(selection.identity.c_str(), identity.c_str()) == 0;
         });
-    if (found != state->workbench.gameSelections.end()) return &*found;
+    if (found != state->workbench.gameSelections.end()) {
+        if (create) found->libraryDirectory = table.directory;
+        return &*found;
+    }
     if (!create) return nullptr;
     auto &selection = state->workbench.gameSelections.emplace_back();
     selection.identity = identity;
+    selection.libraryDirectory = table.directory;
     return &selection;
 }
 
@@ -191,22 +195,6 @@ static kiki::native::rom_association::Compatibility romCompatibility(
         wide(root.identity.titleDirectory), profiles);
     return rom_association::compareTableProfileWithExtractedRom(
         table.profileId, utf8(id.substr(0, id.find(L'/'))), root.identity.version);
-}
-
-bool extractedRomMatchesTableProfile(
-    const kiki::native::TableEntry &table, const kiki::native::inspect::RootReport &root,
-    const PortablePaths &paths, const kiki::native::MachineProfiles &profiles) {
-    using namespace kiki::native;
-    if (!rom_association::canAssociateWithoutWarning(romCompatibility(table, root, profiles)))
-        return false;
-    // A missing/offline catalog is inconclusive. Independent systems verify
-    // their own packages. Neither decision controls the table's VPX route.
-    if (profiles.empty() || root.kind == "native_system") return rom_launch::extractedRootCanRun(root);
-    LaunchSettings launch;
-    if (!settingsFromRoot(root, table, paths, &launch, profiles)) return false;
-    return std::any_of(profiles.begin(), profiles.end(), [&](const auto &entry) {
-        return _wcsicmp(entry.profileId.c_str(), launch.profileId.c_str()) == 0;
-    });
 }
 
 bool explainAndRejectMismatchedRom(

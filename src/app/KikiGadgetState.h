@@ -139,22 +139,22 @@ struct LibraryProfiles {
         installations.reset();
         playfields.reset();
     }
-    const kiki::native::MachineProfiles &forRuntime(const std::wstring &runtime) const {
-        static const kiki::native::MachineProfiles unknown;
-        return catalog && !path.empty() && path == runtime ? *catalog : unknown;
+    const kiki::native::MachineProfiles &forRuntime(const std::wstring &runtime) {
+        if (!catalog || path != runtime) {
+            path = runtime;
+            catalog = kiki::native::runtimeMachineProfiles(runtime);
+        }
+        return *catalog;
     }
 };
 
 // Owned by the library worker until StartupLoad publishes it. No UI
 // objects or live application settings are accessed while scanning.
 struct StartupLibrary {
-    LibraryProfiles profiles;
-    kiki::native::workbench::Settings workbench;
+    std::vector<std::wstring> changedDirectories;
     std::vector<kiki::native::TableEntry> tables;
     std::vector<kiki::launchpad::dashboard::PresentedItem> items;
     std::map<std::wstring, std::wstring> artwork;
-    std::map<std::wstring, kiki::native::inspect::RootReport> roots;
-    std::vector<kiki::native::game_readiness::State> readiness;
     std::wstring error;
 };
 
@@ -273,6 +273,7 @@ struct AppState {
     std::vector<kiki::native::TableEntry> tables;
     kiki::AsyncSnapshot<TableIntegrationResults> tableIntegrationScan;
     std::map<std::wstring, TableIntegrationCheck> tableIntegrationCache;
+    std::vector<std::wstring> integrationRequests;
     bool tableIntegrationsCurrent = false;
     bool checkingNewerTable = false;
     std::pair<std::wstring, std::wstring> pendingCompanionTableChange;
@@ -281,16 +282,14 @@ struct AppState {
     std::vector<kiki::launchpad::dashboard::PresentedItem> dashboardItems;
     std::map<std::wstring, std::wstring> inferredRootArtwork;
     bool inferredArtworkLoaded = false;  // the on-disk cache was read once
-    /* Identity inspections of extracted roots, keyed by the normalised
-     * lower-cased root path. Listing, readiness and profile lookups all ask
-     * about the same handful of roots several times per refresh; each root
-     * is read once and the map is emptied whenever a refresh starts or a
-     * root is chosen, imported or renamed. See inspectRootForListing. */
+    // Populated on demand by launches, imports and tools.
     std::map<std::wstring, kiki::native::inspect::RootReport> inspectedRoots;
     LibraryProfiles libraryProfiles;
     std::vector<kiki::native::game_readiness::State> gameReadiness;
     // Whether the selected table has a .directb2s beside it; paints the
     // Backglass button.
+    std::wstring selectedMediaKey;
+    bool backglassKnown = false, topperKnown = false;
     bool selectedBackglassInstalled = false;
     // Same for `<stem>.topper.*`; paints the Topper button.
     /* "Topper: On": the selected game will actually show a topper at the

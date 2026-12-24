@@ -118,7 +118,7 @@ void finishTableFolderSync(AppState *state) {
     state->workbench = std::move(updated);
     if (!plan.folderChanges.empty() && !rememberSelectedTablesDirectory(state, directory, &error))
         native::notice::show(state->window, error.c_str(), L"Library saved; default folder needs attention", MB_OK | MB_ICONWARNING);
-    refreshSimpleTables(state);
+    refreshSimpleTables(state, {}, {}, true);
     for (const auto &line : plan.repairs) state->log.write(L"[table-sync] " + line);
     state->log.write(L"[table-sync] reconnected=" + std::to_wstring(plan.reconnected) +
         L" added=" + std::to_wstring(plan.added) + L" ambiguous=" +

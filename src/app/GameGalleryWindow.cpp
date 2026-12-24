@@ -411,10 +411,7 @@ LRESULT CALLBACK gameGalleryProcedure(HWND window, UINT message,
                 AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
                 AppendMenuW(menu, MF_STRING, kMaintainOpenFolder,
                             L"Open game folder");
-                AppendMenuW(menu,
-                            MF_STRING | (table.tableFiles.empty()
-                                             ? MF_GRAYED : MF_ENABLED),
-                            kMaintainChooseTable, L"Choose VPX table...");
+                AppendMenuW(menu, MF_STRING, kMaintainChooseTable, L"Choose VPX table...");
                 const auto *savedTable = gameSelection(state, table, false);
                 AppendMenuW(menu, MF_STRING |
                     (savedTable && savedTable->manualTableSelection ? MF_ENABLED : MF_GRAYED),

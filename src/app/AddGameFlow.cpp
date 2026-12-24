@@ -182,6 +182,11 @@ void beginAddGame(AppState *state) {
         }
         const bool added = registerTableDirectory(state, directory);
         std::wstring installed;
+        if (added && table.extractedRomRoots.size() == 1) {
+            auto *choice = gameSelection(state, table, true);
+            if (choice->romRoot.empty()) choice->romRoot = table.extractedRomRoots.front();
+            kiki::native::workbench::saveSettings(state->paths, state->workbench, nullptr);
+        }
         if (added && table.tableFiles.size() == 1) {
             if (!prepareInstalledTableChoice(state, table, table.tableFiles.front())) return;
             gameSelection(state, table, true)->tableFile = table.tableFiles.front();

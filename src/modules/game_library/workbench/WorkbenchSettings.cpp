@@ -169,6 +169,7 @@ bool loadSettings(const PortablePaths &paths, Settings *settings,
                                     std::to_wstring(index) + L"_";
         GameSelection selection;
         selection.identity = field(prefix + L"identity");
+        selection.libraryDirectory = field(prefix + L"library_directory");
         selection.tableFile = field(prefix + L"table_file");
         selection.ignoredNewerTable = field(prefix + L"ignored_newer_table");
         selection.manualTableSelection = field(prefix + L"manual_table_selection") == L"1";
@@ -477,6 +478,7 @@ bool saveSettings(const PortablePaths &paths, const Settings &settings,
         };
         if (!writeIni(paths, (prefix + L"identity").c_str(),
                       selection.identity, error) ||
+            !preserveLegacy(L"library_directory", selection.libraryDirectory) ||
             !preserveLegacy(L"cpu_backend", selection.legacyCpuBackend) ||
             !writeIni(paths, (prefix + L"show_startup_messages").c_str(),
                       selection.showStartupMessages.has_value() ?

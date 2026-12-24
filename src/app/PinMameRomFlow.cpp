@@ -40,12 +40,9 @@ void refreshRomAction(AppState *state) {
         return;
     }
     using kiki::native::table_script::RomRequirement;
-    const bool needed = table->pinMameRom.requirement == RomRequirement::Required;
-    const bool present = needed && roms::availableCached(selectedTableFile(state, *table), table->pinMameRom);
-    SetWindowTextW(button, present ? L"ROM found" : table->pinMameRom.requirement == RomRequirement::None
-        ? L"No ROM needed" : L"Find ROM");
-    EnableWindow(button, table->integration == TableIntegration::Vpx && !present &&
-        table->pinMameRom.requirement != RomRequirement::None);
+    const bool none = table->pinMameRom.requirement == RomRequirement::None;
+    SetWindowTextW(button, none ? L"No ROM needed" : L"Find ROM");
+    EnableWindow(button, table->integration == TableIntegration::Vpx && !none);
 }
 
 /* The ROM window is the Backglass tool in MediaKind::Rom. This only builds

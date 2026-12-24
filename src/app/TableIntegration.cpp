@@ -131,12 +131,8 @@ bool libraryHasVpxTables(const AppState *state) {
     return kiki::native::table_script::showIntegrationBadges(integrations);
 }
 
-/* Sets each tile's type from what is already known - the user's manual
- * choice, the tile's Kiki game files, the saved inspection, or this
- * session's cache, or a Kiki system binding. Only a tile with none
- * of those queues a background script read; that read happens at the
- * logical points (adding a game, choosing a table file, Detect
- * automatically), and its result is saved so it never repeats. */
+// Restoring cards is entirely in-memory. Only a new or explicitly edited
+// table may request a script read; unrelated unknown cards stay untouched.
 static TableIntegrationResults applyKnownIntegrations(AppState *state) {
     TableIntegrationResults checks;
     for (auto &table : state->tables) {
@@ -162,7 +158,12 @@ static TableIntegrationResults applyKnownIntegrations(AppState *state) {
         const auto override = kiki::native::workbench::integrationOverrideForTable(selection, path);
         const auto found = state->tableIntegrationCache.find(lowercase(path));
         const bool cached = found != state->tableIntegrationCache.end();
-        const bool detected = selection && selection->detectedIntegrationRevision == L"2" &&
+        const bool requested = std::any_of(state->integrationRequests.begin(), state->integrationRequests.end(),
+            [&](const auto &directory) { return samePath(directory, table.directory); }) ||
+            std::any_of(state->installedTablesAwaitingLayout.begin(), state->installedTablesAwaitingLayout.end(),
+            [&](const auto &installed) { return samePath(installed, path); });
+        const bool detected = selection && !selection->detectedIntegration.empty() &&
+            (!requested || selection->detectedIntegrationRevision == L"2") &&
             samePath(selection->detectedFile, path);
         const kiki::native::table_script::PinMameRom detectedRom =
             detected ? kiki::native::table_script::PinMameRom{
@@ -183,7 +184,7 @@ static TableIntegrationResults applyKnownIntegrations(AppState *state) {
                 table.pinMameRom = {kiki::native::table_script::RomRequirement::Required,
                     kiki::native::utf8(selection->pinMameRomName), {}};
             else if (cached) table.pinMameRom = found->second.pinMameRom;
-            else if (!detectedVpx) checks.push_back({table.directory, path});
+            else if (requested && !detectedVpx) checks.push_back({table.directory, path});
         } else if (override == L"scripted") {
             applyDetection(&table, path, TableIntegration::Vpx,
                 {kiki::native::table_script::RomRequirement::None, {}},
@@ -202,7 +203,7 @@ static TableIntegrationResults applyKnownIntegrations(AppState *state) {
             // Only the ROM identification still comes from the script.
             if (detected) table.pinMameRom = detectedRom;
             else if (cached) table.pinMameRom = found->second.pinMameRom;
-            else checks.push_back({table.directory, path});
+            else if (requested) checks.push_back({table.directory, path});
         } else if (builtFromKikiGameFiles(table, selection)) {
             applyDetection(&table, path, TableIntegration::Kiki,
                 {kiki::native::table_script::RomRequirement::None, {}},
@@ -216,17 +217,40 @@ static TableIntegrationResults applyKnownIntegrations(AppState *state) {
                            found->second.pinMameRom, found->second.detail);
         } else {
             applyDetection(&table, path, TableIntegration::Unknown, {},
-                           L"Checking the table script...");
-            checks.push_back({table.directory, path});
+                           requested ? L"Checking the table script..." : L"Table type will be identified at launch.");
+            if (requested) checks.push_back({table.directory, path});
         }
     }
     return checks;
+}
+
+// Older libraries can have a saved file with no recorded controller.
+// Resolve just that file when Play is requested, before choosing a launch route.
+void identifyTableForLaunch(AppState *state) {
+    const int index = selectedSimpleTableIndex(state);
+    if (index < 0) return;
+    auto &table = state->tables[index];
+    if (table.integration != TableIntegration::Unknown || cardLink(state, table)) return;
+    const auto file = selectedTableFile(state, table);
+    if (file.empty() || !kiki::native::regularFile(file)) return;
+    if (!kiki::native::managed_vpx::resolvedTableProfileId(file, {}).empty()) {
+        applyDetection(&table, file, TableIntegration::Kiki, {}, L"Configured Kiki table.");
+    } else {
+        namespace scripts = kiki::native::table_script;
+        std::string script;
+        std::wstring error;
+        if (!scripts::read(state->paths.applicationDirectory, state->paths.dataRoot, file, &script, &error)) return;
+        const auto integration = scripts::integrationFromScript(script);
+        applyDetection(&table, file, integration, scripts::pinMameRomFromScript(script), inspectionDetail(integration));
+    }
+    refreshSelectedTableReadiness(state);
 }
 
 void beginTableIntegrationScan(AppState *state) {
     if (!state || state->startupLoading || state->tableIntegrationsCurrent) return;
     state->tableIntegrationsCurrent = true;
     auto checks = applyKnownIntegrations(state);
+    state->integrationRequests.clear();
     if (checks.empty() && state->installedTablesAwaitingLayout.empty() &&
         state->pendingCompanionTableChange.second.empty()) {
         state->tableIntegrationScan.cancel();
@@ -410,6 +434,7 @@ void chooseSelectedTableIntegration(AppState *state) {
         kiki::native::notice::show(state->window, error.c_str(), L"Table type was not saved", MB_OK | MB_ICONERROR);
         return;
     }
+    state->integrationRequests.push_back(table->directory);
     state->tableIntegrationCache.erase(lowercase(path));
     state->tableIntegrationsCurrent = false;
     refreshSimpleSelection(state);
