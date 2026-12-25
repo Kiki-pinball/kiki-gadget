@@ -161,7 +161,7 @@ void Windows::refresh(bool displayChanged) {
                 bool relayout = updatePaletteSession(&context);
                 try {
                     if (const auto result = impl_->expressionLookup.take()) {
-                        if (result->elapsed >= 100)
+                        if (result->elapsed >= 100 && impl_->launchSettings && impl_->launchSettings->debugLogs)
                             impl_->logLine(L"Expression layout worker elapsed_ms=" + std::to_wstring(result->elapsed));
                         if (result->available) {
                             ShowWindow(GetDlgItem(context.window, IdPaletteExpression), SW_SHOWNA);

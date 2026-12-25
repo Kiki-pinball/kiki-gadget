@@ -76,10 +76,11 @@ void updatePaletteGame(Context *context) {
         return;
     }
     owner->expressionLookup.request([source = LayoutSource(*owner), profile = owner->playfieldSettings.profileId,
-                                     directory = owner->tableDirectory, title = owner->gameTitle](const auto &cancel) {
-        const auto started = GetTickCount64();
+                                     directory = owner->tableDirectory, title = owner->gameTitle,
+                                     debug = owner->launchSettings && owner->launchSettings->debugLogs](const auto &cancel) {
+        const auto started = debug ? GetTickCount64() : 0;
         const bool available = gameHasExpressionLighting(source, profile, directory, title, cancel);
-        return Windows::Impl::ExpressionResult{available, GetTickCount64() - started};
+        return Windows::Impl::ExpressionResult{available, debug ? GetTickCount64() - started : 0};
     });
 }
 

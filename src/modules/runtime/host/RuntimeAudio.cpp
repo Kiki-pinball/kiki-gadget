@@ -181,27 +181,34 @@ void WasapiAudioSink::run() {
         std::vector<int16_t> samples(static_cast<size_t>(capacity) * info.channels);
         uint64_t submitted = 0, emptyEvents = 0, emptyReads = 0, maxReaderMs = 0;
         bool wasEmpty = true;
+        wchar_t flag[2]{};
+        const bool debug = log_ && GetEnvironmentVariableW(L"KIKI_LOG_PROGRESS", flag, 2) == 1 && flag[0] == L'1';
         while (WaitForMultipleObjects(2, events, FALSE, 100) != WAIT_OBJECT_0) {
             UINT32 padding = 0;
             if (FAILED(client->GetCurrentPadding(&padding)) || padding >= capacity)
                 continue;
             const UINT32 available = capacity - padding;
-            if (!padding && !wasEmpty && submitted) ++emptyEvents;
-            wasEmpty = padding == 0;
-            const auto readStarted = GetTickCount64();
+            const auto readStarted = debug ? GetTickCount64() : 0;
             const size_t frames = std::min<size_t>(reader_(samples.data(), available), available);
-            maxReaderMs = std::max<uint64_t>(maxReaderMs, GetTickCount64() - readStarted);
-            if (!frames) { ++emptyReads; continue; }
+            if (debug) {
+                if (!padding && !wasEmpty && submitted) ++emptyEvents;
+                wasEmpty = padding == 0;
+                maxReaderMs = std::max<uint64_t>(maxReaderMs, GetTickCount64() - readStarted);
+                if (!frames) ++emptyReads;
+            }
+            if (!frames) continue;
             BYTE *destination = nullptr;
             if (FAILED(render->GetBuffer(static_cast<UINT32>(frames), &destination)))
                 continue;
             std::memcpy(destination, samples.data(),
                         frames * static_cast<size_t>(format.nBlockAlign));
             render->ReleaseBuffer(static_cast<UINT32>(frames), 0);
-            submitted += frames;
-            wasEmpty = false;
+            if (debug) {
+                submitted += frames;
+                wasEmpty = false;
+            }
         }
-        if (log_) log_->write(L"[audio] output_frames=" + std::to_wstring(submitted) +
+        if (debug) log_->write(L"[audio] output_frames=" + std::to_wstring(submitted) +
             L" buffer_empty_events=" + std::to_wstring(emptyEvents) +
             L" source_empty_reads=" + std::to_wstring(emptyReads) +
             L" max_reader_ms=" + std::to_wstring(maxReaderMs));

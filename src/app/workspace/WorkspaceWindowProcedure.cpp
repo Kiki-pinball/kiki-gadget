@@ -1,4 +1,5 @@
 #include "WorkspaceWindowOperations.h"
+#include "app/UiStageTiming.h"
 #include "platform/windows/WindowRedrawBatch.h"
 #include "platform/windows/style/SpecialtyColors.h"
 #include "platform/windows/InputMonitor.h"
@@ -223,7 +224,7 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wParam,
             }
             return DefWindowProcW(window, message, wParam, lParam);
         case WM_CLOSE: {
-            const auto started = GetTickCount64();
+            UiStageTiming timing(context->owner->log, context->owner->launchSettings);
             // ROM close posts a session stop. closeAll saves its placement once.
             if (context->kind != Kind::Rom) context->owner->savePlacement(context);
             if (context->kind == Kind::Switches || usesNativeFrame(context->kind))
@@ -236,9 +237,7 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wParam,
             if (context->kind == Kind::Rom)
                 PostMessageW(context->owner->mainWindow,
                              kRomWindowClosedMessage, 0, 0);
-            const auto elapsed = GetTickCount64() - started;
-            if (elapsed >= 100)
-                context->owner->logLine(L"window close elapsed_ms=" + std::to_wstring(elapsed));
+            timing.mark(L"window-close");
             return 0;
         }
         case WM_DESTROY:

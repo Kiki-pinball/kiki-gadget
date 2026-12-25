@@ -212,8 +212,9 @@ void finishStartupLibrary(AppState *state) {
 }
 
 void refreshSimpleSelection(AppState *state) {
-    auto stepStarted = GetTickCount64();
+    auto stepStarted = state->settings.debugLogs ? GetTickCount64() : 0;
     const auto noteStep = [&](const wchar_t *name) {
+        if (!stepStarted) return;
         const auto now = GetTickCount64();
         if (now - stepStarted >= 50)
             state->log.write(L"[selection-ui] " + std::wstring(name) + L"_ms=" +
@@ -517,9 +518,10 @@ void finishLibraryRefresh(AppState *state) {
         if (refreshed != state->refreshedGameTables.end()) table.tableFiles = refreshed->second;
     }
     state->refreshedGameTables.clear();
-    const auto started = GetTickCount64();
+    const auto started = state->settings.debugLogs ? GetTickCount64() : 0;
     auto stepStarted = started;
     const auto noteStep = [&](const wchar_t *name) {
+        if (!stepStarted) return;
         const auto now = GetTickCount64();
         state->log.write(L"[library] " + std::wstring(name) + L"_ms=" +
             std::to_wstring(now - stepStarted));
@@ -569,7 +571,7 @@ void finishLibraryRefresh(AppState *state) {
         checkForNewerTable(state);
     refreshSimpleSelection(state);
     noteStep(L"selection");
-    state->log.write(L"[library] apply_ms=" + std::to_wstring(GetTickCount64() - started));
+    if (started) state->log.write(L"[library] apply_ms=" + std::to_wstring(GetTickCount64() - started));
     if (continuation) continuation();
     usePollTimerIntervalAppropriateForVisibleWork(state);
 }

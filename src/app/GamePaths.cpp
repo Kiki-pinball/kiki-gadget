@@ -27,6 +27,7 @@ struct GamePreparationRequest {
     PortablePaths paths;
     std::wstring key, tableFile, romRoot, runtimePath;
     bool reviewSaves = false;
+    bool debugLogs = false;
 };
 
 void recoverGamePlayers(const PortablePaths &paths, const std::wstring &statePath,
@@ -65,7 +66,7 @@ SelectedGamePreparationResult prepareSelectedGame(
     const GamePreparationRequest &request, const std::atomic<bool> &cancel) {
     SelectedGamePreparationResult result;
     result.request = request.key;
-    const auto started = GetTickCount64();
+    const auto started = request.debugLogs ? GetTickCount64() : 0;
     const auto &paths = request.paths;
     const auto tableFile = kiki::native::regularFile(request.tableFile)
         ? request.tableFile : std::wstring();
@@ -174,10 +175,11 @@ SelectedGamePreparationResult prepareSelectedGame(
         if (!result.saveReview.notice.empty()) result.messages.push_back(result.saveReview.notice);
     }
     result.savesReady = true;
-    result.logLines.push_back(std::wstring(L"[selection] game data prepared ") +
-        (fs::path(paths.dataRoot) == fs::path(kiki::native::centralDataRoot())
-            ? L"on worker in " : L"for portable data in ") +
-        std::to_wstring(GetTickCount64() - started) + L" ms: " + result.profileId);
+    if (request.debugLogs)
+        result.logLines.push_back(std::wstring(L"[selection] game data prepared ") +
+            (fs::path(paths.dataRoot) == fs::path(kiki::native::centralDataRoot())
+                ? L"on worker in " : L"for portable data in ") +
+            std::to_wstring(GetTickCount64() - started) + L" ms: " + result.profileId);
     return result;
 }
 
@@ -276,6 +278,7 @@ std::wstring synchronizeSelectedGameState(AppState *state, GameStateUse use) {
         request.table = *table;
         request.paths = state->paths;
         request.runtimePath = state->probe.path;
+        request.debugLogs = state->settings.debugLogs;
         const auto *selection = gameSelection(state, *table, false);
         request.tableFile = selection ? selection->tableFile : std::wstring();
         request.romRoot = selectedRomRoot(state, *table);
@@ -429,6 +432,7 @@ void finishSelectedGamePreparation(AppState *state) {
         if (!table) return;
         request.table = *table; request.paths = state->paths;
         request.runtimePath = state->probe.path;
+        request.debugLogs = state->settings.debugLogs;
         request.tableFile = selectedTableFile(state, *table);
         request.romRoot = selectedRomRoot(state, *table);
         request.key = result->request;

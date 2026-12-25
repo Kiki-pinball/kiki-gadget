@@ -84,7 +84,7 @@ void syncSecondScreenToggle(AppState *state) {
 
 /* Shows the ROM windows and polls quickly while a start is in flight. */
 void showStartingRuntime(AppState *state) {
-    native::UiStageTiming timing(&state->log);
+    native::UiStageTiming timing(&state->log, &state->settings);
     state->workspaceWindows.showRom();
     timing.mark(L"show-rom");
     refreshRomAction(state);

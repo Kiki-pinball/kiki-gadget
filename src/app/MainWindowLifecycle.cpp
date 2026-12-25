@@ -189,7 +189,7 @@ void serviceMainWindowTimer(AppState *state, WPARAM wParam) {
     }
     if (wParam == kPollTimer) {
         if (state->storageMove.busy()) { finishStorageMove(state); return; }
-        native::UiStageTiming timing(&state->log);
+        native::UiStageTiming timing(&state->log, &state->settings);
         finishRuntimeStart(state);
         timing.mark(L"finish-runtime-start");
         // Service the player's display before library, account and update work.

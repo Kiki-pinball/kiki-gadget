@@ -136,7 +136,7 @@ void togglePaletteMode(Context *context) {
 HWND Windows::Impl::create(Kind kind, Presentation presentation) {
     Context *context = this->context(kind);
     if (context->window) return context->window;
-    UiStageTiming timing(log);
+    UiStageTiming timing(log, launchSettings);
     if (kind == Kind::Palette)
         context->paletteCollapsed = settings && settings->toolkitCollapsed;
     DWORD romStyle = WS_OVERLAPPEDWINDOW;

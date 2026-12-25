@@ -288,8 +288,9 @@ void refreshLayoutViews(Windows::Impl *owner) {
         view->window->refresh(owner->settings ? owner->settings->launchpadPalette : L"purple");
         const bool active = live(*view);
         const auto actions = g_host->server->takeViewActions(key);
-        auto phaseAt = GetTickCount64();
+        auto phaseAt = owner->launchSettings && owner->launchSettings->debugLogs ? GetTickCount64() : 0;
         const auto phase = [&](const wchar_t *name) {
+            if (!phaseAt) return;
             const auto now = GetTickCount64();
             if (now - phaseAt >= 50)
                 owner->logLine(L"[playfield-tools] window=" + wide(key) + L" " + name + L"_ms=" + std::to_wstring(now - phaseAt));

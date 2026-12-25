@@ -204,7 +204,8 @@ void finishVpxLaunchPreparation(AppState *state) {
     if (!result) return;
     auto completed = std::move(state->afterVpxLaunchPreparation);
     state->afterVpxLaunchPreparation = {};
-    state->log.write(L"[table-loading] background preparation elapsed_ms=" + std::to_wstring(result->elapsedMs));
+    if (state->settings.debugLogs)
+        state->log.write(L"[table-loading] background preparation elapsed_ms=" + std::to_wstring(result->elapsedMs));
     refreshRunInVpxAction(state);
     refreshRomAction(state);
     if (completed) completed(*result);

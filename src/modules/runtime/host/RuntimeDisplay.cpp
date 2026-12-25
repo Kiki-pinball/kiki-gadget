@@ -61,14 +61,14 @@ bool RuntimeHost::acquirePrimaryDisplayFrame() {
     }
     // Publish the frame before any log I/O. A checkpoint restore can also
     // reset the display sequence, so consume the request tick only once.
-    if (after == 0) {
+    if (after == 0 && runRomRequestedAt_) {
         const auto requestedAt = runRomRequestedAt_;
         runRomRequestedAt_ = 0;
         if (log_) {
             const auto now = GetTickCount64();
             std::wstring message = L"[display] first frame " +
                 std::to_wstring(width) + L"x" + std::to_wstring(height) + L" received";
-            if (requestedAt && now >= requestedAt)
+            if (now >= requestedAt)
                 message += L" request_to_first_frame_ms=" + std::to_wstring(now - requestedAt);
             log_->write(message);
         }

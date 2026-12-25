@@ -95,13 +95,15 @@ void handleLaunchpadCommand(AppState *state, int id) {
             }
         }
         if (state->launchpadPage == targetPage) return;
-        const auto started = GetTickCount64();
+        const auto started = state->settings.debugLogs ? GetTickCount64() : 0;
         if (id != IdSimpleGamesTab) ensureLibraryViewsInitialized(state);
         state->launchpadPage = targetPage;
         showLaunchpad(state);
-        const wchar_t *pageName = targetPage == LaunchpadPage::Games ? L"Games" : L"Insider Connected";
-        state->log.write(std::wstring(L"[ui] tab=") + pageName +
-            L" dispatch_ms=" + std::to_wstring(GetTickCount64() - started));
+        if (started) {
+            const wchar_t *pageName = targetPage == LaunchpadPage::Games ? L"Games" : L"Insider Connected";
+            state->log.write(std::wstring(L"[ui] tab=") + pageName +
+                L" dispatch_ms=" + std::to_wstring(GetTickCount64() - started));
+        }
     } else if (paletteNameForControl(id)) {
         state->workbench.launchpadPalette = paletteNameForControl(id);
         native::tool_chrome::rememberTheme(window,native::tool_theme::forPalette(state->workbench.launchpadPalette));

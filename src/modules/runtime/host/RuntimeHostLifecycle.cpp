@@ -107,8 +107,8 @@ bool RuntimeHost::start(const PortablePaths &paths,
     if (settings.sysrootPath == settings.gamePath)
         settings.sysrootPath = rom_set::systemPath(settings.gamePath);
     log_ = log;
-    const auto hostAt = GetTickCount64();
-    runRomRequestedAt_ = preflight.requestedAt;
+    const auto hostAt = settings.debugLogs ? GetTickCount64() : 0;
+    runRomRequestedAt_ = settings.debugLogs ? preflight.requestedAt : 0;
     setShowStartupMessages(settings.showStartupMessages);
 
     SternRootInfo rootInfo;
@@ -322,7 +322,7 @@ bool RuntimeHost::start(const PortablePaths &paths,
 
 
     profileId_ = canonicalProfileId;
-    const auto bankAt = GetTickCount64();
+    const auto bankAt = settings.debugLogs ? GetTickCount64() : 0;
     const auto bank = utf8(settings.nodeLcdBankPath);
     auto options = engine::record<kiki_host_options>();
     options.required_capabilities = KIKI_HOST_CAP_AUDIO_S16 | KIKI_HOST_CAP_CPU_FRAME |
@@ -345,10 +345,10 @@ bool RuntimeHost::start(const PortablePaths &paths,
     chest_.last = GetTickCount64();
     chestEndpoint_ = -1;
     chestApplied_ = -2;
-    const auto loadAt = GetTickCount64();
+    const auto loadAt = settings.debugLogs ? GetTickCount64() : 0;
     auto status = engine_->open(options);
     runtime_ = session_ = engine_->session();
-    const auto startAt = GetTickCount64();
+    const auto startAt = settings.debugLogs ? GetTickCount64() : 0;
     if (!status) status = engine_->start();
     const PauseCall pause = machine.capabilities & KIKI_HOST_CAP_PAUSE ? engine_->api().set_paused : nullptr;
     if (status != KIKI_STATUS_OK) {
@@ -389,7 +389,7 @@ bool RuntimeHost::start(const PortablePaths &paths,
     runEvidence_.startupCompleted = true;
     if (log_) {
         std::wstring message = L"[runtime] started";
-        if (preflight.requestedAt && preflight.queuedAt >= preflight.requestedAt &&
+        if (settings.debugLogs && preflight.requestedAt && preflight.queuedAt >= preflight.requestedAt &&
             hostAt >= preflight.queuedAt) {
             const auto now = GetTickCount64();
             message += L" preflight_ms=" + std::to_wstring(preflight.queuedAt - preflight.requestedAt) +

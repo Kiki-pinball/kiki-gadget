@@ -9,7 +9,7 @@ namespace kiki::gadget_app {
 
 void logStartupStage(AppState *state, const wchar_t *stage) {
     FILETIME created{}, exited{}, kernel{}, user{};
-    if (!state ||
+    if (!state || !state->settings.debugLogs ||
         !GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel,
                          &user))
         return;
@@ -125,13 +125,13 @@ int runWindow(HINSTANCE instance, AppState *state, int showCommand,
 
     MSG message{};
     while (GetMessageW(&message, nullptr, 0, 0) > 0) {
-        const auto dispatchedAt = GetTickCount64();
+        const auto dispatchedAt = state->settings.debugLogs ? GetTickCount64() : 0;
         if (!native::tool_keyboard::translateTabNavigation(&message) &&
             !IsDialogMessageW(window, &message)) {
             TranslateMessage(&message);
             DispatchMessageW(&message);
         }
-        const auto duration = GetTickCount64() - dispatchedAt;
+        const auto duration = dispatchedAt ? GetTickCount64() - dispatchedAt : 0;
         if (duration >= 100) {
             wchar_t windowClass[128]{};
             GetClassNameW(message.hwnd, windowClass, static_cast<int>(std::size(windowClass)));

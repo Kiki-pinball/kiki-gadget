@@ -1,16 +1,14 @@
 #include "WorkspaceWindowOperations.h"
+#include "app/UiStageTiming.h"
 
 namespace kiki::native::workspace {
 
 void detachDisplayWindow(Context *context) {
     if (!usesNativeFrame(context->kind) || !context->owner->runtime) return;
-    const auto start = GetTickCount64();
+    UiStageTiming timing(context->owner->log, context->owner->launchSettings);
     const bool secondary = context->kind == Kind::SecondDisplay;
     context->owner->runtime->detachDisplay(secondary);
-    const auto elapsed = GetTickCount64() - start;
-    if (elapsed >= 100)
-        context->owner->logLine(std::wstring(secondary ? L"TV" : L"ROM") +
-            L" display detach elapsed_ms=" + std::to_wstring(elapsed));
+    timing.mark(secondary ? L"tv-detach" : L"rom-detach");
 }
 
 void paintWorkspaceWindow(Context *context) {
