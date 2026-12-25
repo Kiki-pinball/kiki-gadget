@@ -69,11 +69,6 @@ private:
     Host &host_;
 };
 
-std::wstring developerBundles(Context *context) {
-    return pb::developerBundleRoot(
-        context->owner->settings ? context->owner->settings->layoutEditorGadgetRoot : L"",
-        context->owner->paths ? context->owner->paths->applicationDirectory : L"");
-}
 std::unique_ptr<pb::Provider> layoutProvider(const std::wstring &bundles, const std::wstring &root) {
     if (!bundles.empty())
         return std::make_unique<pb::OverlayProvider>(std::make_unique<pb::DirectoryProvider>(bundles), root);
@@ -84,6 +79,18 @@ std::wstring useLibrary(Windows::Impl *owner, pb::FirmwareArtworkProvider &provi
     const auto sources = owner->playfieldSources ? owner->playfieldSources() : PlayfieldSources{};
     provider.setLibrary(sources.games, sources.model, owner->playfieldSettings.gamePath);
     return wide(sources.model);
+}
+std::wstring loadPlayfields(Host &host) {
+    if (!host.store) {
+        const LayoutSource source(*host.owner);
+        const auto bundles = pb::developerBundleRoot(source.configured, source.application);
+        host.provider = std::make_unique<pb::FirmwareArtworkProvider>(layoutProvider(bundles, source.overlays));
+        host.store = bundles.empty()
+            ? std::make_unique<pb::Store>(host.provider.get(), source.overlays)
+            : std::make_unique<pb::Store>(host.provider.get(), bundles, source.overlays);
+        host.server->attachStore(host.store.get());
+    }
+    return useLibrary(host.owner, *host.provider);
 }
 bool visible(const ToolView &view) {
     return view.window && view.window->handle() && IsWindowVisible(view.window->handle());
@@ -110,13 +117,7 @@ bool ensureHost(Context *context) {
     if (g_host) return true;
     auto host = std::make_unique<Host>();
     host->owner = context->owner;
-    const auto bundles = developerBundles(context);
-    const auto root = (fs::path(context->owner->paths->dataRoot) / "playfield-layouts").wstring();
-    host->provider = std::make_unique<pb::FirmwareArtworkProvider>(layoutProvider(bundles, root));
-    host->store = bundles.empty()
-        ? std::make_unique<pb::Store>(host->provider.get(), root)
-        : std::make_unique<pb::Store>(host->provider.get(), bundles, root);
-    host->server = std::make_unique<les::Server>(host->store.get(), les::embeddedAssets(), pb::prepareDrawing);
+    host->server = std::make_unique<les::Server>(nullptr, les::embeddedAssets(), pb::prepareDrawing);
     std::wstring error;
     if (!host->server->start(8733, &error)) {
         notice::show(context->window, error.c_str(), L"Playfield Tools", MB_OK | MB_ICONERROR);
@@ -135,7 +136,8 @@ void showView(ToolView &view, bool preserve) {
 ToolView *openView(Context *context, const std::string &key, const std::string &mode,
                    const std::wstring &requested, bool playfieldToolsOwned) {
     if (!context || !context->owner || !ensureHost(context) || g_host->closePending) return nullptr;
-    const auto selected = useLibrary(context->owner, *g_host->provider);
+    const auto selected = layout_editor::playfieldView(mode) ? loadPlayfields(*g_host)
+        : wide(pb::modelForProfile(context->owner->playfieldSettings.profileId));
     const auto &model = requested.empty() ? selected : requested;
     auto &view = g_host->views[key];
     if (!view) {
@@ -207,7 +209,7 @@ void toggleLayoutEditor(Context *context, const std::wstring &view) {
                 case toolkit_button::Press::BringToFront: bringToFront(handle); break;
                 case toolkit_button::Press::Show:
                 case toolkit_button::Press::ToggleGroup:
-                    useLibrary(context->owner, *g_host->provider);
+                    if (layout_editor::playfieldView(key)) loadPlayfields(*g_host);
                     showView(*found->second, true);
                     break;
                 }
@@ -231,7 +233,7 @@ void toggleLayoutEditor(Context *context, const std::wstring &view) {
             if (window->ownedByPlayfieldTools && visible(*window)) bringToFront(window->window->handle());
         return;
     case playfield_tools::GroupToggle::ShowOwned: {
-        useLibrary(context->owner, *g_host->provider);
+        loadPlayfields(*g_host);
         HWND front = nullptr;
         for (const auto &[key, window] : g_host->views) {
             if (!window->ownedByPlayfieldTools || !window->window->handle()) continue;
@@ -269,8 +271,8 @@ bool Windows::deferPlayfieldToolsClose() {
 void refreshLayoutLibrary(Windows::Impl *owner) {
     if (!g_host || g_host->owner != owner) return;
     for (const auto &[key, view] : g_host->views) {
-        if (!visible(*view)) continue;
-        useLibrary(owner, *g_host->provider);
+        if (!visible(*view) || !layout_editor::playfieldView(view->diagnostics.mode())) continue;
+        loadPlayfields(*g_host);
         return;
     }
 }

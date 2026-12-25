@@ -64,7 +64,8 @@ public:
                       const std::wstring &runtimeIdentity = {},
                       const LaunchSettings &gameSettings = {},
                       const std::wstring &tableFile = {},
-                      std::function<PlayfieldSources()> playfieldSources = {});
+                      std::function<PlayfieldSources()> playfieldSources = {},
+                      bool spikeGame = false);
     void setRuntime(RuntimeHost *runtime);
     std::wstring actOnPlayer(ic_player_window::PlayerAction action, const std::string &uuid);
     void setAvatarDownload(ic_player_window::AvatarDownload download);

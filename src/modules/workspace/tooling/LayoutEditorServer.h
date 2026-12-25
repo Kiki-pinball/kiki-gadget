@@ -37,6 +37,8 @@ public:
     // Returns false and sets error on failure.
     bool start(int preferredPort, std::wstring *error);
     void stop();
+    // Live diagnostics can start first. The host owns the store until the server stops.
+    void attachStore(playfield_bundles::Store *store) { store_ = store; }
     // The actual bound port, valid after a successful start.
     int port() const { return port_; }
     bool running() const { return running_; }
@@ -51,7 +53,7 @@ private:
     void acceptLoop();
     void serve(unsigned long long connection);
 
-    playfield_bundles::Store *store_;
+    std::atomic<playfield_bundles::Store *> store_;
     AssetResolver assets_;
     DrawingRequest drawing_;
     std::mutex drawingMutex_;

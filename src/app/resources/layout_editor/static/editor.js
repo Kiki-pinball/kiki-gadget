@@ -691,14 +691,21 @@
     pasteToSelected: pasteToSelected, nextUnplaced: nextUnplaced, kinds: kinds
   };
 
-  function startSession() { request('/api/session').then(function (session) {
-    state.session = session;
-    var query = new URLSearchParams(window.location.search);
+  async function startSession() {
+    try {
+      var fixed = new URLSearchParams(window.location.search).get('fixed') === '1';
+      var diagnostics = state.view === 'matrix' || state.view === 'devices';
+      // Dedicated live windows have no playfield picker or artwork.
+      state.session = fixed && diagnostics ? {bundles:[], read_only:true} : await request('/api/session');
+      await openGame(diagnostics, fixed);
+    } catch (error) {
+      announce('The playfield list could not be loaded. Close and reopen Playfield Tools to retry.', 'error');
+    }
+  }
+  function openGame(diagnostics, fixed) {
     var wanted = (state.gameId || '').split('/')[0].toUpperCase();
-    var diagnostics = state.view === 'matrix' || state.view === 'devices';
-    var pinned = diagnostics || window.lite || state.followRuntime ||
-      query.get('fixed') === '1' || state.view === 'replay';
-    var models = fillGames(session, wanted, pinned);
+    var pinned = diagnostics || window.lite || state.followRuntime || fixed || state.view === 'replay';
+    var models = fillGames(state.session, wanted, pinned);
     refreshDirty();
     if (diagnostics || (pinned && wanted)) return loadBundle(wanted);
     // An opening choice is provisional until the main image actually decodes.
@@ -720,9 +727,7 @@
       remaining:choices, prepared:false, prepare:prepare && prepare.game_id
     });
     announce('No playfields are available. Add a supported game or open live diagnostics.', 'error');
-  }).catch(function () {
-    announce('The playfield list could not be loaded. Close and reopen Playfield Tools to retry.', 'error');
-  }); }
+  }
   // The initial view must be established before deciding whether a bundle is
   // required; a fast loopback response can otherwise beat the following scripts.
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startSession, {once:true});

@@ -28,15 +28,18 @@ void Windows::setGameScope(const std::wstring &scope,
                            const std::wstring &runtimeIdentity,
                            const LaunchSettings &gameSettings,
                            const std::wstring &tableFile,
-                           std::function<PlayfieldSources()> playfieldSources) {
+                           std::function<PlayfieldSources()> playfieldSources,
+                           bool spikeGame) {
     impl_->topperTable = tableFile;
     impl_->playfieldSources = std::move(playfieldSources);
     const std::wstring nextScope = scope.empty() ? L"global" : scope;
     const std::wstring nextTitle = title.empty() ? L"No table selected" : title;
     const auto &previous = impl_->playfieldSettings;
-    if (impl_->scope == nextScope && impl_->gameTitle == nextTitle &&
-        impl_->tableDirectory == tableDirectory && impl_->runtimeIdentity == runtimeIdentity &&
-        previous.profileId == gameSettings.profileId && previous.gamePath == gameSettings.gamePath &&
+    const bool sourceChanged = impl_->scope != nextScope || impl_->runtimeIdentity != runtimeIdentity ||
+        impl_->tableDirectory != tableDirectory || previous.profileId != gameSettings.profileId ||
+        impl_->spikeGame != spikeGame;
+    if (!sourceChanged && impl_->gameTitle == nextTitle &&
+        previous.gamePath == gameSettings.gamePath &&
         previous.sysrootPath == gameSettings.sysrootPath && previous.statePath == gameSettings.statePath &&
         previous.runtimePath == gameSettings.runtimePath && previous.openH264Path == gameSettings.openH264Path &&
         previous.runtimeOptions == gameSettings.runtimeOptions && previous.nodeLcdBankPath == gameSettings.nodeLcdBankPath && previous.videoDecode == gameSettings.videoDecode &&
@@ -46,9 +49,10 @@ void Windows::setGameScope(const std::wstring &scope,
         if (IsWindowVisible(topper->window)) refreshTopperRuntimeControls(topper);
         return;
     }
-    const bool sourceChanged = impl_->scope != nextScope || impl_->runtimeIdentity != runtimeIdentity ||
-        impl_->tableDirectory != tableDirectory || previous.profileId != gameSettings.profileId;
     if (sourceChanged) {
+        impl_->spikeGame = spikeGame;
+        impl_->expressionLookup.cancel();
+        impl_->expressionRequested = false;
         // Release using the old scope, even when the table name did not change.
         releaseSwitches();
         impl_->context(Kind::Switches)->switchBindings.clear();

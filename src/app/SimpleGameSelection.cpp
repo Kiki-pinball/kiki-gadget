@@ -299,10 +299,12 @@ void refreshSimpleSelection(AppState *state) {
     auto toolSettings = state->selectedGameToolSettings;
     toolSettings.runtimePath = state->settings.runtimePath;
     noteStep(L"details");
+    const auto *availability = selectedTableAvailability(state, table);
+    const bool spikeGame = table->integration == TableIntegration::Kiki && availability && !availability->linked;
     state->workspaceWindows.setGameScope(table->title, selectedName,
                                           table->directory,
                                           gameSelectionIdentity(*table).name, toolSettings, tableFile,
-                                          [state] { return playfieldSources(state); });
+                                          [state] { return playfieldSources(state); }, spikeGame);
     noteStep(L"tool-scope");
     const bool selectionUnlocked = !state->runtime->running();
     EnableWindow(GetDlgItem(state->window, IdSimpleRefreshGame), selectionUnlocked && !(state->romStart.busy() || (state->vpxSaveSnapshot.busy() || state->vpxLaunchPreparation.busy())) && !state->gameTableRefresh.busy());

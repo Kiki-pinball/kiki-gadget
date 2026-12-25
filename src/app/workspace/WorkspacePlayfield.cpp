@@ -51,17 +51,15 @@ static bool gameHasExpressionLighting(const LayoutSource &source, const std::wst
         // Only the overlay images determine availability. Skip inventory and
         // source metadata until a tool needs a fully mapped playfield.
         std::string bytes;
-        if (source.open()->read(model, "layout.json", &bytes) &&
-            playfield::loadLayoutText(bytes, &layout, &ignored) &&
-            playfield::expressionOverlayIndex(layout) >= 0)
-            return true;
-        layout = {};
+        if (source.open()->read(model, "layout.json", &bytes))
+            return playfield::loadLayoutText(bytes, &layout, &ignored) &&
+                   playfield::expressionOverlayIndex(layout) >= 0;
     }
-    if (!cancel.load() && !directory.empty() &&
-        playfield::loadForTable(directory, &layout, nullptr, &ignored) &&
-        playfield::expressionOverlayIndex(layout) >= 0)
-        return true;
-    layout = {};
+    if (!cancel.load() && !directory.empty()) {
+        std::wstring path;
+        if (!playfield::loadForTable(directory, &layout, &path, &ignored)) return false;
+        if (!path.empty()) return playfield::expressionOverlayIndex(layout) >= 0;
+    }
     return !cancel.load() && playfield::loadBuiltInForTable(title, &layout, nullptr, &ignored) &&
            playfield::expressionOverlayIndex(layout) >= 0;
 }
@@ -69,12 +67,11 @@ static bool gameHasExpressionLighting(const LayoutSource &source, const std::wst
 void updatePaletteGame(Context *context) {
     auto *owner = context->owner;
     SetWindowTextW(GetDlgItem(context->window, IdPaletteGame), owner->gameTitle.c_str());
-    ShowWindow(GetDlgItem(context->window, IdPaletteExpression), SW_HIDE);
+    if (!owner->expressionRequested)
+        ShowWindow(GetDlgItem(context->window, IdPaletteExpression), SW_HIDE);
     layout(context);
-    if (owner->gameTitle == L"No table selected") {
-        owner->expressionLookup.cancel();
-        return;
-    }
+    if (!owner->spikeGame || owner->expressionRequested) return;
+    owner->expressionRequested = true;
     owner->expressionLookup.request([source = LayoutSource(*owner), profile = owner->playfieldSettings.profileId,
                                      directory = owner->tableDirectory, title = owner->gameTitle,
                                      debug = owner->launchSettings && owner->launchSettings->debugLogs](const auto &cancel) {
@@ -93,6 +90,10 @@ void loadPlayfield(Context *context) {
     context->playfieldError.clear();
     context->playfieldImage.reset();
     context->selectedMarker.clear();
+    if (context->kind == Kind::Expression && !context->owner->spikeGame) {
+        ShowWindow(context->window, SW_HIDE);
+        return;
+    }
     // A model's playfield bundle comes first: every bundled game gets its
     // layout this way, keyed by the running profile. The title lookup
     // below covers a selection without a profile.

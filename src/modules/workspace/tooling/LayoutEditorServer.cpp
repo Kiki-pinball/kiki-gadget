@@ -321,6 +321,7 @@ void Server::serve(unsigned long long connection) {
         query = target.substr(q + 1);
     }
 
+    auto *store = store_.load();
     if (method == "GET") {
         std::string assetName;
         if (path == "/" || path == "/index.html")
@@ -345,16 +346,16 @@ void Server::serve(unsigned long long connection) {
                 found->second.requestedAt = GetTickCount64();
                 response.body = found->second.state;
             }
-        } else if (path == "/api/session") {
-            response.body = store_->sessionJson();
-        } else if (path == "/api/bundle") {
-            auto payload = store_->bundleJson(queryParameter(query, "game"));
+        } else if (store && path == "/api/session") {
+            response.body = store->sessionJson();
+        } else if (store && path == "/api/bundle") {
+            auto payload = store->bundleJson(queryParameter(query, "game"));
             if (payload) response.body = std::move(*payload);
             else response = jsonError(404, "there is no bundle for that game");
-        } else if (path == "/api/artwork") {
+        } else if (store && path == "/api/artwork") {
             const std::string game = queryParameter(query, "game");
             const int overlay = std::atoi(queryParameter(query, "overlay").c_str());
-            auto bytes = store_->artworkBytes(game, overlay, queryParameter(query, "manual") == "1");
+            auto bytes = store->artworkBytes(game, overlay, queryParameter(query, "manual") == "1");
             if (bytes) {
                 response.contentType = "image/png";
                 response.body = std::move(*bytes);
@@ -364,7 +365,7 @@ void Server::serve(unsigned long long connection) {
         } else {
             response = jsonError(404, "not found");
         }
-    } else if (method == "POST" && path == "/api/diagram" && drawing_) {
+    } else if (method == "POST" && store && path == "/api/diagram" && drawing_) {
         auto headers = request.substr(0, request.find("\r\n\r\n")) + "\r\n";
         std::transform(headers.begin(), headers.end(), headers.begin(),
                        [](unsigned char c) { return char(std::tolower(c)); });
@@ -407,7 +408,7 @@ void Server::serve(unsigned long long connection) {
                 response.body = "{}";
             } else response = jsonError(429, "tool actions are busy; please try again");
         }
-    } else if (method == "POST" && path == "/api/save") {
+    } else if (method == "POST" && store && path == "/api/save") {
         std::string body;
         if (size_t split = request.find("\r\n\r\n"); split != std::string::npos)
             body = request.substr(split + 4);
@@ -426,7 +427,7 @@ void Server::serve(unsigned long long connection) {
         if (model.empty()) {
             response = jsonError(400, "the save request named no game");
         } else {
-            playfield_bundles::SaveResult saved = store_->save(model, body);
+            playfield_bundles::SaveResult saved = store->save(model, body);
             if (!saved.ok) {
                 response = jsonError(saved.error.find("cannot write") !=
                                              std::string::npos

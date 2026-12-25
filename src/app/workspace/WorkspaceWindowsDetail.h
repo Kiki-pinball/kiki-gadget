@@ -92,6 +92,8 @@ struct Windows::Impl : DiagnosticsHost {
     std::wstring gameTitle = L"No table selected";
     std::wstring runtimeIdentity;
     std::wstring lastPalette;
+    bool spikeGame = false;
+    bool expressionRequested = false;
     struct ExpressionResult { bool available; ULONGLONG elapsed; };
     kiki::AsyncSnapshot<ExpressionResult> expressionLookup;
     std::wstring runInVpxLabel;
