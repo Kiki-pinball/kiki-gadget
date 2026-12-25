@@ -1,4 +1,5 @@
 #include "TableActions.h"
+#include "UiStageTiming.h"
 #include "modules/runtime/host/SystemRetirement.h"
 #include "modules/runtime/host/SystemSession.h"
 #include "KikiGadgetOperations.h"
@@ -83,10 +84,12 @@ void syncSecondScreenToggle(AppState *state) {
 
 /* Shows the ROM windows and polls quickly while a start is in flight. */
 void showStartingRuntime(AppState *state) {
+    native::UiStageTiming timing(&state->log);
     state->workspaceWindows.showRom();
-    if (!state->displayOnly) state->workspaceWindows.showPalette();
+    timing.mark(L"show-rom");
     refreshRomAction(state);
     usePollTimerInterval(state, 50);
+    timing.mark(L"refresh-rom-action");
 }
 
 bool cancelSystemStart(AppState *state) {
@@ -134,6 +137,7 @@ void startSystemRuntime(AppState *state, const std::wstring &title, const std::w
         return result;
     });
     showStartingRuntime(state);
+    if (!state->displayOnly) state->workspaceWindows.showPalette();
 }
 
 void startRuntime(AppState *state, ULONGLONG requestedAt) {
@@ -149,18 +153,9 @@ void startRuntime(AppState *state, ULONGLONG requestedAt) {
     }
     if (!prepareNodeLcdBank(state, state->settings.profileId, bankTable, NodeLcdSetup::RunRom, [state, requestedAt] {
         startRuntime(state, requestedAt);
-        if (state->runtime->running()) {
-            state->workspaceWindows.showRom();
-            if (!state->displayOnly) state->workspaceWindows.showPalette();
-        }
     })) return;
     kiki::native::RuntimeProbe setProbe;
     if (!ensureRomSetForLaunch(state, state->settings.sysrootPath, &setProbe)) return;
-    std::wstring error;
-    if (!kiki::native::saveLaunchSettings(state->paths, state->settings, &error)) {
-        appendStatus(state, L"Configuration save failed: " + error);
-        return;
-    }
     appendStatus(state, L"Starting " + state->settings.profileId + L"...");
     if (!state->romLoading.active()) beginRomLoading(state, state->settings.profileId);
     const auto paths = state->paths;
@@ -189,6 +184,10 @@ void startRuntime(AppState *state, ULONGLONG requestedAt) {
         if (!result.probe.ready) { result.error = result.probe.detail; return result; }
         if (kiki::native::save_snapshots::supported(settings.profileId) &&
             !kiki::native::save_snapshots::directLaunchAllowed(settings.statePath, &result.error)) return result;
+        if (!kiki::native::saveLaunchSettings(paths, result.launch, &result.error)) {
+            result.error = L"Configuration save failed: " + result.error;
+            return result;
+        }
         const auto player = kiki::native::ic::activePlayerIdentity(paths);
         auto runtime = std::make_unique<RuntimeHost>();
         if (runtime->start(paths, result.launch, log, &result.error,
@@ -197,6 +196,9 @@ void startRuntime(AppState *state, ULONGLONG requestedAt) {
             result.runtime = std::move(runtime);
         return result;
     });
+    // Present SPIKE's first frame before creating the optional Toolkit.
+    state->openToolkitOnDisplay = !state->displayOnly && state->workbench.autoOpenToolkit &&
+        !state->workspaceWindows.paletteVisible();
     showStartingRuntime(state);
 }
 

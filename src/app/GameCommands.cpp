@@ -192,6 +192,7 @@ void handleGameCommand(AppState *state, int id, WPARAM wParam) {
     } else if (id == IdSimpleLogIn) {
         logInActivePlayer(state);
     } else if (id == IdSimplePalette) {
+        state->openToolkitOnDisplay = false;
         state->workspaceWindows.togglePalette();
         syncToolkitToggle(state);
         usePollTimerIntervalAppropriateForVisibleWork(state);

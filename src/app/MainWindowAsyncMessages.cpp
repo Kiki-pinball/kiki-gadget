@@ -82,10 +82,6 @@ bool handleMainWindowAsyncMessage(AppState *state, UINT message,
     case kAutoStartMessage:
         if (!state || state->closeDeadline || !state->setupReady()) return true;
         startRuntime(state);
-        if (state && state->displayOnly && state->runtime->running()) {
-            state->workspaceWindows.showRom();
-            ShowWindow(window, SW_HIDE);
-        }
         return true;
     case kUpdateWorkFinishedMessage:
         if (state)

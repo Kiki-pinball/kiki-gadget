@@ -1,4 +1,5 @@
 #include "WorkspaceWindowOperations.h"
+#include "app/UiStageTiming.h"
 #include "modules/game_library/workbench/ToolkitPlacement.h"
 #include "modules/workspace/presentation/ToolkitButtonPress.h"
 
@@ -115,6 +116,7 @@ void togglePaletteMode(Context *context) {
     owner->savePlacement(context);
     if (IsZoomed(context->window)) ShowWindow(context->window, SW_RESTORE);
     context->paletteCollapsed = collapsed;
+    if (owner->settings) owner->settings->toolkitCollapsed = collapsed;
     updatePaletteSession(context);
     const auto m = toolkit_layout::metrics(collapsed);
     tool_placement::Defaults defaults;
@@ -134,8 +136,9 @@ void togglePaletteMode(Context *context) {
 HWND Windows::Impl::create(Kind kind, Presentation presentation) {
     Context *context = this->context(kind);
     if (context->window) return context->window;
+    UiStageTiming timing(log);
     if (kind == Kind::Palette)
-        context->paletteCollapsed = paths && workbench::toolkitCollapsed(*paths);
+        context->paletteCollapsed = settings && settings->toolkitCollapsed;
     DWORD romStyle = WS_OVERLAPPEDWINDOW;
     if (kind == Kind::Rom && settings) {
         if (settings->romPresentation == L"borderless")
@@ -157,6 +160,7 @@ HWND Windows::Impl::create(Kind kind, Presentation presentation) {
         : tool_chrome::createTopLevelWindow(
               instance, kClassName, title.c_str(), 800, 520, context, false);
     if (!context->window) return nullptr;
+    timing.mark(L"create-window");
     if (usesNativeFrame(kind))
         custom_window_chrome::setNativeTitle(context->window, title.c_str());
     const bool portrait = kind == Kind::SecondDisplay && !liveTopperReady &&
@@ -167,6 +171,7 @@ HWND Windows::Impl::create(Kind kind, Presentation presentation) {
         kind == Kind::Rom && settings ? settings->romHeight :
         kind == Kind::Playtests ? 620 : 440;
     applyPlacement(context, width, height, static_cast<int>(kind), presentation);
+    timing.mark(L"restore-window-placement");
     syncPinnedUi(context);
     if (presentation == Presentation::Deferred) return context->window;
     if (kind == Kind::Rom && settings &&
@@ -186,7 +191,8 @@ HWND Windows::Impl::create(Kind kind, Presentation presentation) {
                          SWP_SHOWWINDOW);
     }
     ShowWindow(context->window, SW_SHOWNORMAL);
-    UpdateWindow(context->window);
+    if (kind != Kind::Rom) UpdateWindow(context->window);
+    timing.mark(L"show-window");
     return context->window;
 }
 

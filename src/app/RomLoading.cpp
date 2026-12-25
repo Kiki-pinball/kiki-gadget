@@ -3,6 +3,7 @@
 namespace kiki::gadget_app {
 
 void finishRomLoading(AppState *state) {
+    state->openToolkitOnDisplay = false;
     state->romLoading.reset();
     state->workspaceWindows.refresh(false);
 }
@@ -22,6 +23,10 @@ void serviceRomLoading(AppState *state) {
     using native::rom_loading::Update;
     switch (state->romLoading.observe(state->runtime->running(), hasDisplay, GetTickCount64())) {
     case Update::DisplayAvailable:
+        if (state->openToolkitOnDisplay) {
+            state->openToolkitOnDisplay = false;
+            state->workspaceWindows.showPalette();
+        }
         appendStatus(state, L"ROM display available. The game's own boot sequence may continue.");
         break;
     case Update::Stopped:

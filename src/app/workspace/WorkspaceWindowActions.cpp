@@ -87,7 +87,9 @@ void Windows::showRom() {
     if (rom->window && !IsWindowVisible(rom->window))
         DestroyWindow(rom->window);
     HWND window = impl_->create(Kind::Rom);
-    if (window) { ShowWindow(window, SW_SHOWNORMAL); SetForegroundWindow(window); }
+    if (!window) return;
+    if (IsIconic(window)) ShowWindow(window, SW_RESTORE);
+    SetForegroundWindow(window);
 }
 
 void Windows::showPalette() {

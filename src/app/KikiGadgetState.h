@@ -346,6 +346,7 @@ struct AppState {
     std::wstring tappedSwitch;
     bool wasRunning = false, pendingAudioStatus = false;
     bool toolkitVisible = false;
+    bool openToolkitOnDisplay = false;
     /* "2nd Screen: On": the launchpad's toggle mirrors the Second Screen
      * window, and appears only while a running ROM publishes that screen. */
     bool secondScreenAvailable = false;

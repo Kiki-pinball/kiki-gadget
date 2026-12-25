@@ -1,4 +1,5 @@
 #include "LaunchpadStyle.h"
+#include "UiStageTiming.h"
 #include "EditionUpdate.h"
 #include "modules/vpx/setup/VpxSetup.h"
 #include "modules/playtest/ScenarioCatalog.h"
@@ -188,7 +189,9 @@ void serviceMainWindowTimer(AppState *state, WPARAM wParam) {
     }
     if (wParam == kPollTimer) {
         if (state->storageMove.busy()) { finishStorageMove(state); return; }
+        native::UiStageTiming timing(&state->log);
         finishRuntimeStart(state);
+        timing.mark(L"finish-runtime-start");
         // Service the player's display before library, account and update work.
         if (state->runtime->pollPrimaryDisplay())
             state->workspaceWindows.presentPrimary();
@@ -196,13 +199,17 @@ void serviceMainWindowTimer(AppState *state, WPARAM wParam) {
             InvalidateRect(GetDlgItem(window, IdSimpleTableList), nullptr, FALSE);
             InvalidateRect(GetDlgItem(window, IdSimpleAddGameCard), nullptr, FALSE);
         }
+        timing.mark(L"primary-display-and-artwork");
         finishVpxStatusRefresh(state);
         finishLibraryRefresh(state);
         finishTableFolderSync(state);
         finishSelectedGameTableRefresh(state);
+        timing.mark(L"library-refresh");
         finishSelectedGamePreparation(state);
+        timing.mark(L"selection-and-launch");
         finishSelectedTableAvailability(state);
         finishTableIntegrationScan(state);
+        timing.mark(L"table-availability");
         serviceAvailableUpdates(state);
         if (state->updateCleanupAt && GetTickCount64() >= state->updateCleanupAt &&
             !state->updateWorkRunning.load()) {
@@ -210,6 +217,7 @@ void serviceMainWindowTimer(AppState *state, WPARAM wParam) {
             cleanupFinishedUpdates(state);
         }
         serviceTableLoading(state);
+        timing.mark(L"updates-and-table-loading");
         // Machines stopping in the background: show it, run a launch queued
         // behind them, and close once they are done or the close deadline passed.
         if (state->runtime->stopPending()) {
@@ -254,16 +262,19 @@ void serviceMainWindowTimer(AppState *state, WPARAM wParam) {
                 ? L"Audio is active." : L"Audio is unavailable. The game can continue.");
         }
         serviceRomLoading(state);
+        timing.mark(L"session-and-rom-loading");
         if (state->workspaceWindows.anyVisible()) {
             state->workspaceWindows.refresh();
             syncSecondScreenToggle(state);
         }
+        timing.mark(L"workspace-refresh");
         // Closing the Toolkit itself can hide the last workspace window.
         syncToolkitToggle(state);
         syncLoginScanner(state);
         serviceLoginScanner(state);
         usePollTimerIntervalAppropriateForVisibleWork(state);
         vps_ui::offerReminders(*state);
+        timing.mark(L"toolkit-and-login");
     } else if (wParam == kTapTimer) {
         KillTimer(window, kTapTimer);
         if (!state->tappedSwitch.empty()) {
