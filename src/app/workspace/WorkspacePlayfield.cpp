@@ -1,4 +1,5 @@
 #include "WorkspaceWindowOperations.h"
+#include "modules/game_library/playfield/PlayfieldLayoutSerialization.h"
 #include "modules/diagnostics/led_replay/LedReplay.h"
 #include "modules/workspace/tooling/PlayfieldBundleLayouts.h"
 #include "platform/windows/GdiplusImageFromBytes.h"
@@ -40,36 +41,46 @@ RECT playfieldCanvas(Context *context) {
     return {x, y, x + width, y + height};
 }
 
-static bool gameHasExpressionLighting(Windows::Impl *owner) {
-    if (!owner || owner->gameTitle == L"No table selected") return false;
+static bool gameHasExpressionLighting(const LayoutSource &source, const std::wstring &profile,
+                                      const std::wstring &directory, const std::wstring &title,
+                                      const std::atomic<bool> &cancel) {
     playfield::Layout layout;
     std::wstring ignored;
-    if (!owner->playfieldSettings.profileId.empty()) {
-        const auto provider = layoutProviderForViews(owner->context(Kind::Expression));
-        std::wstring profile;
-        if (pb::loadLayoutForProfile(*provider, owner->playfieldSettings.profileId,
-                                     &layout, &profile, &ignored) &&
+    const auto model = pb::modelForProfile(profile);
+    if (!model.empty() && !cancel.load()) {
+        // Only the overlay images determine availability. Skip inventory and
+        // source metadata until a tool needs a fully mapped playfield.
+        std::string bytes;
+        if (source.open()->read(model, "layout.json", &bytes) &&
+            playfield::loadLayoutText(bytes, &layout, &ignored) &&
             playfield::expressionOverlayIndex(layout) >= 0)
             return true;
         layout = {};
     }
-    if (!owner->tableDirectory.empty() &&
-        playfield::loadForTable(owner->tableDirectory, &layout, nullptr,
-                                &ignored) &&
+    if (!cancel.load() && !directory.empty() &&
+        playfield::loadForTable(directory, &layout, nullptr, &ignored) &&
         playfield::expressionOverlayIndex(layout) >= 0)
         return true;
     layout = {};
-    return playfield::loadBuiltInForTable(owner->gameTitle, &layout, nullptr,
-                                           &ignored) &&
+    return !cancel.load() && playfield::loadBuiltInForTable(title, &layout, nullptr, &ignored) &&
            playfield::expressionOverlayIndex(layout) >= 0;
 }
 
 void updatePaletteGame(Context *context) {
     auto *owner = context->owner;
     SetWindowTextW(GetDlgItem(context->window, IdPaletteGame), owner->gameTitle.c_str());
-    ShowWindow(GetDlgItem(context->window, IdPaletteExpression),
-               gameHasExpressionLighting(owner) ? SW_SHOW : SW_HIDE);
+    ShowWindow(GetDlgItem(context->window, IdPaletteExpression), SW_HIDE);
     layout(context);
+    if (owner->gameTitle == L"No table selected") {
+        owner->expressionLookup.cancel();
+        return;
+    }
+    owner->expressionLookup.request([source = LayoutSource(*owner), profile = owner->playfieldSettings.profileId,
+                                     directory = owner->tableDirectory, title = owner->gameTitle](const auto &cancel) {
+        const auto started = GetTickCount64();
+        const bool available = gameHasExpressionLighting(source, profile, directory, title, cancel);
+        return Windows::Impl::ExpressionResult{available, GetTickCount64() - started};
+    });
 }
 
 void loadPlayfield(Context *context) {
@@ -89,7 +100,7 @@ void loadPlayfield(Context *context) {
     if (context->playfieldSource.empty() && context->playfieldError.empty() &&
         !context->owner->playfieldSettings.profileId.empty()) {
         std::wstring profile;
-        const auto provider = layoutProviderForViews(context);
+        const auto provider = LayoutSource(*context->owner).open();
         if (pb::loadLayoutForProfile(*provider,
                                      context->owner->playfieldSettings.profileId,
                                      &context->playfieldLayout, &profile,

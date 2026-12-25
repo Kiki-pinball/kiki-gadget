@@ -159,6 +159,18 @@ void Windows::refresh(bool displayChanged) {
             if (context.kind == Kind::Palette) {
                 setTextIfChanged(GetDlgItem(context.window, IdPaletteGame), impl_->gameTitle.c_str());
                 bool relayout = updatePaletteSession(&context);
+                try {
+                    if (const auto result = impl_->expressionLookup.take()) {
+                        if (result->elapsed >= 100)
+                            impl_->logLine(L"Expression layout worker elapsed_ms=" + std::to_wstring(result->elapsed));
+                        if (result->available) {
+                            ShowWindow(GetDlgItem(context.window, IdPaletteExpression), SW_SHOWNA);
+                            relayout = true;
+                        }
+                    }
+                } catch (const std::exception &) {
+                    impl_->logLine(L"Could not read the Expression Lighting layout.");
+                }
                 const bool romRunning =
                     impl_->runtime && impl_->runtime->running();
                 HWND topperTest = GetDlgItem(context.window, IdPaletteTopper);

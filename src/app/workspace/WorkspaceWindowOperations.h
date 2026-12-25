@@ -76,7 +76,11 @@ void loadPlayfield(Context *context);
  * order: the developer checkout when one is configured, else the embedded
  * bundles under the viewer's own saved edits. The views read layouts and
  * artwork through the same provider so an edit shows up everywhere. */
-std::unique_ptr<playfield_bundles::Provider> layoutProviderForViews(Context *context);
+struct LayoutSource {
+    explicit LayoutSource(const Windows::Impl &owner);
+    std::unique_ptr<playfield_bundles::Provider> open() const;
+    std::wstring configured, application, overlays;
+};
 std::unique_ptr<playfield_bundles::Provider> bundleProviderForViews(
     Context *context);
 // Hosts the playfield layout editor from inside the Gadget over a loopback

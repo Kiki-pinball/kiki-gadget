@@ -14,6 +14,7 @@
 #endif
 
 #include "WorkspaceWindowIds.h"
+#include "core/AsyncSnapshot.h"
 #include "DiagnosticsHost.h"
 #include "modules/diagnostics/switch_history/SwitchHistoryWindow.h"
 #include "modules/diagnostics/performance/PerformanceWindow.h"
@@ -91,6 +92,8 @@ struct Windows::Impl : DiagnosticsHost {
     std::wstring gameTitle = L"No table selected";
     std::wstring runtimeIdentity;
     std::wstring lastPalette;
+    struct ExpressionResult { bool available; ULONGLONG elapsed; };
+    kiki::AsyncSnapshot<ExpressionResult> expressionLookup;
     std::wstring runInVpxLabel;
     bool runInVpxEnabled = false;
     std::uint64_t lastRemoteSequence = 0, lastAttachment = 0;

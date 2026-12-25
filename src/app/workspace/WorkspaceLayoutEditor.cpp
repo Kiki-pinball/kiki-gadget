@@ -369,15 +369,21 @@ void stopLayoutEditor() {
 }
 void Windows::shutdownPlayfieldTools() { stopLayoutEditor(); }
 
-std::unique_ptr<pb::Provider> layoutProviderForViews(Context *context) {
-    std::wstring root;
-    if (context->owner->paths)
-        root = (fs::path(context->owner->paths->dataRoot) / "playfield-layouts").wstring();
-    return layoutProvider(developerBundles(context), root);
+// Only copy paths here. Looking for developer bundles probes parent directories.
+LayoutSource::LayoutSource(const Windows::Impl &owner) {
+    if (owner.settings) configured = owner.settings->layoutEditorGadgetRoot;
+    if (owner.paths) {
+        application = owner.paths->applicationDirectory;
+        overlays = (fs::path(owner.paths->dataRoot) / "playfield-layouts").wstring();
+    }
+}
+
+std::unique_ptr<pb::Provider> LayoutSource::open() const {
+    return layoutProvider(pb::developerBundleRoot(configured, application), overlays);
 }
 
 std::unique_ptr<pb::Provider> bundleProviderForViews(Context *context) {
-    auto firmware = std::make_unique<pb::FirmwareArtworkProvider>(layoutProviderForViews(context));
+    auto firmware = std::make_unique<pb::FirmwareArtworkProvider>(LayoutSource(*context->owner).open());
     useLibrary(context->owner, *firmware);
     return firmware;
 }
