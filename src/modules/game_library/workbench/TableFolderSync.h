@@ -100,8 +100,9 @@ inline TableFolderSyncPlan planTableFolderSync(
             plan.settings.tableDirectories.push_back(table.directory);
             GameSelection selection;
             selection.identity = identity(table);
+            selection.libraryDirectory = table.directory;
             if (table.tableFiles.size() == 1) selection.tableFile = table.tableFiles.front();
-            if (!findGameSelection(plan.settings, selection.identity))
+            if (!findGameSelection(plan.settings, selection.identity, table.directory))
                 plan.settings.gameSelections.push_back(std::move(selection));
             ++plan.added;
             continue;
@@ -111,6 +112,8 @@ inline TableFolderSyncPlan planTableFolderSync(
         for (auto &directory : plan.settings.tableDirectories)
             if (sameSyncPath(directory, from)) directory = table.directory;
         for (auto &selection : plan.settings.gameSelections) {
+            if (!selection.libraryDirectory.empty() && sameSyncPath(selection.libraryDirectory, from))
+                selection.libraryDirectory = table.directory;
             const auto previousTable = selection.tableFile;
             reconnectPath(selection.tableFile, from, table.directory);
             reconnectPath(selection.romRoot, from, table.directory);

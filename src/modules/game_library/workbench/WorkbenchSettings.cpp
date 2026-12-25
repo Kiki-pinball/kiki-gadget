@@ -1,6 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include "WorkbenchDetail.h"
+#include "ToolkitPlacement.h"
 #include "LegacySettings.h"
 
 #include "modules/game_import/relink/Relink.h"
@@ -273,6 +274,7 @@ bool loadSettings(const PortablePaths &paths, Settings *settings,
         iniValue(paths, L"remember_rom_placement", L"1") == L"1";
     settings->toolkitAlwaysOnTop =
         iniValue(paths, L"toolkit_always_on_top", L"1") == L"1";
+    settings->toolkitCollapsed = toolkitCollapsed(paths);
     settings->autoOpenToolkit = iniValue(paths, L"auto_open_toolkit", L"1") != L"0";
     settings->showFps = iniValue(paths, L"show_fps", L"1") == L"1";
     settings->switchView = iniValue(paths, L"switch_view", L"list");

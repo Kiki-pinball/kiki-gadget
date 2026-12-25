@@ -8,7 +8,10 @@
 #include "../../../platform/windows/PortableEnvironment.h"
 #include "../inspection/RootInspection.h"
 
+#include <algorithm>
 #include <atomic>
+#include <cwctype>
+#include <filesystem>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -109,6 +112,7 @@ struct Settings {
     bool toolkitAlwaysOnTop = true;
     bool showFps = true;
     bool autoOpenToolkit = true;
+    bool toolkitCollapsed = false;
     std::wstring switchView = L"list";
     std::wstring launchpadPalette = L"purple";
     int galleryCardSize = 0; // Logical pixels, 0 fits the entire library.
@@ -191,13 +195,66 @@ inline void setRuntimeOverride(RuntimeOverrides *overrides,
     }
 }
 
-inline const GameSelection *findGameSelection(const Settings &settings,
-                                              std::wstring_view identity) {
-    for (const GameSelection &selection : settings.gameSelections)
-        if (_wcsicmp(selection.identity.c_str(),
-                     std::wstring(identity).c_str()) == 0)
-            return &selection;
-    return nullptr;
+inline std::wstring directoryKey(const std::wstring &directory) {
+    auto path = std::filesystem::path(directory).lexically_normal();
+    if (!path.has_filename()) path = path.parent_path();
+    auto key = path.wstring();
+    std::transform(key.begin(), key.end(), key.begin(),
+                   [](wchar_t ch) { return std::towlower(ch); });
+    return key;
+}
+
+struct GameSelectionIdentity {
+    std::wstring name, directory;
+};
+
+// The registered directory owns the choice. Old settings have only paths
+// and an identity. Never resolve an ambiguous identity by vector order.
+template<class S>
+auto findGameSelection(S &settings, const std::wstring &identity,
+                       const std::wstring &directory = {}) -> decltype(settings.gameSelections.data()) {
+    using Pointer = decltype(settings.gameSelections.data());
+    Pointer named = nullptr, byPath = nullptr;
+    bool duplicateName = false, duplicatePath = false;
+    if (!directory.empty()) {
+        for (auto &choice : settings.gameSelections)
+            if (_wcsicmp(choice.libraryDirectory.c_str(), directory.c_str()) == 0) return &choice;
+    }
+    const auto key = directoryKey(directory);
+    for (auto &choice : settings.gameSelections) {
+        const bool sameName = _wcsicmp(choice.identity.c_str(), identity.c_str()) == 0;
+        if (sameName) {
+            if (named) duplicateName = true;
+            named = &choice;
+        }
+        if (key.empty()) continue;
+        if (!choice.libraryDirectory.empty()) {
+            if (sameName && directoryKey(choice.libraryDirectory) == key) return &choice;
+            continue;
+        }
+        if (!sameName && choice.identity.find(L'/') == std::wstring::npos) continue;
+        const auto root = directoryKey(choice.romRoot);
+        if (directoryKey(std::filesystem::path(choice.tableFile).parent_path().wstring()) == key ||
+            root == key || root.rfind(key + L"\\", 0) == 0) {
+            if (byPath) duplicatePath = true;
+            byPath = &choice;
+        }
+    }
+    if (byPath) return duplicatePath ? nullptr : byPath;
+    if (duplicateName || !named) return nullptr;
+    if (key.empty()) return named;
+    if (!named->libraryDirectory.empty()) return nullptr;
+    const auto leaf = std::filesystem::path(key).filename();
+    for (const auto &other : settings.tableDirectories) {
+        const auto candidate = directoryKey(other);
+        if (candidate != key && std::filesystem::path(candidate).filename() == leaf) return nullptr;
+    }
+    return named;
+}
+
+template<class S>
+auto findGameSelection(S &settings, const GameSelectionIdentity &game) {
+    return findGameSelection(settings, game.name, game.directory);
 }
 
 inline bool gameShowsStartupMessages(const GameSelection *selection,
@@ -246,7 +303,6 @@ std::vector<std::wstring> repairGameSelectionPaths(
 
 /* Forgets a game's saved selection (table file, ROM root, and per-game
  * options) so removing it from the library genuinely resets it. */
-bool removeGameSelection(Settings *settings, std::wstring_view identity);
 
 struct WindowPlacement {
     int x = 0;

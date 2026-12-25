@@ -22,7 +22,7 @@ bool handleToolCommand(Context *context, int id, WPARAM wParam) {
         }
         const workbench::GameSelection *game =
             workbench::findGameSelection(*context->owner->settings,
-                                         context->owner->runtimeIdentity);
+                                         context->owner->runtimeIdentity, context->owner->tableDirectory);
         if (context->owner->launchSettings)
             context->owner->launchSettings->runtimeOptions =
                 rom_launch::effectiveRuntimeOptions(

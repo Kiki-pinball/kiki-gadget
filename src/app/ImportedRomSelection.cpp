@@ -180,7 +180,7 @@ void finishImportedRomSelection(AppState *state, const TableScriptResult &result
     // The choice dialog can dispatch a library refresh. Never use the old row.
     table = selectedSimpleTable(state);
     if (!table || !samePath(table->directory, result.tableDirectory) ||
-        gameSelectionIdentity(*table) != identity ||
+        gameSelectionIdentity(*table).name != identity.name ||
         !samePath(selectedTableFile(state, *table), selectedFile) ||
         !samePath(selectedRomRoot(state, *table), current)) return;
     if (!saveRomSelection(state, *table, result.romRoot,

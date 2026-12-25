@@ -10,7 +10,7 @@ void refreshTopperRuntimeControls(Context *context) {
                  context->owner->settings->topperEnabled
                      ? BST_CHECKED : BST_UNCHECKED, 0);
     const workbench::GameSelection *game = workbench::findGameSelection(
-        *context->owner->settings, context->owner->runtimeIdentity);
+        *context->owner->settings, context->owner->runtimeIdentity, context->owner->tableDirectory);
     const bool overridden = game &&
         workbench::runtimeOverride(
             game->runtimeOverrides, workbench::RuntimeToggle::Topper) >= 0;

@@ -20,10 +20,7 @@ inline std::wstring libraryArtworkRoot(const kiki::native::TableEntry &table,
 }
 
 inline std::wstring libraryArtworkKey(const std::wstring &root) {
-    auto key = std::filesystem::path(root).lexically_normal().wstring();
-    std::transform(key.begin(), key.end(), key.begin(),
-                   [](wchar_t value) { return std::towlower(value); });
-    return key;
+    return native::workbench::directoryKey(root);
 }
 
 // Resolve presentation from the current preference and ROM association. An

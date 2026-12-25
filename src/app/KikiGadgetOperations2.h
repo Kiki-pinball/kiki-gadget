@@ -29,7 +29,7 @@ bool selectedGameReady(const AppState *state);
 bool selectedRomReady(const AppState *state);
 bool selectedVpxReady(const AppState *state);
 std::wstring lowercase(std::wstring value);
-std::wstring gameSelectionIdentity(const kiki::native::TableEntry &table);
+native::workbench::GameSelectionIdentity gameSelectionIdentity(const native::TableEntry &table);
 kiki::native::workbench::GameSelection *gameSelection(
     AppState *state, const kiki::native::TableEntry &table, bool create);
 bool explainAndRejectMismatchedRom(

@@ -159,25 +159,20 @@ std::wstring lowercase(std::wstring value) {
     return value;
 }
 
-std::wstring gameSelectionIdentity(const kiki::native::TableEntry &table) {
-    return lowercase(table.profileId.empty() ? table.title : table.profileId);
+native::workbench::GameSelectionIdentity gameSelectionIdentity(const native::TableEntry &table) {
+    return {lowercase(table.profileId.empty() ? table.title : table.profileId), table.directory};
 }
 
 kiki::native::workbench::GameSelection *gameSelection(
     AppState *state, const kiki::native::TableEntry &table, bool create) {
-    const std::wstring identity = gameSelectionIdentity(table);
-    const auto found = std::find_if(
-        state->workbench.gameSelections.begin(),
-        state->workbench.gameSelections.end(), [&](const auto &selection) {
-            return _wcsicmp(selection.identity.c_str(), identity.c_str()) == 0;
-        });
-    if (found != state->workbench.gameSelections.end()) {
-        if (create) found->libraryDirectory = table.directory;
-        return &*found;
+    const auto identity = gameSelectionIdentity(table);
+    if (auto *saved = native::workbench::findGameSelection(state->workbench, identity)) {
+        if (create) saved->libraryDirectory = table.directory;
+        return saved;
     }
     if (!create) return nullptr;
     auto &selection = state->workbench.gameSelections.emplace_back();
-    selection.identity = identity;
+    selection.identity = identity.name;
     selection.libraryDirectory = table.directory;
     return &selection;
 }

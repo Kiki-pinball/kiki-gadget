@@ -36,7 +36,6 @@ constexpr tool_chrome::HeaderButtons kGameRuntimeButtons{
 
 struct GameRuntimeOptionsContext {
     AppState *state = nullptr;
-    std::wstring identity;
     std::wstring title;
     kiki::native::workbench::RuntimeOverrides overrides;
     std::wstring topperSource;
@@ -214,9 +213,7 @@ bool saveGameRuntimeOptions(HWND window, GameRuntimeOptionsContext *context) {
     }
     state->settings.runtimeOptions =
         kiki::native::rom_launch::effectiveRuntimeOptions(
-            state->workbench,
-            kiki::native::workbench::findGameSelection(state->workbench,
-                                                       context->identity));
+            state->workbench, selection);
     state->workspaceWindows.refresh();
     const auto profile = selectedTableProfileId(state, *table);
     if (context->topperSource == L"kiki" && kiki::native::artwork::venomTopper(profile))
@@ -333,16 +330,13 @@ void showGameRuntimeOptionsWindow(AppState *state) {
         return;
     auto *context = new GameRuntimeOptionsContext;
     context->state = state;
-    context->identity = gameSelectionIdentity(*table);
     context->title = dashboardDisplayName(
         state, static_cast<size_t>(selectedSimpleTableIndex(state)));
     const auto platform = inspectRootForListing(
         state, selectedRomRoot(state, *table)).runtime.platform;
-    context->showStartupMessages = kiki::native::workbench::gameShowsStartupMessages(
-        kiki::native::workbench::findGameSelection(state->workbench, context->identity), platform);
-    if (const auto *selection =
-            kiki::native::workbench::findGameSelection(
-                state->workbench, context->identity)) {
+    const auto *selection = gameSelection(state, *table, false);
+    context->showStartupMessages = kiki::native::workbench::gameShowsStartupMessages(selection, platform);
+    if (selection) {
         context->overrides = selection->runtimeOverrides;
         context->topperSource = selection->topperSource;
     }

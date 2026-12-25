@@ -120,7 +120,7 @@ void removeSelectedGameFromLibrary(AppState *state) {
     const auto *selected = selectedSimpleTable(state);
     if (!selected) return;
     const std::wstring directory = selected->directory;
-    const std::wstring identity = gameSelectionIdentity(*selected);
+    const auto identity = gameSelectionIdentity(*selected);
     const std::wstring prompt =
         L"Remove this game from Kiki's library?\r\n\r\n" + directory +
         L"\r\n\r\nKiki forgets its saved choices for this game (table file, ROM folder, and per-game options), so adding it back starts fresh. No table, ROM, state, or configuration files will be deleted.";
@@ -128,13 +128,13 @@ void removeSelectedGameFromLibrary(AppState *state) {
                     MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES)
         return;
     if (state->runtime->running()) stopRuntime(state);
+    auto &choices = state->workbench.gameSelections;
+    if (auto *choice = native::workbench::findGameSelection(state->workbench, identity))
+        choices.erase(choices.begin() + (choice - choices.data()));
     kiki::native::workbench::removeTableDirectory(
         &state->workbench, directory);
     kiki::launchpad::dashboard::removePreference(
         &state->workbench.dashboardPreferences, directory);
-    // Forgetting the saved selection makes remove-and-add-back a real reset:
-    // a stale table file or ROM root cannot survive into the re-added game.
-    kiki::native::workbench::removeGameSelection(&state->workbench, identity);
     kiki::native::workbench::saveSettings(state->paths, state->workbench,
                                            nullptr);
     state->log.write(L"[launchpad] removed registered game " + directory +

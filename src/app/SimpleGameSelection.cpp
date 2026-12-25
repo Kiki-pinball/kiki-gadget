@@ -300,7 +300,7 @@ void refreshSimpleSelection(AppState *state) {
     noteStep(L"details");
     state->workspaceWindows.setGameScope(table->title, selectedName,
                                           table->directory,
-                                          gameSelectionIdentity(*table), toolSettings, tableFile,
+                                          gameSelectionIdentity(*table).name, toolSettings, tableFile,
                                           [state] { return playfieldSources(state); });
     noteStep(L"tool-scope");
     const bool selectionUnlocked = !state->runtime->running();

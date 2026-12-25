@@ -47,16 +47,6 @@ bool matchesSavedRelease(const std::wstring &saved, const std::wstring &profile,
            set.gameDirectory == id.titleDirectory && set.version == id.version;
 }
 
-GameSelection *uniqueSelection(Settings &settings, const std::wstring &identity) {
-    GameSelection *match = nullptr;
-    for (auto &selection : settings.gameSelections) {
-        if (!sameName(selection.identity, identity)) continue;
-        if (match) return nullptr;
-        match = &selection;
-    }
-    return match;
-}
-
 }  // namespace
 
 std::wstring integrationOverrideForTable(const GameSelection *selection,
@@ -74,7 +64,7 @@ std::vector<std::wstring> repairGameSelectionPaths(
     if (!settings) return repairs;
     for (const DiscoveredGamePaths &game : games) {
         if (cancel && cancel->load()) break;
-        auto *selection = uniqueSelection(*settings, game.identity);
+        auto *selection = findGameSelection(*settings, game.identity);
         if (!selection) continue;
         const auto controller = integrationOverrideForTable(selection, selection->tableFile);
         if (repairTableFiles && !selection->tableFile.empty() &&
@@ -114,19 +104,6 @@ std::vector<std::wstring> repairGameSelectionPaths(
         selection->romRoot = replacement;
     }
     return repairs;
-}
-
-bool removeGameSelection(Settings *settings, std::wstring_view identity) {
-    if (!settings || identity.empty()) return false;
-    const std::wstring wanted(identity);
-    const auto removed = std::remove_if(
-        settings->gameSelections.begin(), settings->gameSelections.end(),
-        [&](const GameSelection &saved) {
-            return _wcsicmp(saved.identity.c_str(), wanted.c_str()) == 0;
-        });
-    if (removed == settings->gameSelections.end()) return false;
-    settings->gameSelections.erase(removed, settings->gameSelections.end());
-    return true;
 }
 
 }  // namespace kiki::native::workbench

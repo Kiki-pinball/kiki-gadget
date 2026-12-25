@@ -93,7 +93,7 @@ void completeImportSuccess(AppState *state,
         } catch (const std::exception &error) {
             state->log.write(L"Game discovery failed: " + native::wide(error.what()));
         }
-        if (entries.size() != 1 || gameSelectionIdentity(entries.front()).empty()) {
+        if (entries.size() != 1 || gameSelectionIdentity(entries.front()).name.empty()) {
             native::notice::show(state->window,
                 (L"The library entry could not be identified. The installed files remain at\r\n" + root.path).c_str(),
                 L"Game could not be added", MB_OK | MB_ICONWARNING);

@@ -15,28 +15,7 @@ inline native::TableEntry savedLibraryEntry(const std::wstring &directory,
     const auto folder = fs::path(directory).lexically_normal();
     table.title = (folder.has_filename() ? folder : folder.parent_path()).filename().wstring();
     const auto key = libraryArtworkKey(directory);
-    const auto *saved = native::workbench::findGameSelection(settings, table.title);
-    // Older profile-keyed choices have no registry key. Use an unambiguous
-    // path association, without substituting another installation's ROM.
-    const native::workbench::GameSelection *legacy = nullptr;
-    bool ambiguous = false;
-    for (const auto &choice : settings.gameSelections) {
-        if (!choice.libraryDirectory.empty()) {
-            if (libraryArtworkKey(choice.libraryDirectory) == key) {
-                saved = &choice;
-                break;
-            }
-            continue;
-        }
-        if (saved || choice.identity.find(L'/') == std::wstring::npos) continue;
-        const auto root = libraryArtworkKey(choice.romRoot);
-        if (libraryArtworkKey(fs::path(choice.tableFile).parent_path().wstring()) == key ||
-            root == key || root.rfind(key + L"\\", 0) == 0) {
-            if (legacy) ambiguous = true;
-            legacy = &choice;
-        }
-    }
-    if (!saved && !ambiguous) saved = legacy;
+    const auto *saved = native::workbench::findGameSelection(settings, table.title, directory);
     if (!saved) return table;
     if (saved->identity.find(L'/') != std::wstring::npos) {
         table.profileId = saved->identity;

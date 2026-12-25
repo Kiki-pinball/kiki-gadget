@@ -107,6 +107,9 @@ bool saveWindowPlacement(const PortablePaths &paths,
                          std::wstring *error) {
     const std::wstring section = placementSection(gameScope, windowName);
     const auto writeNumber = [&](const wchar_t *key, int value) {
+        // Closing a workspace visits every window. Write only changed keys,
+        // using a different fallback so a missing key still gets created.
+        if (iniInteger(paths, section, key, value == 0 ? 1 : 0) == value) return true;
         return writeSectionIni(paths, section, key, std::to_wstring(value), error);
     };
     return writeNumber(L"x", placement.x) &&

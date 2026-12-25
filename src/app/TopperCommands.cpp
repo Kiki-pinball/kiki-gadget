@@ -167,9 +167,7 @@ void activateSelectedKikiTopper(AppState *state) {
     }
     state->settings.runtimeOptions =
         kiki::native::rom_launch::effectiveRuntimeOptions(
-            state->workbench,
-            kiki::native::workbench::findGameSelection(
-                state->workbench, selection->identity));
+            state->workbench, selection);
     const bool romOnly = selectedTableFile(state, *table).empty();
     if (!romOnly) ensureVpxTopperWindowOn(state);
     if (kiki::native::artwork::needsDndTopperPhotos(selectedTableProfileId(state, *table)))
