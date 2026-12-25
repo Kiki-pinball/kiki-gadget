@@ -24,8 +24,12 @@ void setVpxSetupUi(AppState *state, bool running) {
                        L"Installing Kiki...");
         state->vpxSetupProgress.setStatus(L"Installing Kiki... Please wait",
                                          L"Preparing the installation...");
-        if (!state->vpxSetupInline) state->vpxSetupProgress.show(GetModuleHandleW(nullptr), state->window,
-            state->guidedSetupActive ? L"Guided Setup" : L"Installing Kiki", state->workbench.launchpadPalette, {},
+        // Options owns its repair dialog, so progress stays above the settings window.
+        HWND owner = state->vpxSetupInline ? GetParent(state->vpxSetupStatusTarget) : state->window;
+        state->vpxSetupProgress.show(GetModuleHandleW(nullptr), owner ? owner : state->window,
+            state->guidedSetupActive ? L"Guided Setup" :
+                state->vpxSetupInline ? L"Repair VPX support" : L"Installing Kiki",
+            state->workbench.launchpadPalette, {},
             native::progress_popup::OwnerMode::BlockInput,
             state->guidedSetupActive ? native::progress_popup::Presentation::GuidedSetup
                                      : native::progress_popup::Presentation::Standard);

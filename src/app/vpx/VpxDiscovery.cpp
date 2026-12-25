@@ -74,16 +74,13 @@ bool ensureSelectedTableConfiguration(AppState *state, bool notify) {
     if (!table) return true;
     const std::wstring tableFile = selectedTableFile(state, *table);
     if (tableFile.empty()) return true;
-    if (kiki::native::managed_vpx::existingTableSidecar(tableFile).empty()) {
+    const auto tableIni = kiki::native::managed_vpx::existingTableSidecar(tableFile);
+    if (tableIni.empty()) {
         refreshSelectedTableReadiness(state);
         return false;
     }
-    const std::wstring tableIni =
-        kiki::native::managed_vpx::existingTableSidecar(tableFile);
-    if (!tableIni.empty() &&
-        !kiki::native::maintenance::readIniBoolean(
+    if (notify && !kiki::native::maintenance::readIniBoolean(
             tableIni, "Plugin.Kiki", "Enable", false)) {
-        if (!notify) return true;
         const std::wstring prompt =
             L"VPX must load the Kiki plugin before this table's script runs, but this table does not currently set:\r\n\r\n"
             L"[Plugin.Kiki] Enable = 1\r\n\r\n"
@@ -93,17 +90,39 @@ bool ensureSelectedTableConfiguration(AppState *state, bool notify) {
                         L"Enable Kiki for this table",
                         MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON1) != IDYES)
             return false;
-        std::wstring enableError;
-        if (!kiki::native::maintenance::setIniBoolean(
-                tableIni, "Plugin.Kiki", "Enable", true,
-                &enableError)) {
-            state->log.write(L"[vpx-setup] table plugin enable failed: " +
-                             enableError);
-            kiki::native::notice::show(state->window, enableError.c_str(),
-                        L"Table INI was not changed", MB_OK | MB_ICONERROR);
+        // Use the same worker and shutdown path as table preparation. Only
+        // this confirmed path is captured, even if the selection changes.
+        if (!state->vpxLaunchPreparation.start([tableIni](const auto &cancel) {
+                native::table_launch::Result result;
+                const auto started = GetTickCount64();
+                if (!cancel.load() && !native::maintenance::setIniBoolean(
+                        tableIni, "Plugin.Kiki", "Enable", true, &result.error) && result.error.empty())
+                    result.error = L"Unable to enable Kiki for this table.";
+                result.elapsedMs = GetTickCount64() - started;
+                return result;
+            })) {
+            appendStatus(state, L"Finish the current table operation before repairing setup.");
             return false;
         }
-        state->log.write(L"[vpx-setup] enabled Kiki in " + tableIni);
+        state->afterVpxLaunchPreparation = [state, tableIni](const auto &result) {
+            state->vpxLoadingProgress.close(false);
+            if (!result.error.empty()) {
+                state->log.write(L"[vpx-setup] table plugin enable failed: " + result.error);
+                native::notice::show(state->window, result.error.c_str(),
+                                    L"Table INI was not changed", MB_OK | MB_ICONERROR);
+                return;
+            }
+            state->log.write(L"[vpx-setup] enabled Kiki in " + tableIni);
+            refreshSimpleTables(state);
+            refreshSimpleSelection(state);
+        };
+        auto &progress = state->vpxLoadingProgress;
+        progress.setStatus(L"Enabling Kiki for this table...", fs::path(tableIni).filename().wstring());
+        progress.show(GetModuleHandleW(nullptr), state->window, L"Repair Kiki setup",
+                      state->workbench.launchpadPalette, {}, native::progress_popup::OwnerMode::KeepInteractive);
+        progress.setIndeterminate(true);
+        usePollTimerInterval(state, 50);
+        return false; // Completion refreshes the selection after the file is saved.
     }
     return true;
 }
