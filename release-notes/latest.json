@@ -1,12 +1,12 @@
 {
   "gadget": {
-    "version": "1.0.0",
+    "version": "1.0.1",
     "plain": [
-      "Download ROMs now lists all available releases and checks Stern for new versions. You can browse saved listings offline and see which releases match a profile in your installed runtime.",
-      "To check a game manually, right-click its card and open Game files and setup. The game card no longer shows an update button."
+      "The library opens saved games without scanning every installation.",
+      "Both ROM displays update independently of the Toolkit. Closing a game lets you keep using Gadget while the runtime finishes saving."
     ],
     "technical": [
-      "Profile matching uses the installed runtime, platform and exact game version. A missing exact match does not rule out experimental play.",
+      "Gadget waits for the previous ROM to release its saves before handing a game to Visual Pinball.",
       "Gadget and the Visual Pinball plugin use runtime host ABI 4.",
       "Use Gadget Full on Windows. Linux and macOS builds remain experimental."
     ]
