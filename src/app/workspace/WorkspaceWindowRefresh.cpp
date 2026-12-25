@@ -54,9 +54,11 @@ void Windows::refresh(bool displayChanged) {
     if (runtimeSessionId != impl_->lastRuntimeSessionId) {
         releaseBrowserSwitches(impl_.get(), true);
         impl_->lastRuntimeSessionId = runtimeSessionId;
-        impl_->runtimeSessionStartedAt =
-            runtimeSessionId && impl_->runtime && impl_->runtime->running()
-                ? GetTickCount64() : 0;
+        // The startup worker hands over a new session ID after audio negotiation.
+        // Keep the original button time across that handoff.
+        if (!runtimeSessionId && !starting) endRomSession();
+        else if (!impl_->runtimeSessionStartedAt && runtimeSessionId && impl_->runtime->running())
+            impl_->runtimeSessionStartedAt = GetTickCount64();
         impl_->secondDisplayAutoShown = false;
         impl_->liveTopper.reset();
         impl_->liveTopperReady = false;
@@ -293,6 +295,7 @@ void Windows::releaseSwitches() {
 
 void Windows::closeAll() {
     if (!impl_) return;
+    endRomSession();
     releaseSwitches();
     impl_->guestSystem.close();
     impl_->insiderConnected.close();

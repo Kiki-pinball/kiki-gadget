@@ -99,7 +99,7 @@ struct Windows::Impl : DiagnosticsHost {
     bool wasAttached = false;
     std::uint64_t lastRuntimeSessionId = 0;
     bool lastGameStarting = false;
-    ULONGLONG runtimeSessionStartedAt = 0;
+    ULONGLONG runtimeSessionStartedAt = 0, firstWindowPaint = 0;
     ULONGLONG lastOutputServiceAt = 0;
     guest_system::Window guestSystem;
     insider_connected::Window insiderConnected;

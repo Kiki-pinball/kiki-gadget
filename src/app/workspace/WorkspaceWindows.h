@@ -71,6 +71,8 @@ public:
     void setPlaytestGameActions(
         std::function<bool(const playtest::Scenario &, std::wstring *)> select,
         std::function<void()> start, std::function<bool()> starting);
+    ULONGLONG beginRomSession(ULONGLONG requestedAt);
+    void endRomSession();
     void showRom();
     // Automatic session entry points respect autoOpenToolkit. The manual toggle always works.
     void showPalette();

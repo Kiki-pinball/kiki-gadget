@@ -169,6 +169,7 @@ void handleGameCommand(AppState *state, int id, WPARAM wParam) {
         InvalidateRect(GetDlgItem(window, IdSimpleEditorLaunch), nullptr, TRUE);
         refreshRunInVpxAction(state);
     } else if (id == IdSimpleRunRom) {
+        const auto requestedAt = GetTickCount64();
         if (cancelSystemStart(state)) return;
         if (!state->setupReady() && !state->runtime->running() && selectedTableUsesKiki(state)) {
             runGuidedSetup(state);
@@ -183,7 +184,7 @@ void handleGameCommand(AppState *state, int id, WPARAM wParam) {
                 setupSelectedRom(state);
                 break;
             case RomPrimaryAction::Run:
-                runSelectedRomForTinkering(state);
+                runSelectedRomForTinkering(state, requestedAt);
                 break;
             case RomPrimaryAction::Stop:
                 stopRuntime(state);
@@ -200,8 +201,8 @@ void handleGameCommand(AppState *state, int id, WPARAM wParam) {
         state->workspaceWindows.toggleSecondScreen();
         syncSecondScreenToggle(state);
         usePollTimerIntervalAppropriateForVisibleWork(state);
-    } else if (id == IdSimpleRomMode &&
-               HIWORD(wParam) == CBN_SELCHANGE) {
+    } else if ((id == IdSimpleRomMode && HIWORD(wParam) == CBN_SELCHANGE) ||
+               ((id == IdSimpleRomWidth || id == IdSimpleRomHeight) && HIWORD(wParam) == EN_KILLFOCUS)) {
         saveSimpleRomOptions(state);
     } else if (id == IdSimpleTableSetup) {
         showMachineSetup(state);

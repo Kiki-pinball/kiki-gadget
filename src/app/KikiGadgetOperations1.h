@@ -107,7 +107,7 @@ void serviceLoginScanner(AppState *state);
 std::string viewerPlayerUuid(AppState *state, const kiki::native::ic::PlayerStore &players);
 void startRuntime(AppState *state, ULONGLONG requestedAt = 0);
 // Starts a registered table's system in the same session owner as a ROM.
-void startSystemRuntime(AppState *state, const std::wstring &title, const std::wstring &tableFile);
+void startSystemRuntime(AppState *state, const std::wstring &title, const std::wstring &tableFile, ULONGLONG requestedAt);
 /* Asks a system start that is still waiting to give up; its completion then
  * reports the cancel. False when no such start is running. */
 bool cancelSystemStart(AppState *state);
@@ -116,7 +116,7 @@ bool cancelSystemStart(AppState *state);
  * is closing. Tells the user in the status text; never queues the launch. */
 bool refuseLaunchForSystemGame(AppState *state);
 bool waitForRomStop(AppState *state, const std::function<void()> &resume);
-void beginRomLoading(AppState *state, const std::wstring &gameIdentity);
+ULONGLONG beginRomLoading(AppState *state, const std::wstring &gameIdentity, ULONGLONG requestedAt = 0);
 void serviceRomLoading(AppState *state);
 void finishRomLoading(AppState *state);
 void stopRuntime(AppState *state);

@@ -8,12 +8,14 @@ void finishRomLoading(AppState *state) {
     state->workspaceWindows.refresh(false);
 }
 
-void beginRomLoading(AppState *state, const std::wstring &gameIdentity) {
-    state->romLoading.begin(GetTickCount64());
-    state->workspaceWindows.refresh(false);
+ULONGLONG beginRomLoading(AppState *state, const std::wstring &gameIdentity, ULONGLONG requestedAt) {
+    state->romLoading.begin(requestedAt ? requestedAt : GetTickCount64());
+    const auto paintedAt = requestedAt ? state->workspaceWindows.beginRomSession(requestedAt) : 0;
+    if (!requestedAt) state->workspaceWindows.refresh(false);
     // The shared display banner is the loading surface on every platform.
     // Keep game identity in the log rather than opening a second progress UI.
     appendStatus(state, L"Loading " + gameIdentity + L"...");
+    return paintedAt;
 }
 
 void serviceRomLoading(AppState *state) {

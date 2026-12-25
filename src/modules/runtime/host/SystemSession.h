@@ -52,6 +52,8 @@ struct SystemLaunch {
     // Optional: true once the caller gave up on this start. A session start
     // polls it while it waits and then stops and releases what it opened.
     std::function<bool()> cancelled;
+    // Monotonic Windows ticks. Zero disables per-launch diagnostics.
+    uint64_t requestedAt = 0, windowPaintedAt = 0;
 };
 
 // One consumer of the module queues, shared by the normal ROM renderer and
@@ -64,6 +66,7 @@ public:
     virtual bool running() const = 0;
     virtual std::wstring stateText(bool *failed = nullptr) const = 0;
     virtual std::wstring diagnostics() const = 0;
+    virtual void presented(uint64_t) {}
     virtual std::wstring shutdownReport() const = 0;
     virtual std::shared_ptr<const DisplaySnapshot> display() const = 0;
     virtual std::shared_ptr<const DisplaySnapshot> secondaryDisplay() const = 0;

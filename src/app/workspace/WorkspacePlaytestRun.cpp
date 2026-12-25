@@ -22,7 +22,7 @@ void stopPlaytest(Context *context, const std::wstring &status) {
 void acknowledgePlaytestSession(Context *context) {
     auto *owner = context->owner;
     owner->lastRuntimeSessionId = owner->runtime->sessionId();
-    owner->runtimeSessionStartedAt = GetTickCount64();
+    if (!owner->runtimeSessionStartedAt) owner->runtimeSessionStartedAt = GetTickCount64();
     owner->secondDisplayAutoShown = false;
     for (auto &item : owner->contexts) {
         item.heldSwitches.clear();

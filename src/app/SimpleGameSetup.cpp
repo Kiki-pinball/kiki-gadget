@@ -64,15 +64,20 @@ void saveSimpleRomOptions(AppState *state) {
     const LRESULT selected = SendMessageW(GetDlgItem(state->window,
                                                      IdSimpleRomMode),
                                           CB_GETCURSEL, 0, 0);
-    state->workbench.romPresentation = selected == 1 ? L"borderless" :
+    const std::wstring mode = selected == 1 ? L"borderless" :
         selected == 2 ? L"fullscreen" :
         selected == 3 ? L"borderless-fullscreen" :
         selected == 4 ? L"specific-size" : L"resizable";
-    state->workbench.romWidth = std::clamp(
+    const auto width = std::clamp(
         _wtoi(controlText(state->window, IdSimpleRomWidth).c_str()), 320, 7680);
-    state->workbench.romHeight = std::clamp(
+    const auto height = std::clamp(
         _wtoi(controlText(state->window, IdSimpleRomHeight).c_str()), 200, 4320);
-    kiki::native::workbench::saveRomPresentation(state->paths, state->workbench);
+    auto &options = state->workbench;
+    if (options.romPresentation == mode && options.romWidth == width && options.romHeight == height) return;
+    options.romPresentation = mode;
+    options.romWidth = width;
+    options.romHeight = height;
+    kiki::native::workbench::saveRomPresentation(state->paths, options);
 }
 
 void runSelectedRomForTinkering(AppState *state, ULONGLONG requestedAt) {
@@ -81,7 +86,6 @@ void runSelectedRomForTinkering(AppState *state, ULONGLONG requestedAt) {
     if (refuseLaunchForSystemGame(state)) return;
     const auto resume = [state, requestedAt] { runSelectedRomForTinkering(state, requestedAt); };
     if (waitForSelectedGamePreparation(state, resume)) return;
-    saveSimpleRomOptions(state);
     const auto *table = selectedSimpleTable(state);
     if (!table) return;
     const auto root = selectedRomRoot(state, *table);
@@ -98,7 +102,7 @@ void runSelectedRomForTinkering(AppState *state, ULONGLONG requestedAt) {
         return;
     }
     if (registration == launch::Registration::Valid) {
-        startSystemRuntime(state, table->title, tableFile);
+        startSystemRuntime(state, table->title, tableFile, requestedAt);
         return;
     }
     const bool runtimeSelected = state->setupSelections.runtimeWasSelected();

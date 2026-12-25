@@ -204,7 +204,7 @@ bool paintDisplayWindow(Context *context, HDC device, const RECT &bounds) {
         if (!target || !view->compose(target, *frame, runtime->displayRates(),
                 secondary ? startup::Banner::Hidden : runtime->startupBanner())) return false;
         if (!BitBlt(device, 0, 0, bounds.right, bounds.bottom, target, 0, 0, SRCCOPY)) return false;
-        if (!secondary) runtime->noteDisplayPainted();
+        if (!secondary) runtime->noteDisplayPainted(frame->sequence);
         return true;
     }
 
@@ -222,7 +222,10 @@ bool paintDisplayWindow(Context *context, HDC device, const RECT &bounds) {
     }
     if (!secondary && running && (!owner->settings || owner->settings->showFps))
         paintRates(target, client, runtime->displayRates(), dpi_scaling::forWindow(context->window), toolTheme(context));
-    return BitBlt(device, 0, 0, bounds.right, bounds.bottom, target, 0, 0, SRCCOPY) != FALSE;
+    if (!BitBlt(device, 0, 0, bounds.right, bounds.bottom, target, 0, 0, SRCCOPY)) return false;
+    if (!secondary && owner->runtimeSessionStartedAt && !owner->firstWindowPaint)
+        owner->firstWindowPaint = GetTickCount64();
+    return true;
 }
 
 }  // namespace kiki::native::workspace

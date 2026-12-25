@@ -135,7 +135,6 @@ bool selectRuntimeForSimpleTable(AppState *state,
                                  const kiki::native::TableEntry &table);
 void saveSimpleRomOptions(AppState *state);
 void runSelectedRomForTinkering(AppState *state, ULONGLONG requestedAt = GetTickCount64());
-void startSystemRuntime(AppState *state);
 void setupSelectedRom(AppState *state);
 void setupSelectedGame(AppState *state);
 void finishManagedVpxSession(AppState *state);

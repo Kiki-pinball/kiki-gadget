@@ -118,7 +118,7 @@ bool RuntimeHost::bindDisplay(bool secondary, DisplayTarget draw) {
         const auto banner = secondary ? startup::Banner::Hidden : startupBanner();
         if (!frame || (painted && frame->sequence == last && banner == previous)) return;
         if (!draw(*frame, secondary ? RuntimeDisplayRates{} : displayRates(), banner)) return;
-        if (!secondary) noteDisplayPainted();
+        if (!secondary) noteDisplayPainted(frame->sequence);
         last = frame->sequence;
         previous = banner;
         painted = true;
@@ -200,7 +200,8 @@ RuntimeDisplayRates RuntimeHost::displayRates() const {
     return meter_.rates;
 }
 
-void RuntimeHost::noteDisplayPainted() {
+void RuntimeHost::noteDisplayPainted(uint64_t sequence) {
+    if (system_) system_->presented(sequence);
     std::lock_guard<std::mutex> guard(displayMutex_);
     ++meter_.painted;
 }

@@ -50,8 +50,7 @@ std::wstring sessionClockText(const Windows::Impl *owner) {
     using session_status::ActiveFrontend;
     ActiveFrontend activeFrontend = ActiveFrontend::None;
     std::uint64_t elapsedSeconds = 0;
-    if (owner && owner->runtime && owner->runtime->running() &&
-        owner->runtimeSessionStartedAt) {
+    if (owner && owner->runtimeSessionStartedAt) {
         activeFrontend = ActiveFrontend::Rom;
         elapsedSeconds =
             (GetTickCount64() - owner->runtimeSessionStartedAt) / 1000;

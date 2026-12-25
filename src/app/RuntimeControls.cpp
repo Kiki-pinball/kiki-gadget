@@ -82,11 +82,9 @@ void syncSecondScreenToggle(AppState *state) {
 }
 
 
-/* Shows the ROM windows and polls quickly while a start is in flight. */
-void showStartingRuntime(AppState *state) {
+/* Refresh the controls once the worker is queued so cancellation is live. */
+void pollStartingRuntime(AppState *state) {
     native::UiStageTiming timing(&state->log, &state->settings);
-    state->workspaceWindows.showRom();
-    timing.mark(L"show-rom");
     refreshRomAction(state);
     usePollTimerInterval(state, 50);
     timing.mark(L"refresh-rom-action");
@@ -95,6 +93,7 @@ void showStartingRuntime(AppState *state) {
 bool cancelSystemStart(AppState *state) {
     if (!state || !state->romStart.busy() || !state->romStartAbort || state->romStartAbort->load()) return false;
     state->romStartAbort->store(true);
+    state->workspaceWindows.endRomSession();
     // The completion then closes the start quietly instead of reporting a failure.
     state->stopAfterRomStart = true;
     appendStatus(state, L"Cancelling the game start...");
@@ -102,17 +101,18 @@ bool cancelSystemStart(AppState *state) {
     return true;
 }
 
-void startSystemRuntime(AppState *state, const std::wstring &title, const std::wstring &tableFile) {
+void startSystemRuntime(AppState *state, const std::wstring &title, const std::wstring &tableFile, ULONGLONG requestedAt) {
     if (!state || state->runtime->stopPending() || state->runtime->running() || state->romStart.busy() ||
         state->vpxSaveSnapshot.busy() || state->vpxLaunchPreparation.busy()) return;
     if (refuseLaunchForSystemGame(state)) return;
+    const auto paintedAt = beginRomLoading(state, title, requestedAt);
     const auto plugin = std::filesystem::path(findVpxExecutable(state)).parent_path() / L"plugins/kiki";
-    beginRomLoading(state, title);
     state->stopAfterRomStart = false;
     auto abort = std::make_shared<std::atomic<bool>>(false);
     state->romStartAbort = abort;
     // The worker resolves the current registration; a missing one throws.
     state->romStart.request([tableFile, plugin, data = state->paths.dataRoot,
+                             requestedAt, paintedAt, debug = state->settings.debugLogs,
                              settings = state->settings, log = &state->log, abort](const auto &cancel) {
         AppState::RomStartResult result;
         result.launch = settings;
@@ -122,6 +122,10 @@ void startSystemRuntime(AppState *state, const std::wstring &title, const std::w
         try {
             kiki::native::SystemLaunch game;
             kiki::table_actions::systemLaunch(data, plugin, tableFile, game, cancelled);
+            if (debug) {
+                game.requestedAt = requestedAt;
+                game.windowPaintedAt = paintedAt;
+            }
             game.cancelled = cancelled;
             result.launch.profileId = game.profile;
             auto host = std::make_unique<kiki::native::RuntimeHost>();
@@ -136,7 +140,7 @@ void startSystemRuntime(AppState *state, const std::wstring &title, const std::w
         } catch (const std::exception &error) { result.error = kiki::native::wide(error.what()); }
         return result;
     });
-    showStartingRuntime(state);
+    pollStartingRuntime(state);
     if (!state->displayOnly) state->workspaceWindows.showPalette();
 }
 
@@ -199,7 +203,8 @@ void startRuntime(AppState *state, ULONGLONG requestedAt) {
     // Present SPIKE's first frame before creating the optional Toolkit.
     state->openToolkitOnDisplay = !state->displayOnly && state->workbench.autoOpenToolkit &&
         !state->workspaceWindows.paletteVisible();
-    showStartingRuntime(state);
+    state->workspaceWindows.beginRomSession(requestedAt);
+    pollStartingRuntime(state);
 }
 
 // The host owns the state lease, DLL, callbacks and run environment. Transfer
@@ -312,6 +317,7 @@ void stopRuntime(AppState *state) {
     if (!state) return;
     if ((state->romStart.busy() || (state->vpxSaveSnapshot.busy() || state->vpxLaunchPreparation.busy()))) {
         state->stopAfterRomStart = true;
+        state->workspaceWindows.endRomSession();
         cancelSystemStart(state);
         return;
     }

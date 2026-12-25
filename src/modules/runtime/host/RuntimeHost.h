@@ -204,7 +204,7 @@ public:
      * machine has one screen. */
     std::shared_ptr<const DisplaySnapshot> secondaryDisplaySnapshot() const;
     RuntimeDisplayRates displayRates() const;
-    void noteDisplayPainted();
+    void noteDisplayPainted(uint64_t sequence);
     bool guestSystemAvailable() const;
     bool insiderConnectedEventsAvailable() const { return api_.readIcEvents; }
     bool guestThreads(std::vector<RuntimeGuestThread> *threads,

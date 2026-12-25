@@ -87,6 +87,17 @@ void Windows::setGameScope(const std::wstring &scope,
     if (playtests->window) reloadPlaytests(playtests);
 }
 
+ULONGLONG Windows::beginRomSession(ULONGLONG requestedAt) {
+    impl_->runtimeSessionStartedAt = requestedAt ? requestedAt : GetTickCount64();
+    impl_->firstWindowPaint = 0;
+    showRom();
+    return impl_->firstWindowPaint;
+}
+
+void Windows::endRomSession() {
+    impl_->runtimeSessionStartedAt = 0;
+}
+
 void Windows::showRom() {
     auto *rom = impl_->context(Kind::Rom);
     if (rom->window && !IsWindowVisible(rom->window))
@@ -95,6 +106,8 @@ void Windows::showRom() {
     if (!window) return;
     if (IsIconic(window)) ShowWindow(window, SW_RESTORE);
     SetForegroundWindow(window);
+    // Complete the loading paint before starting the guest or opening the Toolkit.
+    if (!impl_->firstWindowPaint) RedrawWindow(window, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW);
 }
 
 void Windows::showPalette() {
