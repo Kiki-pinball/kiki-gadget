@@ -115,6 +115,7 @@ bool cancelSystemStart(AppState *state);
  * (its stop starts), still stopping, failed its last shutdown, or the window
  * is closing. Tells the user in the status text; never queues the launch. */
 bool refuseLaunchForSystemGame(AppState *state);
+bool waitForRomStop(AppState *state, const std::function<void()> &resume);
 void beginRomLoading(AppState *state, const std::wstring &gameIdentity);
 void serviceRomLoading(AppState *state);
 void finishRomLoading(AppState *state);

@@ -308,6 +308,7 @@ struct AppState {
         std::wstring id, error;
     };
     kiki::AsyncSnapshot<VpxSaveSnapshotResult> vpxSaveSnapshot;
+    std::function<void()> afterRomStop;
     std::function<void()> afterVpxSaveSnapshot;
     bool closeAfterVpxSaveSnapshot = false;
     kiki::native::table_launch::Preparation vpxLaunchPreparation;

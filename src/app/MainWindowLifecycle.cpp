@@ -217,12 +217,13 @@ void serviceMainWindowTimer(AppState *state, WPARAM wParam) {
             if (state->runtime->stopFailed() && !state->teardownFailed) {
                 state->teardownFailed = true;
                 appendStatus(state, L"The game did not shut down cleanly. Check the runtime log.");
-            } else if (!state->runtime->stopPending() && !state->runtime->stopFailed()) {
-                appendStatus(state, L"Runtime stopped.");
             }
         }
-        const bool stopping = state->runtime->stopPending() || kiki::native::system_retirement::pending() != 0;
+        const auto retiring = kiki::native::system_retirement::snapshot();
+        const bool stopping = state->runtime->stopPending() || retiring.pending != 0;
         if (stopping != state->systemStopping) {
+            if (!stopping && !retiring.failures && !state->teardownFailed)
+                appendStatus(state, L"Runtime stopped.");
             state->systemStopping = stopping;
             refreshRomAction(state);
             if (!stopping && state->closeAfterSystemStop) {

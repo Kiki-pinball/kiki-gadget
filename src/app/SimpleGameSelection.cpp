@@ -481,7 +481,9 @@ bool libraryInventoryCanChange(AppState *state) {
     // table inventory. Leave the completed snapshot queued until they close.
     GUITHREADINFO gui{};
     gui.cbSize = sizeof(gui);
-    if (state->romStart.busy() || (state->vpxSaveSnapshot.busy() || state->vpxLaunchPreparation.busy()) || state->romLoading.active() || state->runtime->running() ||
+    if (state->systemStopping || state->afterRomStop || state->runtime->stopPending() ||
+        state->romStart.busy() || state->vpxSaveSnapshot.busy() || state->vpxLaunchPreparation.busy() ||
+        state->romLoading.active() || state->runtime->running() ||
         state->remoteSession.running() || state->managedVpxProcess || state->vpxLoading ||
         state->checkingNewerTable || state->vpxSetupRunning.load() || !IsWindowEnabled(state->window) ||
         (GetGUIThreadInfo(0, &gui) && (gui.flags & GUI_INMENUMODE))) return false;

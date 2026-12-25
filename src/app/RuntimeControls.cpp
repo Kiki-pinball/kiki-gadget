@@ -200,6 +200,22 @@ void startRuntime(AppState *state, ULONGLONG requestedAt) {
     showStartingRuntime(state);
 }
 
+// The host owns the state lease, DLL, callbacks and run environment. Transfer
+// them together and keep the launch gate closed until destruction finishes.
+static void retireRom(std::unique_ptr<RuntimeHost> runtime) {
+    kiki::native::system_retirement::retireWork(
+        [host = std::shared_ptr<RuntimeHost>(std::move(runtime))]() mutable {
+            host->stop();
+            while (host->stopPending()) {
+                Sleep(50);
+                host->stop();
+            }
+            const bool failed = host->stopFailed();
+            host.reset();
+            return failed ? std::wstring(L"Check the runtime shutdown log.") : std::wstring{};
+        }, true);
+}
+
 void finishRuntimeStart(AppState *state) {
     std::unique_ptr<AppState::RomStartResult> result;
     try { result = state->romStart.take(); }
@@ -210,7 +226,10 @@ void finishRuntimeStart(AppState *state) {
     if (!result) return;
     state->romStartAbort.reset();
     if (state->closeAfterRomStart || state->stopAfterRomStart) {
+        if (result->runtime && !result->systemModule)
+            retireRom(std::move(result->runtime));
         result.reset();
+        state->systemStopping = kiki::native::system_retirement::pending() != 0;
         finishRomLoading(state);
         state->workspaceWindows.closeAll();
         setRunningUi(state, false);
@@ -302,24 +321,28 @@ void stopRuntime(AppState *state) {
         state->tappedSwitch.clear();
     }
     state->pendingAudioStatus = false;
-    state->runtime->stop();
     state->wasRunning = false;
+    // Release every window and its display target before handing off the host.
     state->workspaceWindows.closeAll();
+    if (state->runtime->hostsSpike()) {
+        auto previous = std::move(state->runtime);
+        state->runtime = std::make_unique<RuntimeHost>();
+        state->workspaceWindows.setRuntime(state->runtime.get());
+        retireRom(std::move(previous));
+    } else {
+        state->runtime->stop();
+    }
+    state->systemStopping = state->runtime->stopPending() || kiki::native::system_retirement::pending();
     usePollTimerIntervalAppropriateForVisibleWork(state);
-    // A machine stopping in the background keeps the poll fast until it is done.
-    if (state->runtime->stopPending() || kiki::native::system_retirement::pending())
-        usePollTimerInterval(state, 50);
     syncToolkitToggle(state);
     syncSecondScreenToggle(state);
     setRunningUi(state, false);
-    if (state->runtime->stopPending()) {
-        state->systemStopping = true;
-        refreshRomAction(state);
+    if (state->systemStopping) {
         appendStatus(state, L"Waiting for the game to finish stopping.");
     } else if (state->runtime->stopFailed()) {
         state->teardownFailed = true;
         appendStatus(state, L"The game did not shut down cleanly. Check the runtime log.");
-    } else if (!kiki::native::system_retirement::pending()) appendStatus(state, L"Runtime stopped.");
+    } else appendStatus(state, L"Runtime stopped.");
 }
 
 void tapSwitch(AppState *state) {

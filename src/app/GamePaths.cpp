@@ -333,8 +333,31 @@ std::wstring synchronizeSelectedGameState(AppState *state, GameStateUse use) {
     return {};
 }
 
+// Retire the ROM before any preparation can try to open its save directory.
+// Resume the original action only if it still refers to the same launch.
+bool waitForRomStop(AppState *state, const std::function<void()> &resume) {
+    if (!state->runtime->hostsSpike()) return false;
+    const auto target = [state] {
+        const auto *table = selectedSimpleTable(state);
+        return table ? gamePreparationIdentity({table->directory, table->profileId,
+            selectedTableFile(state, *table), selectedRomRoot(state, *table)}) : std::wstring();
+    };
+    const auto key = target();
+    if (key.empty()) return false;
+    const bool editor = state->workbench.vpxEditorLaunch;
+    const bool protect = state->workbench.protectEditorRomSaves;
+    stopRuntime(state);
+    if (!state->systemStopping) return refuseLaunchForSystemGame(state);
+    state->afterRomStop = [state, target, key, editor, protect, resume] {
+        if (target() == key && editor == state->workbench.vpxEditorLaunch &&
+            protect == state->workbench.protectEditorRomSaves) resume();
+    };
+    return true;
+}
+
 bool waitForSelectedGamePreparation(AppState *state, std::function<void()> continuation) {
     if (!state) return false;
+    if (waitForRomStop(state, continuation)) return true;
     // An action is an explicit retry, unlike the selection refresh performed
     // after every completion. Failed attempts must never resume a launch.
     if (!state->gamePreparationStatus.loading() && !state->gamePreparationStatus.error().empty())
@@ -354,6 +377,12 @@ void finishSelectedGamePreparation(AppState *state) {
     // foreground picker/menu, never from its nested modal message loop.
     if (!IsWindowEnabled(state->window) ||
         (GetGUIThreadInfo(0, &gui) && (gui.flags & GUI_INMENUMODE))) return;
+    if (state->afterRomStop && !state->systemStopping) {
+        auto resume = std::move(state->afterRomStop);
+        state->afterRomStop = {};
+        if (!state->closeAccepted && !state->closeDeadline && !state->teardownFailed) resume();
+        return;
+    }
     const auto resumeLaunch = [state] {
         auto continuation = std::move(state->selectedGamePreparationContinuation);
         state->selectedGamePreparationContinuation = {};

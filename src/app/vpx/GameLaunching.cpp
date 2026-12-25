@@ -411,7 +411,6 @@ void launchSelectedTableDirectly(AppState *state) {
             L"Direct launch is unavailable", MB_OK | MB_ICONWARNING);
         return;
     }
-    if (state->runtime->running()) stopRuntime(state);
     if (table->integration == TableIntegration::Kiki &&
         kiki::native::save_snapshots::supported(selectedTableProfileId(state,*table))) {
         std::wstring error;
@@ -605,6 +604,7 @@ bool refuseLaunchForSystemGame(AppState *state) {
     namespace retirement = kiki::native::system_retirement;
     // Read now, not from the copy the poll keeps: a shutdown may have just
     // finished, cleanly or not.
+    if (state->afterRomStop) return true;
     const auto retiring = retirement::snapshot();
     // Ownership, not running(): a faulted session still holds its saves until retired.
     switch (gate::decide(gate::observe(state->runtime->hostsSystem(), retiring.pending,
@@ -674,7 +674,7 @@ void launchSelectedTable(AppState *state) {
             explainTableRetry(state, L"Select a matching VPX installation in Setup.");
             return;
         }
-        if (state->runtime->running()) stopRuntime(state);
+        if (waitForRomStop(state, [state] { launchSelectedTable(state); })) return;
         launchPreparedTable(state, *table, tableFile, executable,
                             state->workbench.vpxEditorLaunch, registeredProfile, true);
         return;
@@ -841,7 +841,6 @@ void launchSelectedTable(AppState *state) {
         kiki::native::saveLaunchSettings(state->paths, state->settings,
                                          nullptr);
     }
-    if (state->runtime->running()) stopRuntime(state);
     const auto launchPrepared = [state, tableCopy = *table, tableFile, vpx, editorLaunch, resolvedProfile] {
         launchPreparedTable(state, tableCopy, tableFile, vpx, editorLaunch, resolvedProfile);
     };

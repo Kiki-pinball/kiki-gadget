@@ -36,7 +36,7 @@ void usePollTimerIntervalAppropriateForVisibleWork(AppState *state) {
         state->tableIntegrationScan.busy() || state->selectedGamePreparation.busy() ||
         state->tableAvailabilityCheck.busy() ||
         state->dashboardArtwork.busy()) { usePollTimerInterval(state, 100); return; }
-    if (state->workspaceWindows.anyVisible()) {
+    if (state->systemStopping || state->workspaceWindows.anyVisible()) {
         usePollTimerInterval(state, 50);
         return;
     }

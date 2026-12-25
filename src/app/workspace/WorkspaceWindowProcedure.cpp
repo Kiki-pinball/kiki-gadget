@@ -222,8 +222,10 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wParam,
                 return 0;
             }
             return DefWindowProcW(window, message, wParam, lParam);
-        case WM_CLOSE:
-            context->owner->savePlacement(context);
+        case WM_CLOSE: {
+            const auto started = GetTickCount64();
+            // ROM close posts a session stop. closeAll saves its placement once.
+            if (context->kind != Kind::Rom) context->owner->savePlacement(context);
             if (context->kind == Kind::Switches || usesNativeFrame(context->kind))
                 releaseRequestedSwitches(context);
             if (context->kind == Kind::Playtests && (context->playtestAwaitingRom ||
@@ -234,7 +236,11 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wParam,
             if (context->kind == Kind::Rom)
                 PostMessageW(context->owner->mainWindow,
                              kRomWindowClosedMessage, 0, 0);
+            const auto elapsed = GetTickCount64() - started;
+            if (elapsed >= 100)
+                context->owner->logLine(L"window close elapsed_ms=" + std::to_wstring(elapsed));
             return 0;
+        }
         case WM_DESTROY:
             detachDisplayWindow(context);
             context->romControls = false;

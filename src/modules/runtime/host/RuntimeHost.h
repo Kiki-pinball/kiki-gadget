@@ -106,7 +106,8 @@ public:
         int32_t supported = 0;
         return runtime_ && api_.getCheckpointSupport && !api_.getCheckpointSupport(runtime_, &supported) && supported;
     }
-    bool scenarioEvidenceAvailable() const { return runtime_ != nullptr; }
+    bool hostsSpike() const { return runtime_ != nullptr; }
+    bool scenarioEvidenceAvailable() const { return hostsSpike(); }
     bool qrScanAvailable() const { return runtime_ && api_.queueQrScan; }
     void stop();
     bool running() const;
