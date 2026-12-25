@@ -6,6 +6,32 @@
 
 namespace kiki::native {
 
+// Older SDKs expose only the original lamp inventory. Direct strips are
+// independent of that inventory and must never be indexed by manual lamp ID.
+template<class Api, size_t N>
+static int32_t sampleStrip(const Api &api, RuntimeDevice *runtime, unsigned chain,
+                        std::array<std::uint8_t, N> &levels) {
+    if constexpr (requires { api.readBridgeStrip; }) {
+        kiki_bridge_strip_t info{};
+        info.struct_size = sizeof(info);
+        std::array<uint16_t, KIKI_BRIDGE_STRIP_CHANNELS> raw;
+        if (!api.readBridgeStrip) return KIKI_STATUS_UNSUPPORTED_GUEST;
+        const auto status = api.readBridgeStrip(runtime, chain, raw.data(), raw.size(), &info);
+        if (status != KIKI_STATUS_OK) return status;
+        if (info.mode != KIKI_BRIDGE_STRIP_LOCAL || info.channel_count != N)
+            return KIKI_STATUS_INVALID_STATE;
+        for (size_t i = 0; i < N; ++i) levels[i] = static_cast<std::uint8_t>(raw[i] >> 8);
+        return KIKI_STATUS_OK;
+    }
+    return KIKI_STATUS_UNSUPPORTED_GUEST;
+}
+
+RuntimeHost::ExpressionStrips RuntimeHost::expressionStrips() {
+    std::lock_guard lock(deviceSnapshotMutex_);
+    if (!strips_.unsupported) stripsRequested_ = true;
+    return strips_;
+}
+
 bool RuntimeHost::startOutputAcquisition(std::wstring *error) {
     stopOutputAcquisition();
     if (!running()) {
@@ -85,6 +111,16 @@ bool RuntimeHost::startOutputAcquisition(std::wstring *error) {
                         startupTiming_->sample(rc, d, displaySnapshot().get());
                     }
                     acquireDisplayText();
+                    if (stripsRequested_.exchange(false)) {
+                        ExpressionStrips nextStrips;
+                        const auto status = sampleStrip(api_, runtime_, 0, nextStrips.speakers);
+                        nextStrips.unsupported = status == KIKI_STATUS_UNSUPPORTED_GUEST;
+                        nextStrips.speakersLive = status == KIKI_STATUS_OK;
+                        nextStrips.cabinetLive = !nextStrips.unsupported &&
+                            sampleStrip(api_, runtime_, 2, nextStrips.cabinet) == KIKI_STATUS_OK;
+                        std::lock_guard lock(deviceSnapshotMutex_);
+                        strips_ = nextStrips;
+                    }
                     if (GetTickCount64() >= deviceSnapshotRequestedUntil_.load()) continue;
                     auto sample = std::make_shared<RuntimeObservedDeviceSnapshot>();
                     sample->profile = profileId_;
@@ -122,6 +158,8 @@ void RuntimeHost::stopOutputAcquisition() {
     {
         std::lock_guard lock(deviceSnapshotMutex_);
         observedDevices_.reset();
+        stripsRequested_ = false;
+        strips_ = {};
     }
     if (outputTimer_) {
         CancelWaitableTimer(outputTimer_);

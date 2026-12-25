@@ -14,7 +14,7 @@
 #endif
 
 #include "WorkspaceWindowIds.h"
-#include "core/AsyncSnapshot.h"
+#include "modules/workspace/presentation/ExpressionLighting.h"
 #include "DiagnosticsHost.h"
 #include "modules/diagnostics/switch_history/SwitchHistoryWindow.h"
 #include "modules/diagnostics/performance/PerformanceWindow.h"
@@ -92,10 +92,7 @@ struct Windows::Impl : DiagnosticsHost {
     std::wstring gameTitle = L"No table selected";
     std::wstring runtimeIdentity;
     std::wstring lastPalette;
-    bool spikeGame = false;
-    bool expressionRequested = false;
-    struct ExpressionResult { bool available; ULONGLONG elapsed; };
-    kiki::AsyncSnapshot<ExpressionResult> expressionLookup;
+    const expression::Panel *expressionPanel = nullptr;
     std::wstring runInVpxLabel;
     bool runInVpxEnabled = false;
     std::uint64_t lastRemoteSequence = 0, lastAttachment = 0;
@@ -142,6 +139,8 @@ struct Windows::Impl : DiagnosticsHost {
         bool showingSwitchPlayfield = false;
         std::wstring selectedMarker;
         int bloomPercent = 20;
+        expression::Frame expressionFrame;
+        int selectedPixel = -1;
         ULONGLONG lastLampPoll = 0;
         std::vector<remote::DeviceState> lampRows;
         int deviceView = 0;

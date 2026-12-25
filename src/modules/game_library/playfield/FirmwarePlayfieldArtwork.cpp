@@ -308,17 +308,4 @@ int topperOverlayIndex(const Layout &layout) {
     return -1;
 }
 
-int expressionOverlayIndex(const Layout &layout) {
-    // The firmware labels its speaker-light test image
-    // "System/TestMode/spike_<n>_speaker_panel..." on every LE that carries
-    // speaker rings; a cabinet-rail surface is expected to say "expression".
-    for (size_t index = 0; index < layout.overlays.size(); ++index) {
-        const std::wstring image = lower(layout.overlays[index].image);
-        if (image.find(L"speaker_panel") != std::wstring::npos ||
-            image.find(L"expression") != std::wstring::npos)
-            return static_cast<int>(index);
-    }
-    return -1;
-}
-
 }  // namespace kiki::game_library::playfield

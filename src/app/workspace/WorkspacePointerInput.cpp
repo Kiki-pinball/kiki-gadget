@@ -1,4 +1,5 @@
 #include "WorkspaceWindowOperations.h"
+#include "modules/workspace/presentation/LightView.h"
 
 namespace kiki::native::workspace {
 
@@ -48,7 +49,13 @@ bool handleWorkspacePointerDown(Context *context, LPARAM lParam) {
         }
         return true;
     }
-    if (context->kind == Kind::Lights || context->kind == Kind::Expression) {
+    if (context->kind == Kind::Expression && context->owner->expressionPanel) {
+        context->selectedPixel = light_view::expressionHit(playfieldCanvas(context),
+            *context->owner->expressionPanel, GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
+        InvalidateRect(window, nullptr, FALSE);
+        return true;
+    }
+    if (context->kind == Kind::Lights) {
         const std::vector<remote::DeviceState> &lamps =
             context->lampRows;
         const RECT canvas = playfieldCanvas(context);

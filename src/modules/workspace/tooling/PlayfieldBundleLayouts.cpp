@@ -152,11 +152,4 @@ std::optional<std::string> playfieldArtworkForProfile(
     return Store(&provider, L"").artworkBytes(model, 0);
 }
 
-std::optional<std::string> overlayArtworkForProfile(
-    const Provider &provider, std::wstring_view profileId, int overlayIndex) {
-    const std::string model = modelForProfile(profileId);
-    if (model.empty() || overlayIndex < 0) return std::nullopt;
-    return Store(&provider, L"").artworkBytes(model, overlayIndex);
-}
-
 }  // namespace kiki::native::playfield_bundles

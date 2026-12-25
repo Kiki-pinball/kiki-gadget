@@ -1,5 +1,4 @@
 #include "WorkspaceWindowOperations.h"
-#include "modules/game_library/playfield/PlayfieldLayoutSerialization.h"
 #include "modules/diagnostics/led_replay/LedReplay.h"
 #include "modules/workspace/tooling/PlayfieldBundleLayouts.h"
 #include "platform/windows/GdiplusImageFromBytes.h"
@@ -41,59 +40,20 @@ RECT playfieldCanvas(Context *context) {
     return {x, y, x + width, y + height};
 }
 
-static bool gameHasExpressionLighting(const LayoutSource &source, const std::wstring &profile,
-                                      const std::wstring &directory, const std::wstring &title,
-                                      const std::atomic<bool> &cancel) {
-    playfield::Layout layout;
-    std::wstring ignored;
-    const auto model = pb::modelForProfile(profile);
-    if (!model.empty() && !cancel.load()) {
-        // Only the overlay images determine availability. Skip inventory and
-        // source metadata until a tool needs a fully mapped playfield.
-        std::string bytes;
-        if (source.open()->read(model, "layout.json", &bytes))
-            return playfield::loadLayoutText(bytes, &layout, &ignored) &&
-                   playfield::expressionOverlayIndex(layout) >= 0;
-    }
-    if (!cancel.load() && !directory.empty()) {
-        std::wstring path;
-        if (!playfield::loadForTable(directory, &layout, &path, &ignored)) return false;
-        if (!path.empty()) return playfield::expressionOverlayIndex(layout) >= 0;
-    }
-    return !cancel.load() && playfield::loadBuiltInForTable(title, &layout, nullptr, &ignored) &&
-           playfield::expressionOverlayIndex(layout) >= 0;
-}
-
 void updatePaletteGame(Context *context) {
     auto *owner = context->owner;
     SetWindowTextW(GetDlgItem(context->window, IdPaletteGame), owner->gameTitle.c_str());
-    if (!owner->expressionRequested)
-        ShowWindow(GetDlgItem(context->window, IdPaletteExpression), SW_HIDE);
+    ShowWindow(GetDlgItem(context->window, IdPaletteExpression), owner->expressionPanel ? SW_SHOWNA : SW_HIDE);
     layout(context);
-    if (!owner->spikeGame || owner->expressionRequested) return;
-    owner->expressionRequested = true;
-    owner->expressionLookup.request([source = LayoutSource(*owner), profile = owner->playfieldSettings.profileId,
-                                     directory = owner->tableDirectory, title = owner->gameTitle,
-                                     debug = owner->launchSettings && owner->launchSettings->debugLogs](const auto &cancel) {
-        const auto started = debug ? GetTickCount64() : 0;
-        const bool available = gameHasExpressionLighting(source, profile, directory, title, cancel);
-        return Windows::Impl::ExpressionResult{available, debug ? GetTickCount64() - started : 0};
-    });
 }
 
 void loadPlayfield(Context *context) {
-    if (!context || (!usesPlayfieldView(context->kind) &&
-                     context->kind != Kind::Topper &&
-                     context->kind != Kind::Expression)) return;
+    if (!context || (!usesPlayfieldView(context->kind) && context->kind != Kind::Topper)) return;
     context->playfieldLayout = {};
     context->playfieldSource.clear();
     context->playfieldError.clear();
     context->playfieldImage.reset();
     context->selectedMarker.clear();
-    if (context->kind == Kind::Expression && !context->owner->spikeGame) {
-        ShowWindow(context->window, SW_HIDE);
-        return;
-    }
     // A model's playfield bundle comes first: every bundled game gets its
     // layout this way, keyed by the running profile. The title lookup
     // below covers a selection without a profile.
@@ -205,50 +165,7 @@ void loadPlayfield(Context *context) {
         if (context->window) InvalidateRect(context->window, nullptr, FALSE);
         return;
     }
-    if (context->kind == Kind::Expression) {
-        const int expression = playfield::expressionOverlayIndex(
-            context->playfieldLayout);
-        if (expression < 0) {
-            if (context->playfieldError.empty())
-                context->playfieldError =
-                    L"This game's layout has no expression-lighting surface.";
-            if (context->window)
-                InvalidateRect(context->window, nullptr, FALSE);
-            return;
-        }
-        const playfield::Overlay &overlay =
-            context->playfieldLayout.overlays[static_cast<size_t>(expression)];
-        context->playfieldLayout.lamps = overlay.lamps;
-        context->playfieldLayout.lampPlacements = overlay.lampPlacements;
-        context->playfieldLayout.switches = overlay.switches;
-        context->playfieldLayout.drivers = overlay.drivers;
-        context->playfieldLayout.servos = overlay.servos;
-        context->playfieldLayout.motors = overlay.motors;
-        // The bundle's own copy of the surface first; a game without a
-        // bundle shows its extracted service-menu image.
-        if (fromBundle) {
-            const auto provider = bundleProviderForViews(context);
-            if (const auto bytes = pb::overlayArtworkForProfile(
-                    *provider, context->owner->playfieldSettings.profileId,
-                    expression))
-                context->playfieldImage = gdiplusImageFromBytes(*bytes);
-        }
-        if (!context->playfieldImage &&
-            !context->owner->playfieldSettings.profileId.empty()) {
-            const std::wstring image = playfield::firmwareArtworkPath(
-                context->owner->playfieldSettings.gamePath, overlay.image);
-            if (regularFile(image)) {
-                auto loaded = std::make_unique<Gdiplus::Image>(image.c_str(), FALSE);
-                if (loaded->GetLastStatus() == Gdiplus::Ok)
-                    context->playfieldImage = std::move(loaded);
-                else
-                    context->playfieldError =
-                        L"The expression-lighting artwork could not be decoded.";
-            }
-        }
-        if (context->window) InvalidateRect(context->window, nullptr, FALSE);
-        return;
-    }
+
     if (fromBundle) {
         const auto provider = bundleProviderForViews(context);
         if (const auto bytes = pb::playfieldArtworkForProfile(

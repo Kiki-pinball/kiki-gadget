@@ -68,9 +68,7 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wParam,
                 // press rule needs the window that was in front before it.
                 if (context->kind == Kind::Palette)
                     context->owner->activatedFrom = reinterpret_cast<HWND>(lParam);
-                if (usesPlayfieldView(context->kind) ||
-                    context->kind == Kind::Topper ||
-                    context->kind == Kind::Expression)
+                if (usesPlayfieldView(context->kind) || context->kind == Kind::Topper)
                     loadPlayfield(context);
                 if (context->kind == Kind::Topper) refreshTopperRuntimeControls(context);
             }

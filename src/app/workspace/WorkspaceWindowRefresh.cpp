@@ -159,18 +159,6 @@ void Windows::refresh(bool displayChanged) {
             if (context.kind == Kind::Palette) {
                 setTextIfChanged(GetDlgItem(context.window, IdPaletteGame), impl_->gameTitle.c_str());
                 bool relayout = updatePaletteSession(&context);
-                try {
-                    if (const auto result = impl_->expressionLookup.take()) {
-                        if (result->elapsed >= 100 && impl_->launchSettings && impl_->launchSettings->debugLogs)
-                            impl_->logLine(L"Expression layout worker elapsed_ms=" + std::to_wstring(result->elapsed));
-                        if (result->available) {
-                            ShowWindow(GetDlgItem(context.window, IdPaletteExpression), SW_SHOWNA);
-                            relayout = true;
-                        }
-                    }
-                } catch (const std::exception &) {
-                    impl_->logLine(L"Could not read the Expression Lighting layout.");
-                }
                 const bool romRunning =
                     impl_->runtime && impl_->runtime->running();
                 HWND topperTest = GetDlgItem(context.window, IdPaletteTopper);
@@ -218,14 +206,13 @@ void Windows::refresh(bool displayChanged) {
                         InvalidateRect(context.window, nullptr, FALSE);
                     }
                 }
-            } else if (context.kind == Kind::Expression) {
-                const ULONGLONG now = GetTickCount64();
-                if (remoteChanged || now - context.lastLampPoll >= 100) {
+            } else if (context.kind == Kind::Expression && impl_->expressionPanel) {
+                const auto now = GetTickCount64();
+                if (!IsIconic(context.window) && (remoteChanged || now - context.lastLampPoll >= 50)) {
                     context.lastLampPoll = now;
-                    std::vector<remote::DeviceState> next =
-                        liveTopperLamps(&context);
-                    if (!sameDeviceRows(context.lampRows, next)) {
-                        context.lampRows = std::move(next);
+                    const auto frame = expressionFrame(impl_.get(), remoteState);
+                    if (context.expressionFrame != frame) {
+                        context.expressionFrame = frame;
                         InvalidateRect(context.window, nullptr, FALSE);
                     }
                 }

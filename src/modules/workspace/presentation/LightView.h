@@ -11,10 +11,16 @@
 #include <gdiplus.h>
 
 #include "modules/game_library/playfield/PlayfieldLayout.h"
+#include "ExpressionLighting.h"
 #include <string>
 #include <vector>
 
 namespace kiki::native::light_view {
+
+int expressionHit(const RECT &canvas, const expression::Panel &panel, int x, int y);
+void paintExpression(HDC device, const RECT &canvas, const expression::Panel &panel,
+                     const expression::Frame &frame, int selected, double scale, int bloomPercent,
+                     COLORREF text, COLORREF muted);
 
 struct Lamp {
     std::wstring id;

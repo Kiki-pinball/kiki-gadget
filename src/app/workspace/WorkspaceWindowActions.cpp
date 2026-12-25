@@ -28,16 +28,14 @@ void Windows::setGameScope(const std::wstring &scope,
                            const std::wstring &runtimeIdentity,
                            const LaunchSettings &gameSettings,
                            const std::wstring &tableFile,
-                           std::function<PlayfieldSources()> playfieldSources,
-                           bool spikeGame) {
+                           std::function<PlayfieldSources()> playfieldSources) {
     impl_->topperTable = tableFile;
     impl_->playfieldSources = std::move(playfieldSources);
     const std::wstring nextScope = scope.empty() ? L"global" : scope;
     const std::wstring nextTitle = title.empty() ? L"No table selected" : title;
     const auto &previous = impl_->playfieldSettings;
     const bool sourceChanged = impl_->scope != nextScope || impl_->runtimeIdentity != runtimeIdentity ||
-        impl_->tableDirectory != tableDirectory || previous.profileId != gameSettings.profileId ||
-        impl_->spikeGame != spikeGame;
+        impl_->tableDirectory != tableDirectory || previous.profileId != gameSettings.profileId;
     if (!sourceChanged && impl_->gameTitle == nextTitle &&
         previous.gamePath == gameSettings.gamePath &&
         previous.sysrootPath == gameSettings.sysrootPath && previous.statePath == gameSettings.statePath &&
@@ -50,9 +48,12 @@ void Windows::setGameScope(const std::wstring &scope,
         return;
     }
     if (sourceChanged) {
-        impl_->spikeGame = spikeGame;
-        impl_->expressionLookup.cancel();
-        impl_->expressionRequested = false;
+        impl_->expressionPanel = expression::panelFor(gameSettings.profileId);
+        auto *lights = impl_->context(Kind::Expression);
+        lights->expressionFrame = {};
+        lights->selectedPixel = -1;
+        lights->lastLampPoll = 0;
+        if (!impl_->expressionPanel && lights->window) ShowWindow(lights->window, SW_HIDE);
         // Release using the old scope, even when the table name did not change.
         releaseSwitches();
         impl_->context(Kind::Switches)->switchBindings.clear();
@@ -73,7 +74,7 @@ void Windows::setGameScope(const std::wstring &scope,
     // A library click must not read layouts, load the decoder and decode four
     // full playfield images for tools the user has never opened. Creation or
     // activation loads the current scope when a hidden tool is next needed.
-    for (const auto kind : {Kind::Lights, Kind::Topper, Kind::Expression,
+    for (const auto kind : {Kind::Lights, Kind::Topper,
                             Kind::Switches, Kind::Mechanisms}) {
         auto *context = impl_->context(kind);
         if (context->window && IsWindowVisible(context->window)) loadPlayfield(context);
@@ -156,7 +157,7 @@ void Windows::showTool(ToolWindow window) {
         return;
     }
     if (window == ToolWindow::Expression) {
-        impl_->show(Kind::Expression);
+        if (impl_->expressionPanel) impl_->show(Kind::Expression);
         return;
     }
 
@@ -202,7 +203,7 @@ void toggleTool(Windows::Impl *owner, ToolWindow window) {
         return;
     }
     if (window == ToolWindow::Expression) {
-        owner->toggle(Kind::Expression);
+        if (owner->expressionPanel) owner->toggle(Kind::Expression);
         return;
     }
 

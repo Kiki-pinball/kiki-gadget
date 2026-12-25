@@ -44,9 +44,5 @@ bool loadLayoutForProfile(const Provider &provider, std::wstring_view profileId,
 // the bundle carries it.
 std::optional<std::string> playfieldArtworkForProfile(
     const Provider &provider, std::wstring_view profileId);
-// The bundle's artwork for one overlay of the layout, by its index in the
-// layout's overlay order, when the bundle carries it.
-std::optional<std::string> overlayArtworkForProfile(
-    const Provider &provider, std::wstring_view profileId, int overlayIndex);
 
 }  // namespace kiki::native::playfield_bundles

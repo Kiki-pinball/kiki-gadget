@@ -11,6 +11,22 @@ void paintLights(Context *context, HDC device, const RECT &client,
         const int margin = scaled(context->window, 14);
         const RECT canvas = playfieldCanvas(context);
         ui_style::toolPanel(context->window, device, canvas, theme, theme.well);
+        SetTextColor(device, theme.muted);
+        wchar_t bloomLabel[32]{};
+        swprintf_s(bloomLabel, L"BLOOM  %d%%", context->bloomPercent);
+        RECT bloomText{margin,
+                       client.bottom - margin - scaled(context->window, 32),
+                       margin + scaled(context->window, 94),
+                       client.bottom - margin};
+        DrawTextW(device, bloomLabel, -1, &bloomText,
+                  DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        if (context->kind == Kind::Expression) {
+            if (const auto *panel = context->owner->expressionPanel)
+                light_view::paintExpression(device, canvas, *panel, context->expressionFrame,
+                    context->selectedPixel, scaled(context->window, 100) / 100.0,
+                    context->bloomPercent, theme.text, theme.muted);
+            return;
+        }
         const auto &lamps = context->lampRows;
         std::vector<light_view::Lamp> view;
         view.reserve(lamps.size());
@@ -30,34 +46,6 @@ void paintLights(Context *context, HDC device, const RECT &client,
             std::wstring selectedLabel = context->selectedMarker;
             if (selectedLamp != lamps.end() && !selectedLamp->name.empty())
                 selectedLabel += L"  \u00b7  " + selectedLamp->name;
-            // An RGB package shows its three live channel levels; the
-            // members share the selected channel's marker position.
-            if (context->kind == Kind::Expression && selectedLamp != lamps.end()) {
-                const auto at = context->playfieldLayout.lamps.find(
-                    context->selectedMarker);
-                if (at != context->playfieldLayout.lamps.end()) {
-                    int levels[3] = {-1, -1, -1};
-                    for (const auto &lamp : lamps) {
-                        const std::wstring kind = upper(lamp.kind);
-                        const int channel = kind == L"RGB_R" ? 0 :
-                                            kind == L"RGB_G" ? 1 :
-                                            kind == L"RGB_B" ? 2 : -1;
-                        if (channel < 0) continue;
-                        const auto here = context->playfieldLayout.lamps.find(
-                            markerKey(lamp));
-                        if (here == context->playfieldLayout.lamps.end() ||
-                            std::abs(here->second.x - at->second.x) > 0.000001 ||
-                            std::abs(here->second.y - at->second.y) > 0.000001)
-                            continue;
-                        levels[channel] = static_cast<int>(lamp.value);
-                    }
-                    if (levels[0] >= 0 || levels[1] >= 0 || levels[2] >= 0)
-                        selectedLabel += L"  \u00b7  R " +
-                            std::to_wstring(std::max(levels[0], 0)) + L"  G " +
-                            std::to_wstring(std::max(levels[1], 0)) + L"  B " +
-                            std::to_wstring(std::max(levels[2], 0));
-                }
-            }
             RECT label{canvas.left + scaled(context->window, 10),
                        canvas.bottom - scaled(context->window, 42),
                        std::min<LONG>(canvas.right - scaled(context->window, 10),
@@ -85,14 +73,10 @@ void paintLights(Context *context, HDC device, const RECT &client,
         else if (context->owner->tableDirectory.empty())
             message = context->kind == Kind::Topper
                 ? L"Choose a game to look for topper artwork."
-                : context->kind == Kind::Expression
-                ? L"Choose a game to look for its expression lighting."
                 : L"Choose a table to load its playfield metadata.";
         else if (!context->playfieldImage)
             message = context->kind == Kind::Topper
                 ? L"Topper artwork was not found; live lamps still use the firmware layout."
-                : context->kind == Kind::Expression
-                ? L"Expression-lighting artwork was not found; live lamps still use the firmware layout."
                 : L"Add kiki\\playfield.png; unplaced lamps remain in the staging rail.";
         else if (context->playfieldSource.empty())
             message = L"No playfield.json yet. Choose Edit layout, drag lamps, then Save layout.";
@@ -100,14 +84,6 @@ void paintLights(Context *context, HDC device, const RECT &client,
             DrawTextW(device, message.c_str(), -1, &status,
                       DT_RIGHT | DT_VCENTER | DT_SINGLELINE |
                           DT_END_ELLIPSIS | DT_NOPREFIX);
-        wchar_t bloomLabel[32]{};
-        swprintf_s(bloomLabel, L"BLOOM  %d%%", context->bloomPercent);
-        RECT bloomText{margin,
-                       client.bottom - margin - scaled(context->window, 32),
-                       margin + scaled(context->window, 94),
-                       client.bottom - margin};
-        DrawTextW(device, bloomLabel, -1, &bloomText,
-                  DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
         if (context->kind == Kind::Topper) {
             std::wstring motion = L"Slot 13 servo state unavailable";
             if (!context->deviceRows.empty()) {
@@ -135,10 +111,6 @@ void paintLights(Context *context, HDC device, const RECT &client,
                 ? (remoteState.connected
                     ? L"The attached game has not reported topper lamps yet."
                     : L"Run the selected game or attach to VPX for live topper lamps.")
-                : context->kind == Kind::Expression
-                ? (remoteState.connected
-                    ? L"The attached game has not reported expression lamps yet."
-                    : L"Run the selected game or attach to VPX for live expression lighting.")
                 : (remoteState.connected
                     ? L"The attached game has not reported any lamps yet."
                     : L"Run a ROM or attach to VPX to overlay live lamps.");

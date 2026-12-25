@@ -40,6 +40,53 @@ std::vector<remote::DeviceState> liveLamps(Context *context) {
     return result;
 }
 
+expression::Frame expressionFrame(Windows::Impl *owner, const remote::Snapshot &attached) {
+    const auto &panel = *owner->expressionPanel;
+    auto *runtime = owner->runtime;
+    std::array<std::uint8_t, 1024> levels{};
+    if (attached.connected) {
+        // VPX publishes manual lamps, not the separate bridge chains.
+        if (expression::panelFor(attached.profile) != &panel) return {};
+        if (panel.direct) {
+            expression::Frame frame;
+            frame.source = expression::Frame::Source::RemoteWithoutStrips;
+            return frame;
+        }
+        bool speakers = false, rails = false;
+        for (const auto &lamp : attached.lamps) {
+            wchar_t *end = nullptr;
+            const auto id = std::wcstoul(lamp.manualId.c_str(), &end, 10);
+            if (!id || *end || id >= levels.size()) continue;
+            if (id >= panel.speakers && id < panel.speakers + 69) speakers = true;
+            else if (panel.rails && id >= panel.rails && id < panel.rails + 288) rails = true;
+            else continue;
+            levels[id] = static_cast<std::uint8_t>(std::clamp(lamp.value, 0.0, 255.0));
+        }
+        auto frame = expression::fromLamps(panel, levels);
+        frame.speakersLive = speakers;
+        frame.railsLive = rails;
+        return frame;
+    }
+    if (!runtime || !runtime->observedRunning() ||
+        expression::panelFor(runtime->profileId()) != &panel) return {};
+    if (!panel.direct)
+        return runtime->copyLampLevels(levels) ? expression::fromLamps(panel, levels) : expression::Frame{};
+
+    // Bridge strip packages use green, red, blue channel order.
+    const auto strips = runtime->expressionStrips();
+    expression::Frame frame;
+    const auto unpack = [](const auto &channels, auto &pixels) {
+        for (size_t i = 0; i < channels.size(); i += 3)
+            pixels[i/3] = expression::rgb(channels[i+1], channels[i], channels[i+2]);
+    };
+    if (strips.unsupported) frame.source = expression::Frame::Source::Unavailable;
+    frame.speakersLive = strips.speakersLive;
+    frame.railsLive = strips.cabinetLive;
+    if (frame.speakersLive) unpack(strips.speakers, frame.speakers);
+    if (frame.railsLive) unpack(strips.cabinet, frame.rails);
+    return frame;
+}
+
 std::vector<remote::DeviceState> liveTopperLamps(Context *context) {
     std::vector<remote::DeviceState> lamps = liveLamps(context);
     lamps.erase(std::remove_if(

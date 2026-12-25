@@ -50,8 +50,6 @@ void createExpressionControls(Context *context) {
         SendMessageW(bloom, TBM_SETRANGEMAX, FALSE, 100);
         SendMessageW(bloom, TBM_SETPAGESIZE, 0, 5);
         SendMessageW(bloom, TBM_SETPOS, TRUE, context->bloomPercent);
-        loadPlayfield(context);
-        context->lampRows = liveTopperLamps(context);
 }
 
 void createTopperControls(Context *context) {

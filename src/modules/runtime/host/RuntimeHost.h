@@ -169,6 +169,12 @@ public:
         levels = lampValues_;
         return true;
     }
+    struct ExpressionStrips {
+        std::array<std::uint8_t, 120> speakers{};
+        std::array<std::uint8_t, 432> cabinet{};
+        bool speakersLive = false, cabinetLive = false, unsupported = false;
+    };
+    ExpressionStrips expressionStrips();
     std::uint64_t outputChangeCursor() const;
     std::vector<RuntimeOutputChange> outputChangesAfter(
         std::uint64_t sequence) const;
@@ -295,6 +301,8 @@ private:
     std::mutex outputAcquisitionMutex_;
     std::thread outputThread_;
     std::thread deviceSnapshotThread_;
+    std::atomic<bool> stripsRequested_{false};
+    ExpressionStrips strips_;
     mutable std::atomic<std::uint64_t> deviceSnapshotRequestedUntil_{0};
     mutable std::mutex deviceSnapshotMutex_;
     std::shared_ptr<const RuntimeObservedDeviceSnapshot> observedDevices_;

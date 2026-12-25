@@ -71,9 +71,6 @@ bool loadFirmwareForGame(const std::wstring &gamePath,
 /* A game advertises topper support by providing a distinct overlay whose
  * artwork identifies it as a topper. Gadget does not maintain a game list. */
 int topperOverlayIndex(const Layout &layout);
-/* A game's expression lighting is a distinct overlay whose artwork names the
- * surface: the firmware's speaker-panel test image (LE speaker rings) or an "expression" surface. -1 when the layout has none. */
-int expressionOverlayIndex(const Layout &layout);
 
 // playfield.json is authoritative. ui_profile_firmware.json is accepted as a
 // read-only seed so profile-generator output can be promoted by pressing Save.

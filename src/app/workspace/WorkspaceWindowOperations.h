@@ -40,6 +40,7 @@ void applyToolChrome(Context *context);
 
 std::wstring markerKey(const remote::DeviceState &state);
 std::vector<remote::DeviceState> liveLamps(Context *context);
+expression::Frame expressionFrame(Windows::Impl *owner, const remote::Snapshot &attached);
 std::vector<remote::DeviceState> liveTopperLamps(Context *context);
 std::vector<remote::DeviceState> liveTopperServos(
     Context *context, const remote::Snapshot &fallback);
