@@ -21,8 +21,8 @@ public:
 
     ~DisplayPresenter() { stop(); }
 
-    // The UI owns binding and unbinding. Waiting for an in-flight draw here
-    // makes detach a lifetime boundary for the window and its drawing state.
+    // Each window has its own lifetime lock. Retire its target before waiting
+    // so a stream of new frames cannot repeatedly pass a pending detach.
     bool bind(bool secondary, Draw draw, bool poll) {
         if (!thread_.joinable()) {
             try {
@@ -32,21 +32,22 @@ public:
             }
         }
         {
-            std::lock_guard lock(targetsMutex_);
-            targets_[secondary] = std::move(draw);
-            active_[secondary] = true;
+            auto &target = targets_[secondary];
+            std::lock_guard lock(target.mutex);
+            target.draw = std::move(draw);
+            target.active = true;
         }
         notify();
         return true;
     }
 
-    bool active(bool secondary) const { return active_[secondary].load(); }
+    bool active(bool secondary) const { return targets_[secondary].active.load(); }
 
     void detach(bool secondary) {
-        if (!active(secondary)) return;
-        std::lock_guard lock(targetsMutex_);
-        active_[secondary] = false;
-        targets_[secondary] = {};
+        auto &target = targets_[secondary];
+        if (!target.active.exchange(false)) return;
+        std::lock_guard lock(target.mutex);
+        target.draw = {};
     }
 
     void notify() {
@@ -87,10 +88,11 @@ private:
                 if (stopping_) return;
                 pending_ = false;
             }
-            std::lock_guard lock(targetsMutex_);
-            for (auto &draw : targets_) {
-                if (!draw) continue;
-                try { draw(); }
+            for (auto &target : targets_) {
+                if (!target.active) continue;
+                std::lock_guard lock(target.mutex);
+                if (!target.active) continue;
+                try { target.draw(); }
                 catch (const std::exception &) {
                     // Leave the last picture intact and retry on the next pass.
                 }
@@ -98,11 +100,15 @@ private:
         }
     }
 
-    std::mutex signalMutex_, targetsMutex_;
+    struct Target {
+        std::mutex mutex;
+        Draw draw;
+        std::atomic<bool> active{false};
+    };
+    std::mutex signalMutex_;
     std::condition_variable signal_;
     bool pending_ = false, stopping_ = false;
-    std::array<Draw, 2> targets_;
-    std::array<std::atomic_bool, 2> active_{{false, false}};
+    std::array<Target, 2> targets_;
     std::thread thread_;
 };
 

@@ -3,8 +3,14 @@
 namespace kiki::native::workspace {
 
 void detachDisplayWindow(Context *context) {
-    if (usesNativeFrame(context->kind) && context->owner->runtime)
-        context->owner->runtime->detachDisplay(context->kind == Kind::SecondDisplay);
+    if (!usesNativeFrame(context->kind) || !context->owner->runtime) return;
+    const auto start = GetTickCount64();
+    const bool secondary = context->kind == Kind::SecondDisplay;
+    context->owner->runtime->detachDisplay(secondary);
+    const auto elapsed = GetTickCount64() - start;
+    if (elapsed >= 100)
+        context->owner->logLine(std::wstring(secondary ? L"TV" : L"ROM") +
+            L" display detach elapsed_ms=" + std::to_wstring(elapsed));
 }
 
 void paintWorkspaceWindow(Context *context) {
