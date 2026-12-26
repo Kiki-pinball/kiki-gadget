@@ -17,13 +17,7 @@ constexpr std::size_t maxBytes = 4 * 1024 * 1024;
 // working directory. Never silently create a second settings location.
 } // namespace
 fs::path executablePath() {
-#ifdef _WIN32
-    std::wstring buffer(32768, L'\0');
-    const auto size = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
-    if (!size || size >= buffer.size()) return {};
-    buffer.resize(size);
-    return fs::path(buffer);
-#elif defined(__APPLE__)
+#if defined(__APPLE__)
     std::uint32_t size = 0;
     _NSGetExecutablePath(nullptr, &size);
     std::vector<char> buffer(size);

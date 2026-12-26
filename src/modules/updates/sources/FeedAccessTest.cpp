@@ -53,7 +53,7 @@ bool downloadVerifiedFile(const std::wstring &, const std::wstring &, std::uint6
 }
 namespace pipeline {
 bool hex(const std::string &s, size_t n) { return s.size()==n && s.find_first_not_of("0123456789abcdef")==s.npos; }
-bool latestPublicBuild(Edition, Build &, const std::atomic<bool> &) { ++requests; return false; }
+bool latestPublicBuild(Build &, const std::atomic<bool> &) { ++requests; return false; }
 std::string hash(const fs::path &path) { return std::string(64,fs::exists(path)?'a':'b'); }
 uint64_t installedRun() { return 0; }
 Standing standing(const Build &) { return Standing::Unknown; }

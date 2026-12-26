@@ -6,7 +6,7 @@
 #include <functional>
 
 namespace kiki::native::ic::recovery {
-// Lite keeps a versioned player store inside its portable settings document.
+// Import the versioned player store from a portable settings document.
 bool loadPortable(const json::Value &settings, PlayerStore &store, std::wstring *error);
 bool readPortable(const std::filesystem::path &file, PlayerStore &store, std::wstring *error);
 bool importPlayer(const Player &source, bool replace, const std::filesystem::path &destination,

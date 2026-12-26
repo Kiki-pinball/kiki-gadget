@@ -5,9 +5,6 @@
 #include "modules/game_library/inspection/RootInspectionDetail.h"
 #include "modules/game_import/package/SidxIdentity.h"
 #include "modules/runtime/launch/LaunchSettings.h"
-#ifdef _WIN32
-#include "modules/runtime/loading/MachineLibraryNames.h"
-#endif
 
 namespace kiki::lite::ui {
 using namespace native;
@@ -36,11 +33,7 @@ bool prepareTest(const Table &game, const fs::path &plugins, LaunchSettings &lau
     launch.statePath = io::name(game.folder / "kiki/states" / name);
     launch.profileId = wide(game.profile);
     if (!kiki::native::card::supports(platform)) return false;
-#ifdef _WIN32
-    launch.runtimePath = machine_libraries::inDirectory(plugins / "kiki");
-#else
     launch.runtimePath = io::name(plugins / "kiki" / runtimeLibrary);
-#endif
     return true;
 }
 

@@ -11,11 +11,6 @@
 #include <FL/filename.H>
 #include <algorithm>
 #include <cctype>
-#ifdef _WIN32
-#include "app/ModernPathPicker.h"
-#include <FL/platform.H>
-#include <shellapi.h>
-#endif
 
 namespace kiki::lite::ui {
 using namespace native;
@@ -32,30 +27,13 @@ fs::path choose(const char *heading, bool folder, const char *filter) {
 }
 
 fs::path chooseSetupPath(Fl_Window &owner, const SetupDialog &dialog) {
-#ifdef _WIN32
-    // FLTK initializes OLE on the UI thread when it opens the display.
-    // Use Gadget's Explorer dialog for both folders and files. Cancel is
-    // final. Only a shell failure should open the compatibility picker.
-    using namespace gadget_app::runtime_selection_detail;
-    const auto label = dialog.label ? wide(dialog.label) : std::wstring{};
-    const auto pattern = dialog.pattern ? wide(dialog.pattern) : std::wstring{};
-    const auto result = chooseModernPath(fl_xid(&owner),dialog.folder,wide(dialog.title).c_str(),
-        {{},label.c_str(),dialog.pattern ? pattern.c_str() : nullptr});
-    if (result.outcome == AttemptOutcome::Selected) return io::path(result.path);
-    if (result.outcome == AttemptOutcome::Cancelled) return {};
-#else
     (void)owner;
-#endif
     std::string filter;
     if (dialog.pattern) filter = std::string(dialog.label) + "\t" + dialog.pattern;
     return choose(dialog.title,dialog.folder,filter.empty() ? nullptr : filter.c_str());
 }
 
 bool openFolder(const fs::path &folder) {
-#ifdef _WIN32
-    return reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", folder.c_str(),
-                                                    nullptr, nullptr, SW_SHOWNORMAL)) > 32;
-#else
     constexpr char hex[] = "0123456789ABCDEF";
     std::string uri = "file://";
     for (unsigned char ch : folder.string()) {
@@ -68,7 +46,6 @@ bool openFolder(const fs::path &folder) {
         }
     }
     return fl_open_uri(uri.c_str()) != 0;
-#endif
 }
 
 Wizard::Wizard() : Wizard(preferenceFile()) {}
@@ -78,15 +55,7 @@ Wizard::Wizard(fs::path preferences)
     end();
     color(paper);
     box(FL_FLAT_BOX);
-#ifdef _WIN32
-    border(0);
-    Fl_Double_Window::resize(x(),y(),width,height+captionHeight);
-    size_range(width,height+captionHeight);
-    displays_.load(preferences_);
-    caption();
-#else
     size_range(width, height);
-#endif
     callback([](Fl_Widget *w, void *) {
         // FLTK sends Cancelled for Escape and Closed for a window close.
         // Leave dialog cancellation to the individual modal windows.
@@ -96,44 +65,10 @@ Wizard::Wizard(fs::path preferences)
     go(loadSelection(preferences_, host_) ? Page::Home : Page::Welcome);
 }
 
-#ifdef _WIN32
-void Wizard::show() {
-    if (shown()) { Fl_Double_Window::show(); return; }
-    const int primary = Fl::screen_num(0,0);
-    int left, top, workWidth, workHeight;
-    Fl::screen_work_area(left,top,workWidth,workHeight,primary);
-    screen_num(primary);
-    position(left + std::max(0,(workWidth-w())/2),top + std::max(0,(workHeight-h())/2));
-    Fl_Double_Window::show();
-
-    // FLTK creates borderless windows as non-activating tool windows.
-    // Change shell eligibility while hidden so Windows registers Lite on
-    // the taskbar and in Alt+Tab when it is shown with its custom caption.
-    const auto hwnd = fl_xid(this);
-    ShowWindow(hwnd,SW_HIDE);
-    const auto extended = GetWindowLongPtrW(hwnd,GWL_EXSTYLE);
-    SetWindowLongPtrW(hwnd,GWL_EXSTYLE,
-        (extended & ~(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) | WS_EX_APPWINDOW);
-    SetWindowLongPtrW(hwnd,GWL_STYLE,GetWindowLongPtrW(hwnd,GWL_STYLE) |
-        WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU);
-    if (mainWindow_.attach(hwnd,preferences_))
-        SetWindowLongPtrW(hwnd,GWL_STYLE,GetWindowLongPtrW(hwnd,GWL_STYLE) | WS_THICKFRAME);
-    SetWindowPos(hwnd,nullptr,0,0,0,0,
-        SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-    ShowWindow(hwnd,SW_SHOWNORMAL);
-    displays_.attach(hwnd,[this]{
-        return !job_ && !Fl::modal() && !dynamic_cast<Fl_Input *>(Fl::focus());
-    });
-    scheduleUpdates(4);
-}
-#endif
 
 Wizard::~Wizard() {
 #ifdef KIKI_LINUX_UPDATES
     stopLinux();
-#endif
-#ifdef _WIN32
-    stopMonitor();
 #endif
     Fl::remove_timeout(watchPlayers, this);
     Fl::remove_timeout(poll, this);
@@ -183,10 +118,6 @@ public:
 
 void Wizard::positionContent() {
     int offset=0;
-#ifdef _WIN32
-    offset=captionHeight;
-    if (caption_) caption_->resize(0,0,w(),offset);
-#endif
     if (screen_) screen_->resize(0,offset,w(),h()-offset);
 }
 
@@ -206,11 +137,7 @@ void Wizard::go(Page page) {
     begin();
     auto *layout = new PageGroup();
     screen_ = layout;
-#ifdef _WIN32
-    if (page != Page::Error) offerPinned_ = false;
-    if (page != Page::Actions && page != Page::Busy && page != Page::Error) actionFiles_.reset();
-    syncNotice(page);
-#elif defined(KIKI_LINUX_UPDATES)
+#if defined(KIKI_LINUX_UPDATES)
     if (page!=Page::Actions && page!=Page::Busy && page!=Page::Error) linuxFiles_.reset();
 #endif
 #ifdef KIKI_LITE_MEMBER_UPDATES
@@ -244,12 +171,6 @@ void Wizard::go(Page page) {
     case Page::Folders: folders(); break;
     case Page::Home: home(); break;
     case Page::Update: update(); break;
-#ifdef _WIN32
-    case Page::Shortcuts: shortcuts(); break;
-    case Page::ICNew: case Page::ICEdit: case Page::ICOptions: case Page::ICRecover:
-    case Page::IC: insider(); break;
-    case Page::Actions: actionsPage(); break;
-#else
     case Page::ICNew: case Page::ICEdit: case Page::ICOptions: case Page::ICRecover:
     case Page::Shortcuts:
     case Page::IC: break;
@@ -257,7 +178,6 @@ void Wizard::go(Page page) {
     case Page::Actions: linuxPage(); break;
 #else
     case Page::Actions: break;
-#endif
 #endif
     case Page::Versions: versions(); break;
     case Page::Game: // A newly linked or prepared game is already selected.
@@ -310,26 +230,6 @@ void Wizard::fail(const std::wstring &reason) {
 }
 
 void Wizard::error() {
-#ifdef _WIN32
-    if (offerPinned_) {
-        const auto version = utf8(native::visual_pinball_update::publicHost().versionLabel);
-        title(strings::vpxFallbackTitle, utf8(problem_));
-        panel(left,body,content,143);
-        item(left,body+1,content,Symbol::Shield,strings::versionPrefix + version,strings::vpxSupportedHint,lime);
-        rule(left+1,body+71,content-2);
-        item(left,body+72,content,Symbol::Folder,strings::installFolder,
-             showPath(parent_ / io::path(hostFolderName())));
-        notice(316,strings::vpxFallbackHint,Symbol::Info);
-        back(Page::Install);
-        button(right-403,footer,176,strings::retryLatest,retry_,Style::Plain,Symbol::Retry);
-        button(right-215,footer,215,strings::usePinned + version,[this] {
-            start(strings::installingVpx,Page::Folders,[this](Task &task,std::wstring &why) {
-                return installHost(parent_,pendingHost_,task,why,HostSource::Pinned);
-            });
-        },Style::Primary,Symbol::Download);
-        return;
-    }
-#endif
     title(retry_ ? strings::interrupted : strings::attention,
           retry_ ? strings::retryHint : strings::backHint);
     const auto details = utf8(problem_);
@@ -343,16 +243,6 @@ void Wizard::error() {
         item(left,body+167,content,Symbol::Folder,utf8(hostFolderName()),
              showPath(parent_ / io::path(hostFolderName())));
     }
-#ifdef _WIN32
-    if (previous_ == Page::Actions) {
-        back(Page::Actions);
-        button(right-270,footer,125,actionBuild_.releasePage.empty() ? strings::actionsLink : strings::releaseLink,
-               [this] { fl_open_uri(actions::page(actionBuild_).c_str()); });
-        button(right-135,footer,135,vpxBuild_.archive.url.empty() ? strings::vpxActions : strings::vpxReleases,
-               [this] { fl_open_uri(actions::vpxPage(vpxBuild_).c_str()); });
-        return;
-    }
-#endif
     back(previous_);
     if (retry_)
         button(right-142,footer,142,strings::retry,retry_,Style::Primary,Symbol::Retry);
@@ -495,19 +385,10 @@ void Wizard::poll(void *data) {
         }
         self.go(completed->next);
     } else if (completed->task.cancelled) {
-#ifdef _WIN32
-        if (completed->back==Page::Actions && !self.actionBuild_.id && !self.vpxBuild_.run) {
-            self.go(self.host_.executable.empty() ? Page::Welcome : Page::Home);
-            return;
-        }
-#endif
         self.go(completed->back);
     } else {
         self.previous_ = completed->back;
         self.problem_ = completed->error;
-#ifdef _WIN32
-        self.offerPinned_ = completed->task.offerPinnedHost;
-#endif
         if (completed->task.downloadInterrupted || completed->task.offerPinnedHost) {
             self.retry_ = [&self, heading = completed->heading, next = completed->next,
                            work = std::move(completed->work)] {

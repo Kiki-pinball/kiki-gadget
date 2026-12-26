@@ -38,14 +38,12 @@ endif()
 if(KIKI_GITHUB_REHEARSAL OR KIKI_PUBLIC_PREVIEW)
   if(NOT WIN32 OR NOT KIKI_BUILD_PREVIEW OR NOT "$ENV{KIKI_LOCAL_PREVIEW}" STREQUAL "1"
       OR DEFINED ENV{CI} OR DEFINED ENV{GITHUB_ACTIONS} OR KIKI_BUILD_RUN_NUMBER
-      OR KIKI_BUILD_ORIGIN OR KIKI_RUNTIME_FEED OR KIKI_LITE_OUTPUT_NAME OR KIKI_UPDATE_PUBLIC_KEY_FILE
+      OR KIKI_BUILD_ORIGIN OR KIKI_RUNTIME_FEED OR KIKI_UPDATE_PUBLIC_KEY_FILE
       OR NOT KIKI_DEFAULT_UPDATE_FEED STREQUAL "https://github.com/Kiki-pinball/kiki/releases/latest/download/kiki-stable-feed.json")
     message(FATAL_ERROR "Preview updates require a local Public Windows preview")
   endif()
   if(TARGET kiki_download AND KIKI_GADGET_EDITION_SOURCE STREQUAL "${KIKI_GADGET_SOURCE_DIR}/core/PublicEdition.cpp")
     set(rehearsal_target kiki_download)
-  elseif(TARGET kiki_prepare AND KIKI_LITE_EDITION_SOURCE STREQUAL "${KIKI_GADGET_SOURCE_DIR}/core/PublicEdition.cpp")
-    set(rehearsal_target kiki_prepare)
   else()
     message(FATAL_ERROR "Preview updates require a Public edition")
   endif()

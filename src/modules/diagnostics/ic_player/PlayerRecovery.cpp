@@ -120,7 +120,7 @@ bool loadPortable(const json::Value &settings, PlayerStore &store, std::wstring 
     const auto *schema = section ? section->find("schema") : nullptr;
     if (!version || !version->isNumber() || version->numberToken() != "1" ||
         !schema || !schema->isNumber() || schema->numberToken() != "1")
-        return fail(error, L"Choose Lite settings with a supported IC player section.");
+        return fail(error, L"Choose a settings file with a supported IC player section.");
     json::Value::Array roster;
     PlayerStore incoming;
     if (!players(*section, &roster, error) || !incoming.loadDocument(*section, error)) return false;
@@ -131,7 +131,7 @@ bool loadPortable(const json::Value &settings, PlayerStore &store, std::wstring 
             id.uuid == "00000000-0000-0000-0000-000000000000" ||
             id.loginCode.size() != 9 || id.loginCode.find_first_not_of("0123456789") != std::string::npos ||
             !codes.insert(id.loginCode).second || !setPlayerInitials(&player, player.text("initials")))
-            return fail(error, L"Invalid or duplicate Lite player details. Nothing was changed.");
+            return fail(error, L"Invalid or duplicate player details. Nothing was changed.");
     }
     store = std::move(incoming);
     return true;

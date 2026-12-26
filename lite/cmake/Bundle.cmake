@@ -1,6 +1,6 @@
 # Use the exact tested package as a build input. Leave both options empty
 # for the standalone development build with a manual first-install picker.
-set(KIKI_LITE_PACKAGE "" CACHE FILEPATH "Windows plugin ZIP or POSIX plugin tar.gz")
+set(KIKI_LITE_PACKAGE "" CACHE FILEPATH "Plugin tar.gz")
 set(KIKI_LITE_PACKAGE_SHA256 "" CACHE STRING "Expected SHA-256 of the tested package")
 if(NOT KIKI_LITE_PACKAGE AND NOT KIKI_LITE_PACKAGE_SHA256)
   return()
@@ -16,8 +16,8 @@ string(TOLOWER "${KIKI_LITE_PACKAGE_SHA256}" expected)
 if(NOT sha256 STREQUAL expected OR bytes LESS 1 OR bytes GREATER 268435456)
   message(FATAL_ERROR "Invalid Lite package size or SHA-256")
 endif()
-if((WIN32 AND NOT bundle MATCHES "[.]zip$") OR (NOT WIN32 AND NOT bundle MATCHES "[.]tar[.]gz$"))
-  message(FATAL_ERROR "Expected a .zip on Windows or a .tar.gz on POSIX")
+if(NOT bundle MATCHES "[.]tar[.]gz$")
+  message(FATAL_ERROR "Expected a .tar.gz archive")
 endif()
 
 # Let the assembler include the compressed bytes directly. No enormous

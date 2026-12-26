@@ -29,12 +29,6 @@ if(NOT KIKI_GADGET_PLATFORM_DIR)
 endif()
 include_directories(BEFORE "${KIKI_GADGET_PLATFORM_DIR}")
 
-if(TARGET kiki-gadget-lite)
-  get_target_property(lite_root kiki-gadget-lite SOURCE_DIR)
-  include("${lite_root}/cmake/RomTools.cmake")
-  return()
-endif()
-
 # The caller owns the executable's entry point and edition. A build
 # configured from this repository alone is the public edition.
 if(NOT KIKI_GADGET_MAIN_SOURCE AND NOT KIKI_GADGET_EDITION_SOURCE)

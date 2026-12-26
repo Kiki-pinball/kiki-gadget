@@ -30,13 +30,11 @@ public:
             error = strings::notWritable + io::name(parent);
             return false;
         }
-#ifndef _WIN32
         fs::permissions(folder_.path, fs::perms::owner_all, ec);
         if (ec) {
             error = strings::permissions;
             return false;
         }
-#endif
         return true;
     }
     const fs::path &path() const { return folder_.path; }
@@ -62,14 +60,6 @@ inline bool publish(const fs::path &staged, const fs::path &destination, Task &t
             return false;
         }
         if (io::publishNew(staged, destination)) return true;
-#ifdef _WIN32
-        // A file indexer or scanner may briefly hold a newly written VPX file.
-        const auto code = GetLastError();
-        if (attempt < 30 && (code == ERROR_ACCESS_DENIED || code == ERROR_SHARING_VIOLATION)) {
-            Sleep(100);
-            continue;
-        }
-#endif
         const auto why = io::lastError();
         error = strings::createError + io::name(destination) + L". " + why;
         return false;

@@ -183,7 +183,7 @@ void Window::Impl::layout() const {
     }
 
     place(IdStatus, left, status, width, actions - status - gap);
-    // Pair the editable fields beside the live badge, as in Lite.
+    // Pair the editable fields beside the live badge.
     const int row = metrics.profileRow, field = metrics.fieldHeight;
     const int end = right - metrics.previewSize - 2*gap;
     const int color = (metrics.singleRowPreview ? right : end) - colorWidth;

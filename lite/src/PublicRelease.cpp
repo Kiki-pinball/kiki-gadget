@@ -9,9 +9,6 @@
 #include "platform/ImportFile.h"
 #include "core/Json.h"
 #include <charconv>
-#ifdef _WIN32
-#include "modules/updates/download/Download.h"
-#endif
 
 namespace kiki::lite {
 using namespace native;
@@ -45,9 +42,7 @@ bool parseRelease(const std::string &body, ReleaseAsset &result) {
     ReleaseAsset candidate;
     for (const auto &asset : assets->array()) {
         const auto name = field(asset,"name");
-#ifdef _WIN32
-        if (name != "kiki-vpx-plugin-" + tag + "-windows-x64.zip") continue;
-#elif defined(KIKI_KIT_UPDATES)
+#if defined(KIKI_KIT_UPDATES)
         if (name != kit::archiveName()) continue;
 #elif defined(__linux__) && defined(__x86_64__)
         if (!name.starts_with("kiki-vpx-plugin-linux-x64-") || !name.ends_with(".tar.gz")) continue;
@@ -75,11 +70,7 @@ bool parseRelease(const std::string &body, ReleaseAsset &result) {
 
 bool latestPublicRelease(UpdateOffer &offer, Task &task, std::wstring &error) {
     std::string body;
-#ifdef _WIN32
-    const bool ok = downloadHttpsBytes(wide(endpoint),metadataLimit,&body,&error);
-#else
     const bool ok = platform::publicMetadata(endpoint,body);
-#endif
     if (task.cancelled) { error = strings::cancelled; return false; }
     if (!ok) { error = strings::releaseUnavailable; return false; }
     ReleaseAsset asset;
@@ -92,17 +83,8 @@ bool latestPublicRelease(UpdateOffer &offer, Task &task, std::wstring &error) {
         const auto archive = work / asset.name;
         root = work / "package";
         if (job.cancelled) { why = strings::cancelled; return false; }
-#ifdef _WIN32
-        if (!downloadVerifiedFile(wide(asset.url),archive.wstring(),asset.bytes,asset.digest,&why,
-            [&](uint64_t bytes){ return job.report(progress::span(1,66,bytes,asset.bytes),
-                strings::gettingRelease,progress::bytes(bytes,asset.bytes)); },
-            [&]{ job.report(68,strings::verifyingFile,wide(asset.name)); }))
-            return false;
-        return platform::unpackSupport(archive,root,job,why,70);
-#else
         if (!platform::publicPackage(asset,archive,job,why)) return false;
         return platform::unpackBundledTar(archive,root,job,why);
-#endif
     };
     return true;
 #endif

@@ -9,7 +9,6 @@ namespace kiki::native::pipeline {
 namespace fs = std::filesystem;
 inline constexpr char repo[] = "Kiki-pinball/kiki-gadget";
 inline constexpr uint64_t limit = 256ULL << 20;
-enum class Edition { Gadget, Lite };
 struct Artifact {
     uint64_t id = 0, bytes = 0;
     std::string sha;
@@ -20,7 +19,7 @@ struct Build {
     // A public release carries its version and no number.
     std::string version;
     std::string revision;
-    Artifact app, support;
+    Artifact app;
     bool noRuns = false;
     std::string releasePage;
 };
@@ -31,14 +30,14 @@ bool metadata(const char *source, const std::string &endpoint, const fs::path &f
 std::string field(const json::Value &value, const char *key);
 uint64_t number(const json::Value &value, const char *key);
 bool hex(const std::string &value, size_t length);
-bool artifact(const json::Value &doc, const std::string &name, Artifact &item, bool optional = false);
+bool artifact(const json::Value &doc, const std::string &name, Artifact &item);
 bool releases(const char *repository, json::Value &list, const std::atomic<bool> &cancel);
 bool releaseArtifact(const json::Value &asset, const std::string &expectedUrl, Artifact &item);
-std::string publicAssetName(Edition edition);
-bool publicBuild(const json::Value &list, Edition edition, Build &build);
-bool latestPublicBuild(Edition edition, Build &build, const std::atomic<bool> &cancel);
+std::string publicAssetName();
+bool publicBuild(const json::Value &list, Build &build);
+bool latestPublicBuild(Build &build, const std::atomic<bool> &cancel);
 std::string hash(const fs::path &path);
-bool parseManifest(const std::string &body, Edition edition, Build &build);
+bool parseManifest(const std::string &body, Build &build);
 bool configured();
 bool releaseChecksEnabled();
 uint64_t installedRun();
@@ -51,7 +50,7 @@ Standing standing(const Build &build);
 // The version of a public release, "#" and the number of any other build.
 std::string buildLabel(const Build &build);
 bool validGadgetArchive(const fs::path &archive);
-bool latest(Edition edition, Build &build, const fs::path &work, const std::atomic<bool> &cancel, bool useFeed=true);
+bool latest(Build &build, const fs::path &work, const std::atomic<bool> &cancel, bool useFeed=true);
 bool download(const char *source, const Artifact &item, const fs::path &path,
               const std::atomic<bool> &cancel, const Progress &received = {},
               const std::function<void()> &verifying = {});

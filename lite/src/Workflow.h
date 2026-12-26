@@ -59,10 +59,6 @@ struct UpdateOffer {
 #endif
 };
 UpdateOffer localUpdate(const fs::path &source);
-#ifdef _WIN32
-bool checkSetupPackage(UpdateOffer &offer, Task &task, std::wstring &error);
-bool installOnlineSupport(Installation &host, Task &task, std::wstring &error);
-#endif
 bool onlineUpdatesAvailable();
 bool checkForUpdates(UpdateOffer &offer, Task &task, std::wstring &error);
 bool updateSupport(const UpdateOffer &offer, Installation &host, bool &changed,

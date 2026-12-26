@@ -1,11 +1,11 @@
-# Rehearse Windows updates during Lite retirement
+# Rehearse Windows updates
 
 Use a local Public Full preview as the starting application. The
 preview reads releases from `Kiki-pinball/kiki` using the signed-in GitHub CLI.
 It still checks the version, tag, download URL, size and SHA-256. VPX setup
 still requires the normal publisher signature on the release feed.
 
-## Build the starting applications
+## Build the starting application
 
 From the Gadget root in MSYS2 UCRT64, with a matching local Kiki SDK staged,
 run the following command.
@@ -14,9 +14,7 @@ run the following command.
 bash build.sh --local --github-rehearsal --sdk ../kiki/build/local/sdk
 ```
 
-The Windows outputs are `build/local/package/kiki-gadget.exe` and
-`lite/build/local/windows/kiki-gadget-lite.exe`. The build runs the offline
-tests, including a browser-renamed Full download and Lite restart rollback.
+The build produces a single Windows executable in build/local/package and runs the offline update tests.
 Omit `--github-rehearsal` on the next
 local build to turn this mode off. Release packaging rejects this option.
 
@@ -38,24 +36,10 @@ uses a local CLI fixture and makes no requests to GitHub.
 1. Start Full in a writable folder with a disposable VPX installation. Record
    its version, settings and game associations. Check for updates. Drafts
    and GitHub prereleases must be ignored.
-2. For the transition release, keep both signed Windows EXEs on the same
-   stable tag. Public alpha8 and alpha9 reject a newer tag without Lite.
-   Verify the upgrade from each with release fixtures. Full must select
-   Full. An existing Lite updater must finish its restart into the retirement
-   notice. Opening Lite directly or with `--test-rom` must never start a game.
-3. Confirm **Exit** leaves the library untouched and **Download Gadget Full**
-   opens the official Public Full download. Keep the original settings, ROMs,
-   tables and saves in place. The download does not import a library or
-   replace VPX. Keep the Members channel separate.
-4. Test the next stable tag with only Full for Windows, including a list with
-   the earlier pair in either order. The updated Full must select the newer
-   Full. Reject duplicated, corrupt or mismatched assets. Test the signed
-   runtime update separately. Decline restart once, then close VPX and accept.
-   Check the new version, digest, settings, runtime and a standalone install.
-5. Keep a [manual Full download](https://github.com/Kiki-pinball/kiki/releases/latest/download/kiki-gadget.exe)
-   available for people who miss the transition. Once a newer Full-only
-   release is listed, the older app cannot fall back to the paired tag.
-   Verify this link without GitHub credentials.
+2. Verify Gadget selects the newest valid version. Reject duplicated,
+   corrupt or mismatched downloads. Test the signed runtime update separately.
+3. Decline restart once, then close VPX and accept. Check the new version,
+   digest, settings and a standalone install.
 
 ## Check repair and compatibility
 

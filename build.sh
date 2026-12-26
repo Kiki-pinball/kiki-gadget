@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build Full and Lite against one staged Kiki SDK.
+# Build Gadget for Windows against a staged Kiki SDK.
 #   bash build.sh --local --sdk PATH   preview from this checkout as it is; never promoted
 #   bash build.sh --sdk PATH           candidate; PROJECT_HOME names the approved kiki runtime revision
 #                                      (python -B kiki/tools/runtime_revision.py --repo kiki)
@@ -30,14 +30,12 @@ if [[ "$local_preview" == 1 ]]; then
   fi
   export KIKI_LOCAL_PREVIEW=1
   out=build/local
-  lite_out=lite/build/local
 else
   # A candidate never inherits a preview from the environment.
   export KIKI_LOCAL_PREVIEW=0
   # The SDK's own check refuses a preview SDK or another revision when CMake configures.
   [[ -n "${PROJECT_HOME:-}" ]] || { echo "Candidates require PROJECT_HOME set to the runtime revision of the approved kiki commit (tools/runtime_revision.py in kiki)." >&2; exit 2; }
   out=build
-  lite_out=lite/build
 fi
 case "$(uname -s)-$(uname -m)" in
   MINGW*-x86_64|MSYS*-x86_64) [[ "$MSYSTEM" == UCRT64 ]] || { echo "Use MSYS2 UCRT64." >&2; exit 2; } ;;
@@ -64,7 +62,4 @@ bash platforms/build-runnable-windows-package.sh "$out/windows" "$out/package"
 "$out/package/kiki-gadget.exe" --check-release-config
 TMP="$scratch" TEMP="$scratch" ctest --test-dir "$out/windows" --parallel 4 --output-on-failure --no-tests=error
 
-cmake -S lite -B "$lite_out/windows" "${common[@]}"
-cmake --build "$lite_out/windows" --parallel "$jobs"
-TMP="$scratch" TEMP="$scratch" ctest --test-dir "$lite_out/windows" --parallel 4 --output-on-failure --no-tests=error
-echo "Built Full in $out/package and Lite in $lite_out/windows"
+echo "Built Gadget in $out/package"

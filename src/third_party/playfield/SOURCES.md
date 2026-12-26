@@ -1,8 +1,7 @@
 # Playfield drawing tools for Windows x64
 
-Windows Full and Lite each embed the original CPython ZIP, Kiki's
-generator and the license notices. Both editions share the same extracted
-files. No Python installer or package manager runs. Only a missing service
+Gadget for Windows embeds the original CPython ZIP, Kiki's
+generator and the license notices. No Python installer or package manager runs. Only a missing service
 manual is fetched when preparing a drawing.
 
 | Component | License and credits | Source and build instructions |

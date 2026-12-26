@@ -7,7 +7,7 @@ drawing has its own model key and stays separate from the LE.
 
 ## Get a drawing
 
-Open a supported playfield in Windows Full or Lite. Windows Full can browse the
+Open a supported playfield in Gadget on Windows. Gadget can browse the
 maps without a running game. It looks up the game and edition independently of
 the firmware revision or availability of a runtime profile. Only the selected
 drawing needs preparation. The device grid is ready immediately. On the first
@@ -16,10 +16,10 @@ and display. Choose **Continue in background** to use the grid while Gadget
 works. Loading a drawing preserves edits, selection, zoom and pan. If the network is
 unavailable, keep using the grid and choose **Retry drawing** later.
 
-Each Windows EXE includes [Python and the extractor](../../../third_party/playfield/SOURCES.md).
+Gadget for Windows includes [Python and the extractor](../../../third_party/playfield/SOURCES.md).
 On the first missing drawing Gadget silently unpacks Python into
 `KikiData/tools/playfield-python/` and verifies the archive and the
-extracted files. Full and Lite share this folder, including the licenses and
+extracted files. This folder also contains the licenses and
 source links. No installer, system Python, account or PATH change is needed.
 The extractor reads the embedded images directly using Python's standard
 library and the Windows GDI+ JPEG decoder.
@@ -35,7 +35,7 @@ The Windows CMake configuration fetches the CPython ZIP listed
 in [windows.json](../../../third_party/playfield/windows.json) into the build
 directory and checks its size and SHA-256 hash. For an offline build,
 pass `-DKIKI_PLAYFIELD_ARCHIVE_DIR=<absolute directory>` with the ZIP
-under its original name. Both editions embed the same 12.7 MB ZIP.
+under its original name. Gadget embeds the 12.7 MB ZIP.
 Keep generated drawings and manuals outside the build inputs.
 
 ## Command line and other platforms

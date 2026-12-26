@@ -38,7 +38,6 @@ int fixture(int count,char **args) {
     if (count==7) {
         if (std::string(args[4])!="-H" || std::string(args[5])!="Accept: application/octet-stream") return 2;
         if (endpoint==prefix+"/assets/1") std::cout<<(std::getenv("KIKI_TEST_CORRUPT") ? "fail" : "full");
-        else if (endpoint==prefix+"/assets/2") std::cout<<"lite";
         else if (endpoint==prefix+"/assets/3") std::cout<<"{}";
         else if (endpoint==prefix+"/assets/4") std::cout<<"plugin";
         else return 3;
@@ -46,7 +45,7 @@ int fixture(int count,char **args) {
     }
     std::string release="{\"id\":7,\"tag_name\":\""+std::string(tag)+
         "\",\"draft\":false,\"prerelease\":false,\"assets\":["+
-        entry(1,"kiki-gadget.exe","full")+","+entry(2,"kiki-gadget-lite.exe","lite")+","+
+        entry(1,"kiki-gadget.exe","full")+","+
         entry(3,feed,"{}")+","+entry(4,plugin,"plugin")+"]}";
     if (std::getenv("KIKI_TEST_OLDER")) {
         for (auto at=release.find(tag); at!=std::string::npos; at=release.find(tag))
@@ -76,27 +75,25 @@ int main(int argc,char **argv) {
     fs::copy_file(fs::absolute(argv[0]),work/"gh.exe");
     CHECK(!_wputenv_s(L"PATH",work.c_str()));
     const auto out=work/"download";
-    for (auto edition:{pipeline::Edition::Gadget,pipeline::Edition::Lite}) {
+    {
         pipeline::Build build;
         CHECK(!_putenv_s("KIKI_TEST_OLDER","1"));
-        CHECK(pipeline::latest(edition,build,work,cancel));
+        CHECK(pipeline::latest(build,work,cancel));
         CHECK(pipeline::standing(build)==pipeline::Standing::Older);
-        CHECK(!build.app.id && build.app.url.empty() && !build.support.id);
+        CHECK(!build.app.id && build.app.url.empty());
         CHECK(!pipeline::download(pipeline::repo,build.app,out,cancel));
         CHECK(!_putenv_s("KIKI_TEST_OLDER",""));
-        CHECK(pipeline::latest(edition,build,work,cancel));
+        CHECK(pipeline::latest(build,work,cancel));
         CHECK(build.version=="500.0.0" && pipeline::standing(build)==pipeline::Standing::Newer);
         CHECK(pipeline::standing(build,0,build.version)==pipeline::Standing::Current);
         CHECK(pipeline::download(pipeline::repo,build.app,out,cancel));
-        CHECK(pipeline::hash(out)==hash(edition==pipeline::Edition::Lite ? "lite" : "full"));
+        CHECK(pipeline::hash(out)==hash("full"));
         CHECK(!pipeline::download(pipeline::repo,build.app,out,cancel));
         CHECK(fs::remove(out));
-        if (edition==pipeline::Edition::Gadget) {
-            // Correct metadata and byte count, but different downloaded bytes.
-            CHECK(!_putenv_s("KIKI_TEST_CORRUPT","1"));
-            CHECK(!pipeline::download(pipeline::repo,build.app,out,cancel) && !fs::exists(out));
-            CHECK(!_putenv_s("KIKI_TEST_CORRUPT",""));
-        }
+        // Correct metadata and byte count, but different downloaded bytes.
+        CHECK(!_putenv_s("KIKI_TEST_CORRUPT","1"));
+        CHECK(!pipeline::download(pipeline::repo,build.app,out,cancel) && !fs::exists(out));
+        CHECK(!_putenv_s("KIKI_TEST_CORRUPT",""));
         build.app.sha=std::string(64,'a');
         CHECK(!pipeline::download(pipeline::repo,build.app,out,cancel) && !fs::exists(out));
     }

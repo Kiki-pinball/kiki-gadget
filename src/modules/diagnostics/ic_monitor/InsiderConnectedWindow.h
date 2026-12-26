@@ -12,7 +12,7 @@
 
 namespace kiki::native::insider_connected {
 
-// Standalone monitor, also hosted by Lite's isolated Test ROM process.
+// Standalone monitor.
 class Monitor {
 public:
     struct Impl;

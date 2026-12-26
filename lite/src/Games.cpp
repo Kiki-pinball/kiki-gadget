@@ -191,7 +191,6 @@ public:
             owner_.host_.hasKiki,rom,running,running && player->second.stopping(),tableKind(game.vpx)};
         action_ = state.action();
 
-        // Use the pane's current coordinates, including any Windows caption offset.
         const int x = details_->x(), y = details_->y(), w = details_->w();
         auto *previous = Fl_Group::current();
         details_->clear();
@@ -267,10 +266,6 @@ void Wizard::watchPlayers(void *data) {
         it = self.players_.erase(it);
     }
     if (refresh && self.gameView_) self.gameView_->refresh();
-#ifdef _WIN32
-    if (self.page_ == Page::IC && refresh) self.go(Page::IC);
-    if (self.players_.empty() && self.page_ == Page::Actions) self.go(Page::Actions);
-#endif
     if (!self.players_.empty()) Fl::repeat_timeout(.15,watchPlayers,data);
 }
 } // namespace kiki::lite::ui

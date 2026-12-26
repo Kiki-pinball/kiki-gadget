@@ -10,10 +10,8 @@ struct ReleaseAsset {
 };
 bool parseRelease(const std::string &body, ReleaseAsset &result);
 bool latestPublicRelease(UpdateOffer &offer, Task &task, std::wstring &error);
-#ifndef _WIN32
 namespace platform {
 bool publicMetadata(const char *url, std::string &data);
 bool publicPackage(const ReleaseAsset &asset, const fs::path &path, Task &task, std::wstring &error);
 }
-#endif
 } // namespace kiki::lite

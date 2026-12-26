@@ -30,7 +30,7 @@ bool metadata(const char *source, const std::string &endpoint, const fs::path &f
     std::string bytes(std::istreambuf_iterator<char>(input),{});
     return json::parse(bytes,&doc,nullptr,metadataLimit);
 }
-bool artifact(const json::Value &doc, const std::string &name, Artifact &item, bool optional) {
+bool artifact(const json::Value &doc, const std::string &name, Artifact &item) {
     const auto *assets = doc.find("artifacts");
     if (!assets || !assets->isArray() || number(doc,"total_count")!=assets->array().size()) return false;
     for (const auto &entry : assets->array()) {
@@ -43,7 +43,7 @@ bool artifact(const json::Value &doc, const std::string &name, Artifact &item, b
         item = {number(entry,"id"),number(entry,"size_in_bytes"),digest.substr(7),{}};
         if (!item.id || !item.bytes || item.bytes>limit) return false;
     }
-    return optional || item.id!=0;
+    return item.id!=0;
 }
 std::string hash(const fs::path &path) {
     package::FileDigests digests;
@@ -110,7 +110,7 @@ bool releases(const char *repository, json::Value &list, const std::atomic<bool>
 
 // The feed supplies identity and digests only. Never follow a download URL
 // supplied by the manifest, or confuse the two same-named Windows EXEs.
-bool parseManifest(const std::string &body, Edition edition, Build &build) {
+bool parseManifest(const std::string &body, Build &build) {
     build = {};
     json::Value doc;
     if (!json::parse(body,&doc,nullptr,metadataLimit) || !doc.isObject() ||
@@ -124,7 +124,7 @@ bool parseManifest(const std::string &body, Edition edition, Build &build) {
 #ifdef GADGET_ACTION_RUN
     if (next.number<GADGET_ACTION_RUN) return false;
 #endif
-    const std::string name=edition==Edition::Lite ? "Kiki-Gadget-Lite-Windows-x64.zip" : "Kiki-Gadget-Windows-x64.zip";
+    const std::string name="Kiki-Gadget-Windows-x64.zip";
     for (const auto &entry:files->array()) {
         if (field(entry,"name")!=name) continue;
         if (next.app.id) return false;
@@ -150,19 +150,19 @@ bool validGadgetArchive(const fs::path &archive) {
     return required.empty();
 }
 
-bool latestPublicBuild(Edition edition, Build &build, const std::atomic<bool> &cancel) {
+bool latestPublicBuild(Build &build, const std::atomic<bool> &cancel) {
     // An edition without public updates must never install a public release over itself.
     json::Value list;
-    return kiki::product::edition.publicUpdates && releaseChecksEnabled() && releases("Kiki-pinball/kiki",list,cancel) && publicBuild(list,edition,build);
+    return kiki::product::edition.publicUpdates && releaseChecksEnabled() && releases("Kiki-pinball/kiki",list,cancel) && publicBuild(list,build);
 }
 
-bool latest(Edition edition, Build &build, const fs::path &work, const std::atomic<bool> &cancel, bool useFeed) {
+bool latest(Build &build, const fs::path &work, const std::atomic<bool> &cancel, bool useFeed) {
     build = {};
     // No public release, feed, fallback origin or artifact for such an edition.
     if (!kiki::product::edition.publicUpdates) return false;
     if (useFeed && configured()) {
         Build published;
-        if (latestPublicBuild(edition,published,cancel)) {
+        if (latestPublicBuild(published,cancel)) {
             const auto against=standing(published);
             if (cancel || against==Standing::Unknown) return false;
             if (against==Standing::Older) {
@@ -170,7 +170,6 @@ bool latest(Edition edition, Build &build, const fs::path &work, const std::atom
                 // An unpublished preview can be ahead of the feed. Retain
                 // the comparison result without making a downgrade downloadable.
                 published.app={};
-                published.support={};
 #else
                 return false;
 #endif
@@ -182,7 +181,7 @@ bool latest(Edition edition, Build &build, const fs::path &work, const std::atom
         std::string body;
         std::wstring error;
         return !cancel && downloadHttpsBytes(origin+L"/latest.json",metadataLimit,&body,&error) &&
-               !cancel && parseManifest(body,edition,build);
+               !cancel && parseManifest(body,build);
     }
     json::Value doc;
     if (!metadata(repo,"workflows/build.yml/runs?branch=main&event=workflow_dispatch&status=success&per_page=1",
@@ -206,8 +205,7 @@ bool latest(Edition edition, Build &build, const fs::path &work, const std::atom
     if (next.number<GADGET_ACTION_RUN) return false;
 #endif
     if (!metadata(repo,"runs/"+std::to_string(next.id)+"/artifacts",work/"assets",doc,cancel) ||
-        !artifact(doc,edition==Edition::Gadget ? "Kiki-Gadget-Windows-x64" : "Kiki-Gadget-Lite-Windows-x64",next.app) ||
-        (edition==Edition::Lite && !artifact(doc,"Kiki-Support-Windows-x64",next.support,true)) || next.app.id==next.support.id) return false;
+        !artifact(doc,"Kiki-Gadget-Windows-x64",next.app)) return false;
     build = next;
     return true;
 }

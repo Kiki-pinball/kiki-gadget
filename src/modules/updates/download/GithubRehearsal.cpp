@@ -102,7 +102,7 @@ bool asset(const std::wstring &url,const std::wstring &destination,uint64_t byte
         L"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-/")!=std::wstring::npos) return fail(error);
     const std::string tag(relative.begin(),relative.begin()+slash);
     const std::string name(relative.begin()+slash+1,relative.end());
-    if (!validTag(tag) || (name!="kiki-gadget.exe" && name!="kiki-gadget-lite.exe" &&
+    if (!validTag(tag) || (name!="kiki-gadget.exe" &&
         name!="kiki-vpx-plugin-"+tag+"-windows-x64.zip")) return fail(error);
     std::wstring endpoint;
     if (!resolve(tag,name,bytes,sha,endpoint)) return fail(error);

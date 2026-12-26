@@ -36,11 +36,7 @@ bool unpackBundle(const fs::path &destination, Task &task, std::wstring &error) 
         return false;
     }
     if (task.cancelled) { error = strings::cancelled; return false; }
-#ifdef _WIN32
-    return platform::unpackSupport(archive, destination, task, error);
-#else
     return platform::unpackBundledTar(archive, destination, task, error);
-#endif
 #else
     (void)destination;
     (void)task;

@@ -112,9 +112,7 @@ bool writeStarter(const fs::path &directory, const Table &table, Layout layout, 
     std::string script(starter::script);
     script.replace(script.find("@PROFILE@"), 9, table.profile);
     auto settings = companion_files::starterIniFor(layout);
-#ifndef _WIN32
     std::replace(settings.begin(), settings.end(), '\\', '/');
-#endif
     std::string display(starter::layout);
     if (layout == Layout::Nixie && !companion_files::convertScvToNix(starter::layout, &display, &error))
         return false;

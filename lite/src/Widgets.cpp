@@ -10,12 +10,7 @@
 #include "modules/launchpad/about/AboutComponents.h"
 #include "core/AsyncSnapshot.h"
 #include <FL/filename.H>
-#ifdef _WIN32
-#include "platform/windows/WicImage.h"
-#include "core/ProductEdition.h"
-#else
 #include <FL/Fl_JPEG_Image.H>
-#endif
 
 #include <FL/Fl.H>
 #include <FL/Fl_Double_Window.H>
@@ -23,10 +18,6 @@
 #include <FL/Fl_Tooltip.H>
 #include <FL/Fl_Window.H>
 #include <FL/fl_draw.H>
-#ifdef _WIN32
-#include <FL/platform.H>
-#include <dwmapi.h>
-#endif
 
 #include <algorithm>
 #include <utility>
@@ -283,22 +274,10 @@ public:
 
 void showWindow(Fl_Window &window) {
     window.show();
-#ifdef _WIN32
-    // Older Windows versions simply retain the system caption colors.
-    const BOOL dark = TRUE;
-    const COLORREF caption = RGB(42,21,56);
-    const auto hwnd = fl_xid(&window);
-    DwmSetWindowAttribute(hwnd,DWMWA_USE_IMMERSIVE_DARK_MODE,&dark,sizeof dark);
-    DwmSetWindowAttribute(hwnd,DWMWA_CAPTION_COLOR,&caption,sizeof caption);
-#endif
 }
 
 void theme() {
     Fl::scheme("gtk+");
-#ifdef _WIN32
-    Fl::set_font(FL_HELVETICA, " Segoe UI");
-    Fl::set_font(FL_HELVETICA_BOLD, " Segoe UI Semibold");
-#endif
     Fl::background(42,21,56);
     Fl::background2(25,14,33);
     Fl::foreground(249,245,255);
@@ -436,14 +415,7 @@ void present(Fl_Window *dialog) {
 }
 
 void showAlbum() {
-#ifdef _WIN32
-    native::wic_image::Image photo;
-    if (!native::wic_image::decode({}, &photo, albumJpeg, sizeof(albumJpeg))) return;
-    for (size_t i=0; i<photo.pixels.size(); i+=4) std::swap(photo.pixels[i],photo.pixels[i+2]);
-    Fl_RGB_Image image(photo.pixels.data(),photo.width,photo.height,4);
-#else
     Fl_JPEG_Image image(nullptr,albumJpeg,sizeof(albumJpeg));
-#endif
     image.scale(444,386);
     auto *window=new Fl_Double_Window(488,526,strings::licenseWindow);
     window->color(paper);
@@ -460,42 +432,11 @@ class AboutWindow final : public Fl_Double_Window {
     std::vector<Fl_Widget *> values;
     Fl_Button *copyButton = nullptr;
     std::string details;
-#ifdef _WIN32
-    AsyncSnapshot<Rows> load;
-    static void poll(void *data) {
-        auto &self=*static_cast<AboutWindow *>(data);
-        try {
-            if (auto rows=self.load.take()) {
-                self.details=std::string(strings::windowTitle)+"\r\n"+native::utf8(about::clipboardText(*rows));
-                for (size_t i=0; i<rows->size(); ++i)
-                    self.values[i]->copy_label(native::utf8((*rows)[i].value).c_str());
-                self.copyButton->activate();
-            } else Fl::repeat_timeout(.1,poll,data);
-        } catch (const std::exception &) {
-            for (auto *value:self.values) value->copy_label("Could not read details");
-        }
-    }
-public:
-    ~AboutWindow() override { Fl::remove_timeout(poll,this); }
-#endif
 public:
     AboutWindow() : Fl_Double_Window(680,346+44*about::repositoryRows(),strings::licenseWindow) {
         color(paper);
         dialogHeader(w(),strings::windowTitle,"v" ABOUT_VERSION "   /   " + std::string(strings::credits));
         Rows rows;
-#ifdef _WIN32
-        Installation host;
-        about::InstalledComponents files;
-        if (loadSelection(preferenceFile(),host) && !host.plugins.empty()) {
-            auto dir=host.plugins/"kiki";
-            files={(dir/KIKI_ENGINE_FILE).wstring(),(dir/kiki::product::edition.plugin).wstring()};
-        }
-        auto version=native::wide(ABOUT_VERSION);
-        rows=about::loadingComponentRows(version,files);
-        load.request([version,files](const auto &cancel) {
-            return about::componentRows(version,files,&cancel);
-        });
-#else
         Installation host;
         const bool selected=loadSelection(preferenceFile(),host);
         rows={{L"Gadget",native::wide("v" ABOUT_VERSION),{}},
@@ -503,7 +444,6 @@ public:
               {L"VPX support",host.hasKiki ? L"installed" : L"not detected",{}},
               {L"Runtime library",native::wide(KIKI_ENGINE_FILE),{}}};
         for (const auto &row:rows) details+=native::utf8(row.label+L": "+row.value+L"\n");
-#endif
         panel(left,102,w()-2*left,142);
         text(38,110,600,24,native::utf8(about::installedTitle),16,ink,true);
         int y=138;
@@ -525,10 +465,6 @@ public:
             Fl::copy(details.c_str(),static_cast<int>(details.size()),1);
             copyButton->copy_label("Copied");
         });
-#ifdef _WIN32
-        copyButton->deactivate();
-        Fl::add_timeout(.1,poll,this);
-#endif
         button(550,h()-52,108,strings::closeLabel,[this] { hide(); },Style::Primary);
         end();
         set_modal();
@@ -558,11 +494,7 @@ void frame(Tab tab, Click setup, Click add, Click games, Click guide, Click insi
     navigation(208,70,strings::setup,Tab::Setup,std::move(setup));
     auto *addTab = navigation(280,108,strings::addGame,Tab::Add,std::move(add));
     auto *gamesTab = navigation(390,80,strings::games,Tab::Games,std::move(games));
-#ifdef _WIN32
-    navigation(472,56,strings::ic,Tab::IC,std::move(insider));
-#else
     (void)insider;
-#endif
     for (auto *item : {addTab,gamesTab})
         if (!item->active()) item->tooltip(strings::chooseVpxFirst);
     button(right-182,16,182,strings::createTableLink,std::move(guide),Style::Quiet,Symbol::Guide)

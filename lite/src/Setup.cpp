@@ -1,7 +1,4 @@
 #include "Platform.h"
-#ifdef _WIN32
-#include "Actions.h"
-#endif
 #include "Strings.h"
 #include "Staging.h"
 
@@ -35,11 +32,7 @@ bool inspectHost(const fs::path &selected, Installation &host, std::wstring &err
         found.executable = app;
         app = app.parent_path();
     } else {
-#ifdef _WIN32
-        found.executable = app / "VPinballX_BGFX64.exe";
-#else
         found.executable = app / "VPinballX_BGFX";
-#endif
     }
     found.plugins = app / "plugins";
     found.tables = app / "Tables";
@@ -78,14 +71,8 @@ bool installHost(const fs::path &parent, Installation &host, Task &task, std::ws
     if (!unused(destination, error) || !stage.begin(parent, error)) return false;
     const auto staged = stage.path() / destination.filename();
     auto expected = vpx::kRelease + L"." + vpx::kRevision;
-#ifdef _WIN32
-    const bool unpacked = source == HostSource::Latest
-        ? actions::stageLatestVpx(stage.path(),staged,expected,task,error)
-        : platform::unpackHost(stage.path(),staged,task,error);
-#else
     (void)source;
     const bool unpacked = platform::unpackHost(stage.path(),staged,task,error);
-#endif
     if (!unpacked) return false;
     task.report(95, strings::checkingVpx);
     Installation checked;
@@ -110,12 +97,6 @@ bool verifySupport(const fs::path &plugin, std::wstring &error) {
         error = strings::badPlugin;
         return false;
     }
-#ifdef _WIN32
-    if (native::runtime_updates::needsMatchingRuntime(plugin)) {
-        error = L"This package belongs to another Gadget release. Choose the matching package or update Gadget first.";
-        return false;
-    }
-#endif
     return true;
 }
 
@@ -146,19 +127,6 @@ bool installSupport(const fs::path &source, Installation &host, Task &task, std:
     return installNew(localUpdate(source), host, task, error);
 }
 
-#ifdef _WIN32
-bool installOnlineSupport(Installation &host, Task &task, std::wstring &error) {
-    // Check the destination before going online. A new installation must
-    // never use the replacement path, even if a folder appears in the meantime.
-    return installNew({{}, [](const fs::path &work, fs::path &root, Task &job, std::wstring &why) {
-        UpdateOffer offer;
-        job.report(5, native::wide(strings::checkingUpdates));
-        if (!checkSetupPackage(offer, job, why)) return false;
-        if (job.cancelled) { why = strings::cancelled; return false; }
-        return offer.stage(work, root, job, why);
-    }}, host, task, error);
-}
-#endif
 
 bool installBundledSupport(Installation &host, Task &task, std::wstring &error) {
     return installNew({{}, [](const fs::path &work, fs::path &root, Task &job, std::wstring &why) {

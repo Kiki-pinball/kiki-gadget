@@ -1,6 +1,0 @@
-1 ICON "Kiki.ico"
-1 24 "resources/kiki.exe.manifest"
-
-#define KIKI_PRODUCT_NAME "Kiki Gadget Lite\0"
-#include "LiteFilename.h"
-#include "GadgetVersion.rcinc"

@@ -12,7 +12,7 @@ A32_DYNARMIC = "b88658cd0888531ccad9a7cd5ea9835c332c3f69"
 
 
 def verify_windows_runtime(source, records):
-    """Check the same Windows release boundary for the feed and Lite bundle."""
+    """Check the Windows runtime before preparing the signed feed."""
     if (not isinstance(source, dict) or source.get("local_preview")
             or any(key in source for key in ("local_inventory_sha256", "local_changes_sha256", "local_changes"))):
         raise ValueError("local preview runtime cannot enter a release")
@@ -104,7 +104,7 @@ def prepare(package, destination, minimum):
     # A higher build number alone does not advance the client version check.
     if minimum_key <= gadget_version_key("0.293"):
         raise ValueError("Select a Gadget version newer than 0.293 without automatic runtime snapshots")
-    # Full and Lite require both roots after extraction. An empty directory
+    # Gadget requires both roots after extraction. An empty directory
     # entry does not guarantee a documentation tree on the client.
     if not any(name.startswith("docs/") and data for name, data in records.items()):
         raise ValueError("The VPX support package needs documentation under docs/")

@@ -36,7 +36,7 @@ std::wstring setupFeed(const std::wstring &configured) {
     // setup as it does on Check for Updates. No app archive is downloaded.
     pipeline::Build build;
     const std::atomic<bool> cancel{false};
-    bool published = pipeline::latestPublicBuild(pipeline::Edition::Gadget, build, cancel);
+    bool published = pipeline::latestPublicBuild(build, cancel);
     if (published) {
         const auto against = pipeline::standing(build);
         published = against == pipeline::Standing::Current || against == pipeline::Standing::Newer;

@@ -74,7 +74,7 @@ AvailableUpdates checkSoftware(const checklist::Source &input, checklist::Catalo
     if (progress && publicUpdates) progress({L"Checking Gadget builds",{}});
     if (pipeline && !cancel) {
         // Compare manual build numbers even when the release version is unchanged.
-        if (native::pipeline::latest(native::pipeline::Edition::Gadget, catalog->gadgetBuild, {}, cancel))
+        if (native::pipeline::latest(catalog->gadgetBuild, {}, cancel))
             result.checkedSources |= sourceBit(Kind::Gadget);
         else if (!cancel)
             result.messages.push_back(L"Could not check the latest Gadget build.");

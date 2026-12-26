@@ -7,13 +7,13 @@
 
 namespace kiki::native::ic_player_window {
 namespace {
-std::wstring recoverySource(HWND owner, bool lite) {
+std::wstring recoverySource(HWND owner, bool fromFile) {
     IFileOpenDialog *dialog = nullptr;
     if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog)))) return {};
     DWORD options = 0;
     HRESULT status = dialog->GetOptions(&options);
-    if (SUCCEEDED(status)) status = dialog->SetOptions(options | (lite ? FOS_FILEMUSTEXIST : FOS_PICKFOLDERS) | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
-    if (SUCCEEDED(status)) status = dialog->SetTitle(lite ? L"Select kiki-gadget-settings.json" : L"Select the original table, library, or Gadget data folder");
+    if (SUCCEEDED(status)) status = dialog->SetOptions(options | (fromFile ? FOS_FILEMUSTEXIST : FOS_PICKFOLDERS) | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
+    if (SUCCEEDED(status)) status = dialog->SetTitle(fromFile ? L"Select kiki-gadget-settings.json" : L"Select the original table, library, or Gadget data folder");
     if (SUCCEEDED(status)) status = dialog->Show(owner);
     std::wstring result;
     IShellItem *item = nullptr;
@@ -41,7 +41,7 @@ void Window::Impl::beginRecovery() {
     const int action = choice::showConfirmation(window, L"Recover or import players", L"Reconnect players to their saved progress",
         L"Choose the original table or old Gadget data folder. Gadget will look for saved player identities and game progress. "
         L"Scanning is read-only and works offline. Game saves will not be moved or replaced.",
-        {{1, L"Choose folder", L"Review saved players before restoring."}, {3, L"Import from Lite", L"Choose players from kiki-gadget-settings.json."}},
+        {{1, L"Choose folder", L"Review saved players before restoring."}, {3, L"Import from settings", L"Choose players from kiki-gadget-settings.json."}},
         L"Keep the current setup.", theme);
     if (action == 3) {
         const auto file = recoverySource(window, true);
@@ -65,14 +65,14 @@ void Window::Impl::beginRecovery() {
                 items.push_back({static_cast<int>(items.size()+1), wide(id.name), detail + L"\r\n" + wide(id.uuid)});
             }
             items.push_back({-1, L"Done", L"Leave remaining players unchanged."});
-            const int pick = choice::show(window, L"Import from Lite", L"Choose a player",
+            const int pick = choice::show(window, L"Import from settings", L"Choose a player",
                 L"Import one at a time. Only identical player IDs can be replaced. Saved games stay in place.",
                 items, 0, theme);
             if (pick <= 0 || static_cast<size_t>(pick) > replacements.size()) return;
             const auto player = incoming.players()[pick-1];
             const bool replace = replacements[pick-1];
-            if (replace && choice::showConfirmation(window, L"Import from Lite", L"Replace this profile?",
-                L"Use " + wide(ic::identityOf(player).name) + L" from Lite for this ID, including its login code, initials, avatar and color. Gadget will back up the player file.",
+            if (replace && choice::showConfirmation(window, L"Import from settings", L"Replace this profile?",
+                L"Use " + wide(ic::identityOf(player).name) + L" from settings for this ID, including its login code, initials, avatar and color. Gadget will back up the player file.",
                 {{1, L"Replace profile", L""}}, L"", theme) != 1) continue;
             if (session && session->state().mode != advanced_session::Mode::None) {
                 setStatus(L"Stop the game before importing players."); return;
@@ -85,7 +85,7 @@ void Window::Impl::beginRecovery() {
                 (backup.empty() ? std::wstring() : L". Backup: " + backup.wstring()));
             incoming.remove(player.text("id"));
         }
-        setStatus(L"All Lite players imported.");
+        setStatus(L"All players imported.");
         return;
     }
     if (action != 1) return;

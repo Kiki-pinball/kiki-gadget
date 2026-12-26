@@ -29,14 +29,12 @@ bool releaseArtifact(const json::Value &asset, const std::string &expectedUrl, A
     return true;
 }
 
-std::string publicAssetName(Edition edition) {
-    return edition==Edition::Lite ? "kiki-gadget-lite.exe" : "kiki-gadget.exe";
+std::string publicAssetName() {
+    return "kiki-gadget.exe";
 }
 
-// Full can ship on its own after Windows Lite retires. Validate both files
-// whenever a legacy pair is present. A damaged release still blocks fallback
-// unless a newer intact release replaces it. Plugin-only releases are independent.
-bool publicBuild(const json::Value &list, Edition edition, Build &build) {
+// A newer intact release can replace a damaged one. Ignore plugin-only releases.
+bool publicBuild(const json::Value &list, Build &build) {
     using update_policy::VersionOrder;
     build = {};
     if (!list.isArray()) return false;
@@ -51,21 +49,16 @@ bool publicBuild(const json::Value &list, Edition edition, Build &build) {
         if (tag.size()<2 || tag.size()>33 || tag.front()!='v' ||
             !update_policy::parseReleaseVersion(std::string_view(tag).substr(1),&version)) continue;
         const auto root="https://github.com/Kiki-pinball/kiki/releases/download/"+tag+"/";
-        const auto fullName=publicAssetName(Edition::Gadget);
-        const auto liteName=publicAssetName(Edition::Lite);
-        Artifact full,lite;
+        const auto name=publicAssetName();
+        Artifact app;
         bool attached=false, intact=true;
         for (const auto &asset : assets->array()) {
-            const auto name=field(asset,"name");
-            const bool isLite=name==liteName;
-            if (!isLite && name!=fullName) continue;
-            auto &file=isLite ? lite : full;
-            intact=intact && !file.id && releaseArtifact(asset,root+name,file);
+            if (field(asset,"name")!=name) continue;
+            intact=intact && !app.id && releaseArtifact(asset,root+name,app);
             attached=true;
         }
         if (!attached) continue;
-        const bool duplicate = lite.id && (full.id==lite.id || full.sha==lite.sha);
-        if (!intact || !full.id || (edition==Edition::Lite && !lite.id) || duplicate || !number(release,"id")) {
+        if (!intact || !app.id || !number(release,"id")) {
             if (!anyDamaged || update_policy::compareReleaseVersions(version,damaged)==VersionOrder::Higher)
                 damaged=version;
             anyDamaged=true;
@@ -76,7 +69,7 @@ bool publicBuild(const json::Value &list, Edition edition, Build &build) {
         build={};
         build.id=number(release,"id");
         build.version=tag.substr(1);
-        build.app=edition==Edition::Lite ? lite : full;
+        build.app=app;
         build.releasePage="https://github.com/Kiki-pinball/kiki/releases/tag/"+tag;
     }
     if (anyDamaged && (!build.id || update_policy::compareReleaseVersions(damaged,newest)!=VersionOrder::Lower))

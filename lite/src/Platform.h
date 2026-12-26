@@ -8,14 +8,10 @@ bool verifySupport(const fs::path &plugin, std::wstring &error);
 } // namespace kiki::lite
 
 namespace kiki::lite::platform {
-#ifdef _WIN32
-void explainLookupFailure(Task &task, std::wstring &error);
-#else
 #ifdef KIKI_KIT_UPDATES
 bool runTool(std::vector<std::string> args);
 #endif
 bool unpackBundledTar(const fs::path &archive, const fs::path &destination, Task &task, std::wstring &error);
-#endif
 bool transferCard(const Image &image, const fs::path &file, Task &task, std::wstring &error);
 std::vector<std::uint64_t> version(const fs::path &executable);
 bool hasKiki(const Installation &host);

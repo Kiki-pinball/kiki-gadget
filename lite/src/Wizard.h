@@ -4,12 +4,6 @@
 #ifdef KIKI_LINUX_UPDATES
 #include "LinuxUpdates.h"
 #endif
-#ifdef _WIN32
-#include "Actions.h"
-#include "Insider.h"
-#include "DisplayShortcuts.h"
-#include "MainWindow.h"
-#endif
 #include <map>
 
 #include <FL/Fl_Double_Window.H>
@@ -41,7 +35,7 @@ class Wizard final : public Fl_Double_Window {
 public:
     Wizard();
     ~Wizard() override;
-#if defined(_WIN32) || defined(KIKI_LINUX_UPDATES)
+#if defined(KIKI_LINUX_UPDATES)
     void show() override;
 #endif
 
@@ -86,47 +80,7 @@ private:
     void home();
     void choosePlugin();
     void update();
-#ifdef _WIN32
-    MainWindow mainWindow_;
-    DisplayShortcuts displays_;
-    Fl_Group *caption_ = nullptr;
-    void caption();
-    void shortcuts();
-    void configureShortcut(int row);
-    void saveShortcuts(DisplayShortcuts::Rows rows);
-    void insider();
-    void icEditor(bool create);
-    void icOptions();
-    void icArtwork(bool avatars);
-    void icRecover();
-    void icCommit(Insider profiles, bool login = false);
-    InsiderPanel ic_;
-    std::vector<native::ic::recovery::Candidate> recoveries_;
-    void actionsButton();
-    void checkUpdates();
-    void actionsPage();
-    struct UpdateProbe {
-        Task task;
-        actions::Build app;
-        actions::RuntimeCheck runtime;
-        std::atomic_bool finished{false};
-    };
-    std::shared_ptr<UpdateProbe> probe_;
-    static void monitorUpdates(void *data);
-    void scheduleUpdates(double delay);
-    void stopMonitor();
-    void updateNotice(actions::Availability app, actions::RuntimeStatus runtime);
-    void syncNotice(Page page);
-    Fl_Widget *updateBadge_ = nullptr;
-    fs::path monitoredRoot_;
-    bool appPending_=false, runtimePending_=false;
-    actions::RuntimeCheck runtimeCheck_;
-    actions::Build actionBuild_;
-    actions::VpxBuild vpxBuild_;
-    std::unique_ptr<actions::Download> actionFiles_;
-    bool packageApplied_ = false;
-    bool offerPinned_ = false;
-#elif defined(KIKI_LINUX_UPDATES)
+#if defined(KIKI_LINUX_UPDATES)
     struct LinuxProbe {
         Task task;
         linux_updates::Check result;

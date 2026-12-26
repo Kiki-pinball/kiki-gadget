@@ -5,19 +5,8 @@
 #include "Preferences.h"
 #include "Staging.h"
 #include "Widgets.h"
-#ifdef _WIN32
-#include "modules/workspace/presentation/RomFramePainting.h"
-#include "modules/workspace/presentation/StartupBannerPainting.h"
-#include <commctrl.h>
-#include "Insider.h"
-#include "modules/diagnostics/ic_monitor/InsiderConnectedWindow.h"
-#include "modules/diagnostics/ic_player/PlayerScan.h"
-#include "modules/diagnostics/ic_player/ScannerPort.h"
-#include "modules/runtime/sessions/advanced/AdvancedSession.h"
-#else
 #include <FL/Fl_Gl_Window.H>
 #include <FL/gl.h>
-#endif
 #include <FL/Fl.H>
 #include <FL/Fl_Double_Window.H>
 #include <FL/fl_draw.H>
@@ -27,15 +16,8 @@
 namespace kiki::lite::ui {
 using namespace native;
 namespace {
-#ifdef _WIN32
-using DisplayBase = Fl_Widget;
-std::wstring activateEvent(DWORD pid) { return L"Local\\KikiLiteActivate-" + std::to_wstring(pid); }
-std::wstring monitorEvent(DWORD pid) { return L"Local\\KikiLiteMonitor-" + std::to_wstring(pid); }
-std::wstring loginEvent(DWORD pid) { return L"Local\\KikiLiteLogin-" + std::to_wstring(pid); }
-#else
 using DisplayBase = Fl_Gl_Window;
 using RuntimeHost = DesktopSession;
-#endif
 
 class Display : public DisplayBase {
     RuntimeHost &runtime_;
@@ -43,39 +25,18 @@ class Display : public DisplayBase {
 public:
     RomTools *tools = nullptr;
     startup::Banner banner = startup::Banner::Hidden;
-#ifndef _WIN32
     GLuint texture_ = 0;
     unsigned tw_ = 0, th_ = 0;
     uint64_t sequence_ = 0;
-#endif
     explicit Display(RuntimeHost &runtime, bool secondary=false)
         : DisplayBase(0,0,960,540), runtime_(runtime), secondary_(secondary) {
-#ifndef _WIN32
         mode(FL_RGB | FL_DOUBLE);
         end();
-#endif
     }
     void draw() override {
         const auto frame = secondary_ ? runtime_.secondaryDisplaySnapshot() :
                            tools ? runtime_.displaySnapshot() : nullptr;
         const bool ready = frame && !frame->bgra.empty();
-#ifdef _WIN32
-        fl_color(FL_BLACK);
-        fl_rectf(x(),y(),w(),h());
-        const auto scale = Fl::screen_scale(window()->screen_num());
-        RECT area{0,0,LONG(w()*scale),LONG(h()*scale)};
-        if (ready) {
-            workspace::paintRomFrame(fl_win32_gc(),area,frame->bgra.data(),frame->width,frame->height);
-            if (!secondary_) {
-                runtime_.noteDisplayPainted(frame->sequence);
-            }
-        }
-        if (secondary_) return;
-        if constexpr (KIKI_LITE_STARTUP_BANNERS) {
-            if (!ready) workspace::paintLoadingBanner(fl_win32_gc(),area);
-            else workspace::paintStartupBanner(fl_win32_gc(),area,banner);
-        }
-#else
         if (!context_valid()) {
             glGenTextures(1,&texture_);
             glBindTexture(GL_TEXTURE_2D,texture_);
@@ -133,7 +94,6 @@ public:
                 draw_end();
             }
         }
-#endif
         if (!tools || !tools->fps) return;
         const auto rates = runtime_.displayRates();
         const auto rate = [](double value,bool available) {
@@ -146,18 +106,14 @@ public:
                            strings::hostFps + rate(rates.hostFps,rates.hostAvailable);
         const auto second = strings::renderFps + rate(rates.renderFps,rates.renderAvailable) +
                             strings::drawFps + rate(rates.drawFps,rates.drawAvailable);
-#ifndef _WIN32
         draw_begin();
-#endif
         fl_color(well);
         fl_rectf(12,12,278,52);
         fl_color(ink);
         fl_font(FL_COURIER_BOLD,14);
         fl_draw(first.c_str(),24,33);
         fl_draw(second.c_str(),24,54);
-#ifndef _WIN32
         draw_end();
-#endif
     }
 };
 
@@ -207,47 +163,11 @@ class Player final : public Fl_Double_Window {
         controls_.secondScreen(true,true);
     }
     unsigned ticks_ = 0;
-#ifdef _WIN32
-    HANDLE login_ = nullptr, monitorEvent_ = nullptr, activate_ = nullptr;
-    advanced_session::Session session_{&runtime_,nullptr};
-    PortablePaths monitorPaths_;
-    insider_connected::Monitor monitor_;
-    ic::ScannerPort scanner_;
-    std::wstring state_;
-    void applyPlayer(const std::string &scan = {}, bool login = true) {
-        Insider settings;
-        std::wstring error;
-        if (!settings.load(preferenceFile(),error)) { showAlert(utf8(error)); return; }
-        const auto *player = scan.empty() ? settings.store.activePlayer() : ic::findPlayerForScan(settings.store,scan);
-        if (!settings.enabled || !player) return;
-        const auto id = ic::identityOf(*player);
-        if (!detail::writeInsiderPlayerProfile(state_,id.uuid,id.name,id.avatar,id.color,&error) ||
-            !(login ? session_.logInPlayer(id.uuid,id.name,id.loginCode,&error,id.avatar,id.color)
-                    : session_.setPlayerIdentity(id.uuid,id.name,&error,id.avatar,id.color)))
-            showAlert(utf8(error));
-    }
-    int handle(int event) override {
-        if (login_ && event==FL_SHORTCUT && Fl::event_key()==FL_F+8) { applyPlayer(); return 1; }
-        return Fl_Double_Window::handle(event);
-    }
-#endif
     static void tick(void *data) {
         auto &self = *static_cast<Player *>(data);
         if (!self.shown()) return;
         if (playerStopRequested()) { self.hide(); return; }
         self.controls_.releaseDue();
-#ifdef _WIN32
-        if (self.monitorEvent_ && WaitForSingleObject(self.monitorEvent_,0)==WAIT_OBJECT_0)
-            self.monitor_.show();
-        if (self.activate_ && WaitForSingleObject(self.activate_,0)==WAIT_OBJECT_0) self.applyPlayer({},false);
-        if (self.login_ && WaitForSingleObject(self.login_,0)==WAIT_OBJECT_0) self.applyPlayer();
-        if (self.scanner_.isOpen() && self.ticks_%4==0) {
-            std::vector<std::string> scans;
-            std::wstring error;
-            if (!self.scanner_.poll(&scans,&error)) showAlert(utf8(error));
-            for (const auto &scan : scans) if (!scan.empty()) self.applyPlayer(scan);
-        }
-#endif
         bool repaint = self.runtime_.pollPrimaryDisplay();
         self.syncSecondScreen();
         if constexpr (KIKI_LITE_STARTUP_BANNERS) {
@@ -273,11 +193,7 @@ public:
     Player(RuntimeHost &runtime, const Table &game)
         : Fl_Double_Window(960,644), runtime_(runtime), display_(new Display(runtime)),
           controls_([this](const std::wstring &id,bool down) {
-#ifdef _WIN32
-              return runtime_.setSwitch(id,down,nullptr);
-#else
               return runtime_.setSwitch(utf8(id),down);
-#endif
           },[this](unsigned index) { display_->tools->show(index); },
           [this] { wantSecond_ = !wantSecond_; syncSecondScreen(); }) {
         const auto name = game.vpx.empty() ? game.gameId() : utf8(io::name(game.folder.filename()));
@@ -289,27 +205,7 @@ public:
     }
     ~Player() override {
         Fl::remove_timeout(tick,this);
-#ifdef _WIN32
-        if (login_) CloseHandle(login_);
-        if (activate_) CloseHandle(activate_);
-        if (monitorEvent_) CloseHandle(monitorEvent_);
-#endif
     }
-#ifdef _WIN32
-    void enableLogin(const Insider &ic,const std::wstring &state,const PortablePaths &paths) {
-        if (!ic.enabled) return;
-        state_ = state;
-        activate_ = CreateEventW(nullptr,FALSE,FALSE,activateEvent(GetCurrentProcessId()).c_str());
-        login_ = CreateEventW(nullptr,FALSE,FALSE,loginEvent(GetCurrentProcessId()).c_str());
-        std::wstring error;
-        monitorPaths_=paths;
-        monitorPaths_.logDirectory=joinPath(state,L"local_ic");
-        if (monitor_.initialize(GetModuleHandleW(nullptr),&session_,&monitorPaths_,nullptr,&error))
-            monitorEvent_=CreateEventW(nullptr,FALSE,FALSE,monitorEvent(GetCurrentProcessId()).c_str());
-        if (!ic.scanner.empty() && !scanner_.open(wide(ic.scanner),9600,&error))
-            showAlert(utf8(error));
-    }
-#endif
     bool load(const std::function<bool(const std::atomic_bool &)> &start) {
 #ifdef __linux__
         // Give WSLg a distinct taskbar group and avoid stacking the player
@@ -332,15 +228,7 @@ public:
     }
     int play(RomTools &tools) {
         display_->tools = &tools;
-#ifdef _WIN32
-        std::vector<RuntimeSwitchState> rows;
-        runtime_.switchStates(&rows);
-        std::vector<quick_switch::Candidate> candidates;
-        for (const auto &row : rows) candidates.push_back({row.manualId,row.name});
-        controls_.bind(candidates);
-#else
         controls_.bind(tools.switches());
-#endif
         Fl::add_timeout(0,tick,this);
         while (shown() && Fl::wait()) {}
         return 0;
@@ -350,63 +238,6 @@ public:
 
 // Run ROM gets its own event loop and runtime environment. A runtime failure
 // cannot take the setup wizard or an in-progress card import down with it.
-#ifdef _WIN32
-namespace {
-HANDLE stopEvent(DWORD pid) {
-    const auto name = L"Local\\KikiLiteStop-" + std::to_wstring(pid);
-    return CreateEventW(nullptr,TRUE,FALSE,name.c_str());
-}
-}
-
-bool playerStopRequested() {
-    static const HANDLE stop = stopEvent(GetCurrentProcessId());
-    return stop && WaitForSingleObject(stop,0) == WAIT_OBJECT_0;
-}
-
-PlayerProcess::~PlayerProcess() {
-    if (process_) CloseHandle(process_);
-    if (event_) CloseHandle(event_);
-}
-
-bool PlayerProcess::running() {
-    return process_ && WaitForSingleObject(process_,0) == WAIT_TIMEOUT;
-}
-
-bool PlayerProcess::signalIc(IcCommand command) {
-    if (!running() || stopping_) return false;
-    const auto pid=GetProcessId(process_);
-    const auto name=command==IcCommand::Monitor?monitorEvent(pid):
-                    command==IcCommand::Login?loginEvent(pid):activateEvent(pid);
-    HANDLE event = OpenEventW(EVENT_MODIFY_STATE,FALSE,name.c_str());
-    if (!event) return false;
-    const bool sent = SetEvent(event);
-    CloseHandle(event);
-    return sent;
-}
-
-bool PlayerProcess::stop() {
-    if (!running()) return true;
-    if (!event_) event_ = stopEvent(GetProcessId(process_));
-    stopping_ = event_ && SetEvent(event_);
-    return stopping_;
-}
-
-bool PlayerProcess::start(const Table &game) {
-    if (process_) return false;
-    const auto app = executablePath().wstring();
-    if (app.empty() || game.rom.wstring().find(L'"') != std::wstring::npos) return false;
-    auto command = L"\"" + app + L"\" --test-rom \"" + game.rom.wstring() + L"\"";
-    STARTUPINFOW startup{};
-    startup.cb = sizeof startup;
-    PROCESS_INFORMATION process{};
-    if (!CreateProcessW(app.c_str(),command.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW,nullptr,nullptr,&startup,&process))
-        return false;
-    CloseHandle(process.hThread);
-    process_ = process.hProcess;
-    return true;
-}
-
-#endif
 
 int runPlayer(const fs::path &rom) {
     if (playerStopRequested()) return 0;
@@ -423,43 +254,14 @@ int runPlayer(const fs::path &rom) {
     LaunchSettings launch;
     if (!prepareTest(*game,host.plugins,launch)) return failure(strings::invalidRom);
     std::wstring error;
-#ifdef _WIN32
-    Staging work;
-    if (!work.begin(fs::temp_directory_path(),error)) return failure(error);
-    PortablePaths paths;
-    paths.executable = io::name(executablePath());
-    paths.applicationDirectory = io::name(file.parent_path());
-    paths.dataRoot = io::name(work.path());
-    paths.configDirectory = io::name(work.path()/"config");
-    paths.cacheDirectory = io::name(work.path()/"cache");
-    paths.logDirectory = io::name(work.path()/"logs");
-    InitCommonControls();
-    const auto initialized = CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
-    struct Com { HRESULT result; ~Com() { if (SUCCEEDED(result)) CoUninitialize(); } } com{initialized};
-    SessionLog log;
-    Insider insider;
-    if (!insider.load(file,error)) return failure(error);
-    launch.showStartupMessages = KIKI_LITE_STARTUP_BANNERS;
-#else
     if (!Fl_Gl_Window::can_do(FL_RGB | FL_DOUBLE)) {
         showAlert(strings::noGraphics);
         return 1;
     }
-#endif
     RuntimeHost runtime;
     Player player(runtime,*game);
     const auto start = [&](const std::atomic_bool &cancel) {
-#ifdef _WIN32
-        (void)cancel;
-        const auto result = CoInitializeEx(nullptr,COINIT_MULTITHREADED);
-        ic::Identity identity;
-        const bool ok = insider.prepare(launch,host.tables/"kiki",identity,error) &&
-            runtime.start(paths,launch,&log,&error,identity.uuid,identity.name,identity.avatar,identity.color);
-        if (SUCCEEDED(result)) CoUninitialize();
-        return ok;
-#else
         return runtime.start(launch,error,&cancel);
-#endif
     };
     bool loaded = false;
     try {
@@ -469,13 +271,8 @@ int runPlayer(const fs::path &rom) {
     }
     if (!player.shown() || playerStopRequested()) return 0;
     if (!loaded) { player.hide(); return failure(error); }
-#ifdef _WIN32
-    player.enableLogin(insider,launch.statePath,paths);
-    RomTools tools(runtime,paths,launch,io::name(game->folder));
-#else
     if (!runtime.audioActive()) showAlert(strings::noAudio);
     RomTools tools(runtime);
-#endif
     return player.play(tools);
 }
 } // namespace kiki::lite::ui

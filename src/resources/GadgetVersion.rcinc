@@ -18,11 +18,7 @@
         VALUE "FileVersion", KIKI_GADGET_VERSION_RESOURCE
         VALUE "InternalName", KIKI_PRODUCT_NAME
         VALUE "LegalCopyright", "(c) 2026 Kiki Pinball\0"
-#ifdef KIKI_LITE_FILENAME
-        VALUE "OriginalFilename", KIKI_LITE_FILENAME
-#else
         VALUE "OriginalFilename", "kiki-gadget.exe\0"
-#endif
         VALUE "ProductName", KIKI_PRODUCT_NAME
         VALUE "ProductVersion", KIKI_GADGET_VERSION_RESOURCE
       END

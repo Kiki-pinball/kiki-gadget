@@ -1,8 +1,6 @@
 #if defined(__APPLE__)
 .section __TEXT,__const
 #define kiki_lite_bundle _kiki_lite_bundle
-#elif defined(_WIN32)
-.section .rdata,"dr"
 #else
 .section .rodata
 #endif

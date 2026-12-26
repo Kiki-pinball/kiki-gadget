@@ -336,12 +336,12 @@ struct PreviewDownload {
             return;
         }
         source::Build build;
-        if(!source::latest(source::Edition::Gadget,build,work.path,cancel)){
+        if(!source::latest(build,work.path,cancel)){
             if(build.noRuns)error=L"No successful Gadget builds are available yet.";
             return;
         }
         const auto name=!build.version.empty()
-            ? native::wide(source::publicAssetName(source::Edition::Gadget))
+            ? native::wide(source::publicAssetName())
             : L"Kiki-Gadget-Windows-x64-"+std::to_wstring(build.number)+L"-"+
               native::wide((build.revision.empty() ? build.app.sha : build.revision).substr(0,8))+L".zip";
         const auto target=folder/name;
