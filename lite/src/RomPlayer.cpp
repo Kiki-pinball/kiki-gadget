@@ -66,7 +66,9 @@ public:
         RECT area{0,0,LONG(w()*scale),LONG(h()*scale)};
         if (ready) {
             workspace::paintRomFrame(fl_win32_gc(),area,frame->bgra.data(),frame->width,frame->height);
-            if (!secondary_) runtime_.noteDisplayPainted();
+            if (!secondary_) {
+                runtime_.noteDisplayPainted(frame->sequence);
+            }
         }
         if (secondary_) return;
         if constexpr (KIKI_LITE_STARTUP_BANNERS) {
