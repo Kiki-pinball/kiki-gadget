@@ -54,8 +54,8 @@ int editionRank(std::wstring_view edition) {
 }
 
 // The release filename identifies the directory found inside the game.
-// For example metallica_spike maps to METALLICA_REMASTERED_LE. An explicit
-// catalog ID can disambiguate trims that share a directory.
+// Resolve SPIKE 2 from the runtime's directory and version. Only a protected
+// package can supply a separate profile identity for a renamed directory.
 std::wstring installedProfile(const stern::SdImage &image,
                               const rom_launch::ProfileInventory &profiles) {
     const auto directory = imageGameDirectory(image);
@@ -64,7 +64,7 @@ std::wstring installedProfile(const stern::SdImage &image,
     for (const auto &profile : profiles) {
         if (profile.platform != image.platform || profile.gameVersion != image.version ||
             profile.profileId.empty()) continue;
-        if (profile.profileId == image.profileId) return profile.profileId;
+        if (image.secure && profile.profileId == image.profileId) return profile.profileId;
         if (directory.empty() || folded(profile.gameDirectory) != directory) continue;
         if (match && match->profileId != profile.profileId) ambiguous = true;
         match = &profile;
@@ -184,17 +184,10 @@ std::vector<SternDownloadChoice> planDownloadChoices(
     for (const std::wstring &url : urls) {
         const std::vector<const stern::SdImage *> &rows = groups[url];
         SternDownloadChoice choice;
-        // The row with a profile id speaks for the group, and when Premium
-        // and LE share one file the LE row does: the file is the LE image
-        // and the table folder is named after it.
+        // Premium and LE use the same file and the LE table folder.
         choice.image = rows.front();
         for (const stern::SdImage *row : rows) {
-            if (row->profileId.empty()) continue;
-            if (choice.image->profileId.empty() || row->edition == L"LE")
-                choice.image = row;
-            if (row->edition == L"LE") break;
-        }
-        for (const stern::SdImage *row : rows) {
+            if (row->edition == L"LE") choice.image = row;
             if (!row->edition.empty() && !contains(choice.editions, row->edition))
                 choice.editions.push_back(row->edition);
             const auto id = installedProfile(*row, profiles);

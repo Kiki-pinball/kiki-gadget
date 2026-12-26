@@ -33,7 +33,7 @@ struct SternDownloadChoice {
     /* The catalog row to download. Premium and LE share one file (Stern
      * names it *_le and Kiki profiles it as GAME_LE), so catalog rows that
      * share a URL collapse into one choice. Its image is the row that
-     * carries a Kiki profile id, the LE row when both do, so the landing
+     * represents the shared file, preferring the LE row, so the landing
      * folder and the suggested table name follow the LE image. */
     const stern::SdImage *image = nullptr;
     // Every catalog edition token the file covers, Pro/Premium/LE order.

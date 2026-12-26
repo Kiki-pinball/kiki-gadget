@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <map>
 
 namespace ui_style = kiki::native::ui_style;
 
@@ -237,6 +238,25 @@ void State::planChoices() {
             !allowedFiles.allowsFile(image.driveFileId, image.bytes, image.sha1Hex))
             image.driveFileId.clear();
     choices = stern_download::planDownloadChoices(sessionCatalog, profiles);
+    // Conversion asks for a specific version. Browsing lists only the newest
+    // publisher image per game directory (Pro and Premium/LE are distinct).
+    if (!context.matchingGameDirectory.empty()) return;
+    std::map<std::pair<std::wstring, std::wstring>, std::wstring_view> newest;
+    const auto key = [](const stern::SdImage &image) {
+        return std::make_pair(image.platform, stern::imageGameDirectory(image));
+    };
+    for (const auto &choice : choices) {
+        const auto &image = *choice.image;
+        if (image.url.empty()) continue;
+        auto &version = newest[key(image)];
+        if (stern_download::compareVersions(image.version, version) > 0)
+            version = image.version;
+    }
+    choices.erase(std::remove_if(choices.begin(), choices.end(), [&](const auto &choice) {
+        const auto &image = *choice.image;
+        return !image.url.empty() &&
+               stern_download::compareVersions(image.version, newest.at(key(image))) < 0;
+    }), choices.end());
 }
 
 bool State::allowsDownload(const stern::SdImage &image) const {
