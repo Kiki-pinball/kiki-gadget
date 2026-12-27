@@ -131,7 +131,7 @@ kiki::native::remote::Session::FirstAnswerWait whileProcessOpen(HANDLE process) 
 }
 
 /* Chooses what this session's VPX Topper window shows: an installed
- * download wins automatic selection, else the game's Kiki topper â€” the
+ * download wins automatic selection, else the game's Kiki topper — the
  * regenerated live-LED layout (a user-saved layout overrides the embedded
  * one), or the screen-composited image when no LED layout exists ("led" is
  * the retired spelling of "kiki"). Export trouble never blocks the table. */

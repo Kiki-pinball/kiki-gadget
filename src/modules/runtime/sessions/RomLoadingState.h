@@ -7,7 +7,7 @@ namespace kiki::native::rom_loading {
 enum class Update { None, Slow, DisplayAvailable, Stopped };
 
 inline const wchar_t *displayPlaceholder(bool preparing, bool running, bool secondary = false) {
-    if (running) return secondary ? L"Waiting for the second screenâ€¦" : L"Waiting for the first ROM frameâ€¦";
+    if (running) return secondary ? L"Waiting for the second screen…" : L"Waiting for the first ROM frame…";
     if (preparing) return L"Loading\u2026";
     return L"Start ROM testing from the Kiki Launchpad";
 }

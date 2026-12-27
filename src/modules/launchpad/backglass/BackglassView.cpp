@@ -407,7 +407,7 @@ void State::refreshCatalogNote() const {
                 note += L" (first " + std::to_wstring(kSearchResultLimit) + L")";
         }
     }
-    if (!cacheNote.empty()) note = cacheNote + L" Â· " + note;
+    if (!cacheNote.empty()) note = cacheNote + L" · " + note;
     tool_chrome::setTextIfChanged(GetDlgItem(window, IdCatalogNote), note.c_str());
 }
 
@@ -537,7 +537,7 @@ void State::fillOptions(bool preserveSelection) {
     for (const BackglassOption &option : options) {
         std::wstring label = option.gameName + L" " + option.version;
         if (mediaAction(*this, option) == topper_media::Action::Remove)
-            label += std::wstring(L" Â· ") + topper_media::kInstalledLabel;
+            label += std::wstring(L" · ") + topper_media::kInstalledLabel;
         SendMessageW(list, LB_ADDSTRING, 0,
                      reinterpret_cast<LPARAM>(label.c_str()));
     }
@@ -613,7 +613,7 @@ void State::drawTransliteRow(const DRAWITEMSTRUCT *item) {
                                  : option.variantLabel;
         if (libraryView() != LibraryView::ThisGame)
             title = option.family +
-                    (option.variantLabel.empty() ? L"" : L"  Â·  " + option.variantLabel);
+                    (option.variantLabel.empty() ? L"" : L"  ·  " + option.variantLabel);
         drawClipped(item->hDC, title,
                     RECT{textLeft, lineTop, textRight, lineTop + lineHeight},
                     DT_LEFT | DT_VCENTER);
@@ -628,8 +628,8 @@ void State::drawTransliteRow(const DRAWITEMSTRUCT *item) {
                                                   : L"Kiki topper image")
         : L"Kiki translite";
     const std::wstring extension = fileExtensionLabel(option.file.name);
-    if (!option.kikiTopper && !extension.empty()) kindText += L" Â· " + extension;
-    if (!option.kikiTopper && option.matchesEdition) kindText += L" Â· matches this edition";
+    if (!option.kikiTopper && !extension.empty()) kindText += L" · " + extension;
+    if (!option.kikiTopper && option.matchesEdition) kindText += L" · matches this edition";
     if (option.kikiTopper) kindText = L"Interactive Kiki Topper";
     int kindLeft = textLeft;
     SetTextColor(item->hDC, theme.muted);
@@ -740,7 +740,7 @@ void State::drawOptionRow(const DRAWITEMSTRUCT *item) {
     if (!option.version.empty())
         credit = (romMode(*this) ? romInstallFileName(romSetName(option.version))
                                  : L"v" + option.version) +
-                 L"  Â·  " + credit;
+                 L"  ·  " + credit;
     drawClipped(item->hDC, credit,
                 RECT{textLeft, lineTop, textRight, lineTop + lineHeight},
                 DT_LEFT | DT_VCENTER);

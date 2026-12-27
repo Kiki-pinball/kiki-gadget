@@ -195,7 +195,7 @@ struct LocalCopy {
  * version, card size and download size underneath. */
 struct RowText {
     std::wstring title;  // "Godzilla LE"
-    std::wstring detail; // "v1.16.0 Ã‚Â· 8G card Ã‚Â· 5.8 GB"
+    std::wstring detail; // "v1.16.0 · 8G card · 5.8 GB"
 };
 
 RowText rowText(const GameDownloadChoice &choice, bool preferKikiDrive = false);
@@ -225,10 +225,10 @@ struct FreeSpace {
 std::uint64_t requiredFreeBytes(std::uint64_t archiveBytes);
 bool enoughFreeSpace(std::uint64_t archiveBytes, const FreeSpace &free);
 
-// "Saves to D:\Tables\downloads Ã‚Â· 120.4 GB free"
+// "Saves to D:\Tables\downloads · 120.4 GB free"
 std::wstring destinationLine(const std::wstring &libraryRoot, const FreeSpace &free);
 
-// "Catalog captured 2026-08-30 Ã‚Â· 97 downloads Ã‚Â· from Stern"
+// "Catalog captured 2026-08-30 · 97 downloads · from Stern"
 std::wstring catalogLine(std::wstring_view capturedUtc, std::size_t downloads, std::wstring_view sourceTitle);
 
 /* The inline notice under the list for the selected row: the warnings the

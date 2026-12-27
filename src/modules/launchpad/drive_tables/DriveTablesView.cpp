@@ -387,9 +387,9 @@ void State::drawRow(const DRAWITEMSTRUCT *item) {
     std::wstring detail = companionSummary(row.offer);
     const auto size = knownSizes.find(fileId);
     if (size != knownSizes.end()) {
-        detail += L"  Ãƒâ€šÃ‚Â·  " + sizeText(size->second);
+        detail += L"  ·  " + sizeText(size->second);
     } else if (sizesFailed.count(fileId)) {
-        detail += L"  Ãƒâ€šÃ‚Â·  size unavailable";
+        detail += L"  ·  size unavailable";
     } else if (!fileId.empty() && !sizeQueryPosted && sizesRequested.size() < kMaxSizeQueries &&
                !sizesRequested.count(fileId)) {
         sizeQueryPosted = PostMessageW(window, kQueryVisibleSizes, 0, 0) != FALSE;

@@ -417,7 +417,7 @@ void finishVpxStatusRefresh(AppState *state) {
             setControlText(
                 state->window, IdSimpleVpxStatus,
                 configured.empty()
-                    ? L"Choose the VPinballX_BGFX64.exe program from an existing VPX installationâ€”not a .vpx tableâ€”then Kiki will check its revision and install matched support."
+                    ? L"Choose the VPinballX_BGFX64.exe program from an existing VPX installation—not a .vpx table—then Kiki will check its revision and install matched support."
                     : kiki::native::visual_pinball_update::installationVersionProblem(configured));
             SetWindowTextW(GetDlgItem(state->window, IdSimpleVpxBrowse),
                            L"VPX...");

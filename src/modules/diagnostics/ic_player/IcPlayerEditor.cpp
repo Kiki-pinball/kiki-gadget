@@ -365,7 +365,7 @@ void Window::Impl::drawPlayerRow(const DRAWITEMSTRUCT *item) const {
     const std::wstring initials = wide(player->text("initials"));
     const bool hasCode = !player->text("code").empty();
     std::wstring facts = initials.empty() ? L"No initials" : initials;
-    facts += hasCode ? L"  Â·  Login code ready" : L"  Â·  No login code";
+    facts += hasCode ? L"  ·  Login code ready" : L"  ·  No login code";
 
     const int ribbonWidth = active ? px(74) : 0;
     const int textLeft = frameLeft + frameSize + px(16);

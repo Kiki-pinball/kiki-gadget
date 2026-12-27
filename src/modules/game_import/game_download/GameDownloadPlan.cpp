@@ -23,14 +23,14 @@ bool matchesRequestedRelease(const GameDownloadOffer &image, std::wstring_view g
 
 namespace {
 
-constexpr wchar_t kSeparator[] = L" Ã‚Â· ";
+constexpr wchar_t kSeparator[] = L" · ";
 
 std::wstring folded(std::wstring_view value) {
     std::wstring result;
     result.reserve(value.size());
     for (wchar_t character : value) {
         character = static_cast<wchar_t>(std::towlower(character));
-        if (character == L'ÃƒÂ©') {
+        if (character == L'é') {
             character = L'e';
         }
         result.push_back(character);
@@ -560,18 +560,18 @@ RowText rowText(const GameDownloadChoice &choice, bool preferKikiDrive) {
     if (usesIndependentPackage(*choice.image) && choice.image->packageFileName.size() >= 9 &&
         choice.image->packageFileName.compare(choice.image->packageFileName.size() - 9, 9, L".kiki-rom") ==
             0) {
-        text.detail = L"v" + choice.image->version + L" Ã‚Â· Prepared Windows game Ã‚Â· " +
-                      gigabytes(choice.image->packageBytes) + L" Ã‚Â· Kiki's Drive";
+        text.detail = L"v" + choice.image->version + L" · Prepared Windows game · " +
+                      gigabytes(choice.image->packageBytes) + L" · Kiki's Drive";
         return text;
     }
     if (usesIndependentPackage(*choice.image)) {
         std::wstring sourceLabel;
         if ((preferKikiDrive || usesDriveOnlyPackage(*choice.image))) {
-            sourceLabel = L" Ã‚Â· Kiki's Drive";
+            sourceLabel = L" · Kiki's Drive";
         } else {
-            sourceLabel = L" Ã‚Â· Original publisher";
+            sourceLabel = L" · Original publisher";
         }
-        text.detail = L"v" + choice.image->version + L" Ã‚Â· Original game package Ã‚Â· " +
+        text.detail = L"v" + choice.image->version + L" · Original game package · " +
                       gigabytes(choice.image->bytes) + (sourceLabel);
         return text;
     }
@@ -595,7 +595,7 @@ RowText rowText(const GameDownloadChoice &choice, bool preferKikiDrive) {
             }
             sourceLabel = (systemLabel);
         }
-        text.detail = L"v" + choice.image->version + L" Ã‚Â· " + (sourceLabel);
+        text.detail = L"v" + choice.image->version + L" · " + (sourceLabel);
         const auto bytes = downloadBytesForTransfer(*choice.image, preferKikiDrive);
         if (bytes) {
             text.detail += kSeparator + gigabytes(bytes);
