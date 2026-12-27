@@ -1,7 +1,7 @@
 #pragma once
 
 #include "platform/windows/DpiScaling.h"
-#include "modules/game_import/stern_download/SternDownloadCommands.h"
+#include "modules/game_import/game_download/GameDownloadCommands.h"
 
 namespace kiki::gadget_app {
 inline constexpr int kAddArchive = 6101;
@@ -21,7 +21,7 @@ inline constexpr int width = 620, margin = 24, gap = 16;
 inline constexpr int full = width - 2*margin, half = (full - gap)/2;
 inline constexpr int second = margin + half + gap;
 inline constexpr SourceButton buttons[] = {
-    {kAddSternDownload, L"Download a game or update...\nBrowse available games and updates.", margin, 148, full, 76},
+    {kAddGameDownload, L"Download a game or update...\nBrowse available games and updates.", margin, 148, full, 76},
     {kAddExistingTable, L"Add existing table folder\nA VPX table folder you already have", margin, 238, half, 76},
     {kAddExtraction, L"Add existing ROM folder\nA game folder you already extracted", second, 238, half, 76},
     {kAddSearchVps, L"Search VPS\nFind and download a non-Kiki table", margin, 328, half, 76},

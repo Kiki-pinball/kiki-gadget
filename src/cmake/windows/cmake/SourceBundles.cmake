@@ -359,16 +359,16 @@ set(KIKI_IMPORT_PLAN_OBJECTS
 
 # The Stern download plan is HWND-free and testable; the window bundle adds
 # the tool window on top of it.
-kiki_source_bundle(kiki_stern_download
-  ../../modules/game_import/stern_download/SternDownloadPlan.cpp
-  ../../modules/game_import/stern_download/SternManifest.cpp)
-set(KIKI_STERN_DOWNLOAD_OBJECTS
-  $<TARGET_OBJECTS:kiki_stern_download>)
+kiki_source_bundle(kiki_game_download
+  ../../modules/game_import/game_download/GameDownloadPlan.cpp
+  ../../modules/game_import/game_download/SternManifest.cpp)
+set(KIKI_GAME_DOWNLOAD_OBJECTS
+  $<TARGET_OBJECTS:kiki_game_download>)
 
-set(KIKI_STERN_DOWNLOAD_WINDOW_SOURCES
-  ../../modules/game_import/stern_download_window/SternDownloadActions.cpp
-  ../../modules/game_import/stern_download_window/SternDownloadView.cpp
-  ../../modules/game_import/stern_download_window/SternDownloadWindow.cpp)
+set(KIKI_GAME_DOWNLOAD_WINDOW_SOURCES
+  ../../modules/game_import/game_download_window/GameDownloadActions.cpp
+  ../../modules/game_import/game_download_window/GameDownloadView.cpp
+  ../../modules/game_import/game_download_window/GameDownloadWindow.cpp)
 
 kiki_source_bundle(kiki_download_source
   ../../modules/game_import/download_source/DownloadSource.cpp)

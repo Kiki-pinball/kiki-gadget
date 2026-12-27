@@ -1,11 +1,11 @@
 #pragma once
 
-#include "SternDownloadWindow.h"
+#include "GameDownloadWindow.h"
 #include "modules/updates/download/Download.h"
 #include "core/AsyncSnapshot.h"
 #include "platform/windows/style/SemanticColors.h"
-#include "modules/game_import/stern_download/SternDownloadPlan.h"
-#include "modules/game_import/stern_download/SternManifest.h"
+#include "modules/game_import/game_download/GameDownloadPlan.h"
+#include "modules/game_import/game_download/SternManifest.h"
 #include "modules/workspace/shell/ToolWindowChrome.h"
 #include "modules/workspace/shell/ToolWindowPlacement.h"
 #include "modules/workspace/shell/ToolWorkerPool.h"
@@ -18,33 +18,37 @@
 #include <string>
 #include <vector>
 
-namespace kiki::native::stern_download_window {
+namespace kiki::native::game_download_window {
 
-using stern_download::FreeSpace;
-using stern_download::LocalCopy;
-using stern_download::SternDownloadChoice;
+using game_download::FreeSpace;
+using game_download::GameDownloadChoice;
+using game_download::LocalCopy;
 using tool_workers::CancelToken;
-using tool_workers::WorkerPool;
 using tool_workers::postResult;
+using tool_workers::WorkerPool;
 
-inline std::string downloadSystem(const stern::SdImage &image) {
-    const auto *offer = stern_download::systemOffer(image);
-    return offer ? offer->system : std::string();
+inline std::string downloadSystem(const GameDownloadOffer &image) {
+    const auto *offer = game_download::systemOffer(image);
+    if (offer) {
+        return offer->system;
+    }
+    return std::string();
 }
 
-inline stern_download::PlatformFilter updatePlatform(const std::wstring &gameId) {
-    for (const auto &offer : stern_download::systemOffers())
-        if (_wcsicmp(gameId.c_str(), offer.image.gameId.c_str()) == 0)
-            return stern_download::platformFor(offer.image.platform);
-    return stern_download::PlatformFilter::All;
+inline game_download::PlatformFilter updatePlatform(const std::wstring &gameId) {
+    for (const auto &offer : game_download::systemOffers()) {
+        if (_wcsicmp(gameId.c_str(), offer.image.gameId.c_str()) == 0) {
+            return game_download::platformFor(offer.image.platform);
+        }
+    }
+    return game_download::PlatformFilter::All;
 }
 
-inline constexpr wchar_t kWindowClassName[] = L"KikiSternDownloadWindow";
+inline constexpr wchar_t kWindowClassName[] = L"KikiGameDownloadWindow";
 inline constexpr wchar_t kUseKikiDrive[] = L"Use Kiki's Google Drive (recommended)";
 inline constexpr wchar_t kPlacementScope[] = L"global";
 inline constexpr wchar_t kPlacementKey[] = L"stern-download";
-inline constexpr tool_placement::Defaults kPlacementDefaults{
-    900, 680, 760, 520, 12};
+inline constexpr tool_placement::Defaults kPlacementDefaults{900, 680, 760, 520, 12};
 inline constexpr int kRowHeight = 96;
 inline constexpr int kProgressBarHeight = 10;
 inline constexpr COLORREF kWarningColor = kiki::native::ui_style::color::warning;
@@ -56,7 +60,7 @@ enum ControlId {
     IdEditionFilter,
     IdCatalogNote,
     IdUseKikiDrive,
-    IdCheckStern,
+    IdRefreshCatalog,
     IdList,
     IdStatus,
     IdDestination,
@@ -89,8 +93,8 @@ struct ProbeResult {
 struct DownloadResult {
     bool ok = false;
     bool cancelled = false;
-    std::shared_ptr<const stern::SdImage> image;  // snapshot survives account and catalog changes
-    std::wstring archive;                   // the verified ZIP on success
+    std::shared_ptr<const GameDownloadOffer> image; // snapshot survives account and catalog changes
+    std::wstring archive;                        // the verified ZIP on success
     bool fromKikiDrive = false;
     std::wstring accountName;
     std::shared_ptr<const VerifiedLocalDownload> verifiedCopy; // keep the file stable through handoff
@@ -99,7 +103,7 @@ struct DownloadResult {
 
 struct SternManifestResult {
     bool ok = false;
-    std::vector<stern::SdImage> images;
+    std::vector<GameDownloadOffer> images;
     std::wstring error;
 };
 
@@ -107,8 +111,8 @@ struct State {
     HINSTANCE instance = nullptr;
     HWND window = nullptr;
     HWND owner = nullptr;
-    SternDownloadContext context;
-    bool preferKikiDrive = true;  // this window only; never saved in settings
+    GameDownloadContext context;
+    bool preferKikiDrive = true; // this window only; never saved in settings
     tool_chrome::ThemeBrushes brushes;
     bool pinPreferenceExplicit = false;
     HFONT titleFont = nullptr;
@@ -119,9 +123,9 @@ struct State {
     bool choicesReady = false;
     std::wstring probedRuntimePath;
     rom_launch::ProfileInventory profiles;
-    std::vector<SternDownloadChoice> choices;
-    std::vector<stern::SdImage> sessionCatalog, releases;
-    std::optional<stern::SdImage> previousImage;
+    std::vector<GameDownloadChoice> choices;
+    std::vector<GameDownloadOffer> sessionCatalog, releases;
+    std::optional<GameDownloadOffer> previousImage;
     bool checkingStern = false;
     struct DownloadGrants {
         google_drive::GameFiles files;
@@ -132,17 +136,17 @@ struct State {
     bool downloadSignedIn = false;
     google_drive::GameFiles allowedFiles;
     google_drive::Grants allowedSystems;
-    bool allowsDownload(const stern::SdImage &image) const;
+    bool allowsDownload(const GameDownloadOffer &image) const;
     void rebuildPlatforms();
     bool sternManifestLoaded = false;
 
     /* What the list shows after the filter, with each row's on-disk state
      * measured when the rows were filled. */
-    std::vector<SternDownloadChoice> rows;
+    std::vector<GameDownloadChoice> rows;
     std::vector<LocalCopy> rowCopies;
-    std::wstring placeholder;  // shown as the only row while rows is empty
-    stern_download::EditionFilter editionFilter = stern_download::EditionFilter::All;
-    stern_download::PlatformFilter platformFilter = stern_download::PlatformFilter::All;
+    std::wstring placeholder; // shown as the only row while rows is empty
+    game_download::EditionFilter editionFilter = game_download::EditionFilter::All;
+    game_download::PlatformFilter platformFilter = game_download::PlatformFilter::All;
     FreeSpace freeSpace;
     bool noticeWarning = false;
 
@@ -153,11 +157,11 @@ struct State {
     std::wstring downloadingFileName;
     std::uint64_t downloadedBytes = 0;
     std::uint64_t downloadingTotalBytes = 0;
-    stern_download::TransferRate transferRate;
+    game_download::TransferRate transferRate;
 
     ~State();
 
-    /* View (SternDownloadView.cpp). */
+    /* View (GameDownloadView.cpp). */
     void createControls();
     void createFonts();
     void layout() const;
@@ -165,7 +169,7 @@ struct State {
     void applyTheme();
     void togglePinned();
     void savePlacement() const;
-    void setNotice(const stern_download::RowNotice &notice);
+    void setNotice(const game_download::RowNotice &notice);
     void setStatus(const std::wstring &text) const;
     void refreshCatalogNote() const;
     void refreshDestination();
@@ -177,11 +181,11 @@ struct State {
     void paintBrowser(HDC device, const RECT &client) const;
     std::wstring searchText() const;
     int selectedRow() const;
-    const SternDownloadChoice *selectedChoice() const;
-    void selectImage(const stern::SdImage *image);
+    const GameDownloadChoice *selectedChoice() const;
+    void selectImage(const GameDownloadOffer *image);
 
-    /* Actions (SternDownloadActions.cpp). */
-    void retarget(const SternDownloadContext &next);
+    /* Actions (GameDownloadActions.cpp). */
+    void retarget(const GameDownloadContext &next);
     void planChoices();
     void checkDownloadGrants(bool force = false);
     void downloadGrantsArrived();
@@ -190,20 +194,18 @@ struct State {
     void checkSternManifest();
     void checkSelectedPublisher();
     void sternManifestArrived(std::unique_ptr<SternManifestResult> result);
-    stern_download::PrimaryInputs primaryInputs() const;
+    game_download::PrimaryInputs primaryInputs() const;
     void runPrimaryAction();
-    void startDownload(const SternDownloadChoice &choice, bool localCopy = false);
+    void startDownload(const GameDownloadChoice &choice, bool localCopy = false);
     void cancelDownload();
     void downloadProgressed(std::uint64_t bytes);
     void downloadFinished(std::unique_ptr<DownloadResult> result);
-    void handOverArchive(const stern::SdImage &image,
-                         const std::wstring &archive);
+    void handOverArchive(const GameDownloadOffer &image, const std::wstring &archive);
     void openDownloadsFolder();
     void setUseKikiDrive(bool useDrive);
-    bool confirmSternImage(const SternDownloadChoice &choice);
+    bool confirmSternImage(const GameDownloadChoice &choice);
 };
 
-LRESULT CALLBACK windowProcedure(HWND window, UINT message, WPARAM wParam,
-                                 LPARAM lParam);
+LRESULT CALLBACK windowProcedure(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
 
-}  // namespace kiki::native::stern_download_window
+} // namespace kiki::native::game_download_window

@@ -113,7 +113,7 @@ set(KIKI_APPLICATION_SHELL_SOURCES
   ../../app/ShellPainting.cpp
   ../../app/SimpleGameSelection.cpp
   ../../app/SimpleGameSetup.cpp
-  ../../app/SternDownloadFlow.cpp
+  ../../app/GameDownloadFlow.cpp
   ../../app/DownloadAccountsWindow.cpp
   ../../app/PrivateLibraryDialog.cpp
   ../../modules/launchpad/scores/ScoreSources.cpp

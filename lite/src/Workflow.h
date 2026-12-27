@@ -1,6 +1,6 @@
 #pragma once
 
-#include "modules/game_import/stern_download/SternDownloadPlan.h"
+#include "modules/game_import/game_download/GameDownloadPlan.h"
 #include "modules/vpx/companion_files/LayoutFormat.h"
 
 #include <atomic>
@@ -12,7 +12,7 @@
 namespace kiki::lite {
 namespace fs = std::filesystem;
 using Layout = native::companion_files::LayoutFormat;
-using Choice = native::stern_download::SternDownloadChoice;
+using Choice = native::game_download::GameDownloadChoice;
 using Image = native::stern::SdImage;
 
 struct Task {

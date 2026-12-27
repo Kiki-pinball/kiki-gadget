@@ -231,12 +231,12 @@ std::vector<Table> findGames(const fs::path &selected, Task &task) {
 
 const std::vector<Choice> &downloads() {
     static const auto rows = [] {
-        auto choices = stern_download::planDownloadChoices(stern::sdImageCatalog(), {});
+        auto choices = game_download::planDownloadChoices(stern::sdImageCatalog(), {});
         std::erase_if(choices, [](const Choice &choice) {
             const auto &row = *choice.image;
             return !stern::supportsSdImage(row.platform, row.secure) || !row.bytes ||
                    row.sha1Hex.size() != 40 || !row.url.starts_with(
-                       L"https://" + std::wstring(stern_download::kDownloadHost) + L"/file/gamecode/");
+                       L"https://" + std::wstring(game_download::kDownloadHost) + L"/file/gamecode/");
         });
         return choices;
     }();
@@ -244,7 +244,7 @@ const std::vector<Choice> &downloads() {
 }
 
 std::wstring suggestedName(const Image &image) {
-    const auto name = stern_download::folderDisplayName(image);
+    const auto name = game_download::folderDisplayName(image);
     const auto match = stern::matchRelease(name);
     if (match.exact && match.release) return stern::folderName(*match.release);
     return stern::windowsSafeFolderName(name);

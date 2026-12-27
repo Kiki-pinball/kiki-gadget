@@ -1,5 +1,5 @@
 #include "SternManifest.h"
-#include "SternDownloadPlan.h"
+#include "GameDownloadPlan.h"
 
 #include <filesystem>
 #include <algorithm>
@@ -56,7 +56,7 @@ int main() {
     CHECK(std::wcscmp(images[3].version.c_str(), L"1.06.0") == 0);
     CHECK(std::wcscmp(images[1].version.c_str(), L"1.03.0") == 0);
     using namespace kiki::native;
-    using namespace stern_download;
+    using namespace game_download;
     const auto cache = std::filesystem::temp_directory_path() /
         ("kiki-stern-test-" + std::to_string(GetCurrentProcessId()));
     CHECK(std::filesystem::create_directory(cache));

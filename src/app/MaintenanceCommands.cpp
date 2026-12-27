@@ -7,7 +7,7 @@
 #include "../platform/windows/CentralDataRoot.h"
 #include "../platform/windows/DataManagement.h"
 #include "../modules/game_library/paths/NearbyFolder.h"
-#include "../modules/game_import/stern_download_window/SternDownloadWindow.h"
+#include "../modules/game_import/game_download_window/GameDownloadWindow.h"
 #include "../modules/diagnostics/logs/LogLocations.h"
 #include "../modules/runtime/launch/RomLaunch.h"
 
@@ -45,7 +45,7 @@ void requestClearSavedData(AppState *state) {
     std::wstring error;
     if (state->runtime->running() || state->remoteSession.running() ||
         state->managedVpxProcess || state->extractionRunning.load() ||
-        kiki::native::stern_download_window::sternDownloadInProgress() ||
+        kiki::native::game_download_window::sternDownloadInProgress() ||
         state->updateWorkRunning.load() || state->vpxSetupRunning.load()) {
         kiki::native::notice::show(state->window,
             L"Close running games and finish any downloads, updates, or extractions before clearing saved data.",

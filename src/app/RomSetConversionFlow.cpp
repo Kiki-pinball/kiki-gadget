@@ -3,7 +3,7 @@
 #include "vpx/VpxRuntimeChoice.h"
 #include "modules/game_import/extraction/RomSetConversion.h"
 #include "modules/game_import/archive/rom_set/RomSet.h"
-#include "modules/game_import/stern_download_window/SternDownloadWindow.h"
+#include "modules/game_import/game_download_window/GameDownloadWindow.h"
 #include "modules/runtime/launch/RomSetSidecar.h"
 
 #include <algorithm>
@@ -15,7 +15,7 @@ bool conversionBusy(AppState *state) {
     return state->runtime->running() || state->remoteSession.running() || state->managedVpxProcess ||
         state->romStart.busy() || (state->vpxSaveSnapshot.busy() || state->vpxLaunchPreparation.busy()) || state->extractionRunning.load() ||
         state->updateWorkRunning.load() || state->vpxSetupRunning.load() ||
-        kiki::native::stern_download_window::sternDownloadInProgress();
+        kiki::native::game_download_window::sternDownloadInProgress();
 }
 
 bool selectConvertedRoot(AppState *state, const std::wstring &oldRoot, const std::wstring &newRoot) {
@@ -135,7 +135,7 @@ void convertNextLegacyGame(AppState *state) {
         if (image.empty()) { state->conversionQueue.clear(); return; }
         convertFromImage(state, root, image);
     } else if (source == 2 || source == 3) {
-        kiki::native::stern_download_window::SternDownloadContext context;
+        kiki::native::game_download_window::GameDownloadContext context;
         context.launchpadPalette = state->workbench.launchpadPalette;
         context.paths = &state->paths;
         context.runtimeLibraryPath = state->probe.path;
@@ -158,7 +158,7 @@ void convertNextLegacyGame(AppState *state) {
             convertFromImage(state, root, image);
             return true;
         };
-        kiki::native::stern_download_window::showSternDownloadWindow(
+        kiki::native::game_download_window::showGameDownloadWindow(
             state->window, GetModuleHandleW(nullptr), context);
     } else state->conversionQueue.clear();
 }

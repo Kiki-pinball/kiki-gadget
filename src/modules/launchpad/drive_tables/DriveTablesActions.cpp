@@ -110,7 +110,7 @@ void runDownload(const DownloadJob &job, HWND target, const CancelToken &cancel)
         size->bytes = expectedBytes;
         postResult(target, kSizeReady, 0, std::move(size));
     }
-    stern_download::ProgressThrottle throttle;
+    game_download::ProgressThrottle throttle;
     const auto progress = [&](std::uint64_t done) {
         /* Returning false keeps the .part so a later attempt resumes. */
         if (cancel->load()) return false;

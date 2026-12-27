@@ -98,10 +98,10 @@ if(BUILD_TESTING)
     "${KIKI_GADGET_SOURCE_DIR}/modules/game_library/stern/SternReleaseMatching.cpp"
     "${KIKI_GADGET_SOURCE_DIR}/modules/game_library/stern/SternReleaseNames.cpp"
     "${KIKI_GADGET_SOURCE_DIR}/modules/game_library/stern/SternReleasePresentation.cpp"
-    "${KIKI_GADGET_SOURCE_DIR}/modules/game_import/stern_download/SternDownloadPlan.cpp"
+    "${KIKI_GADGET_SOURCE_DIR}/modules/game_import/game_download/GameDownloadPlan.cpp"
     "${KIKI_GADGET_SOURCE_DIR}/modules/game_import/archive/rom_set/RomSetNames.cpp"
-    "${KIKI_GADGET_SOURCE_DIR}/modules/game_import/stern_download/SternManifest.cpp"
-    "${KIKI_GADGET_SOURCE_DIR}/modules/game_import/stern_download/SternManifestTest.cpp"
+    "${KIKI_GADGET_SOURCE_DIR}/modules/game_import/game_download/SternManifest.cpp"
+    "${KIKI_GADGET_SOURCE_DIR}/modules/game_import/game_download/SternManifestTest.cpp"
     "${KIKI_GADGET_SOURCE_DIR}/modules/game_library/stern/SternGameCode.cpp"
     "${KIKI_GADGET_SOURCE_DIR}/modules/game_library/stern/SternGameCodeData.cpp")
   target_compile_features(stern_manifest_test PRIVATE cxx_std_17)

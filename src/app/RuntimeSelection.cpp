@@ -1,6 +1,6 @@
 #include "modules/runtime/loading/MachineLibraryNames.h"
 #include "KikiGadgetOperations.h"
-#include "modules/game_import/stern_download/SternDownloadPlan.h"
+#include "modules/game_import/game_download/GameDownloadPlan.h"
 #include "ModernPathPicker.h"
 #include "../modules/game_library/paths/NearbyFolder.h"
 
@@ -140,7 +140,7 @@ std::wstring choosePath(HWND owner, bool directory, const wchar_t *title,
 
 std::wstring importDownloadsFolder(const AppState *state) {
     namespace nearby = kiki::native::nearby;
-    namespace downloads = kiki::native::stern_download;
+    namespace downloads = kiki::native::game_download;
     const auto parent = downloads::downloadRoot(storageParent(state, L"images"),
         state->setupSelections.selectedTablesDirectory, state->paths.cacheDirectory);
     return nearby::folder({downloads::downloadsFolder(parent), nearby::shellDownloadsFolder()});

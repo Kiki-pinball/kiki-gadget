@@ -1,13 +1,13 @@
 #include "KikiGadgetOperations.h"
 #include "GameUpdates.h"
-#include "modules/game_import/stern_download_window/SternDownloadWindow.h"
+#include "modules/game_import/game_download_window/GameDownloadWindow.h"
 
 namespace kiki::gadget_app {
 bool gameUpdateBusy(AppState *state) {
     return state->runtime->running() || state->remoteSession.running() || state->managedVpxProcess ||
         state->romStart.busy() || state->vpxSaveSnapshot.busy() || state->vpxLaunchPreparation.busy() ||
         state->extractionRunning || state->updateWorkRunning || state->vpxSetupRunning ||
-        native::stern_download_window::sternDownloadInProgress();
+        native::game_download_window::sternDownloadInProgress();
 }
 
 namespace {
@@ -31,7 +31,7 @@ void showSelectedRomVersions(AppState *state) {
         const auto &identity = inspectRootForListing(state, root).identity;
         if (!identity.gameId.empty()) gameId = native::wide(identity.gameId);
     }
-    if (gameId.empty()) beginSternDownload(state);
+    if (gameId.empty()) beginGameDownload(state);
     else downloadGameVersions(state, directory, gameId);
 }
 } // namespace kiki::gadget_app

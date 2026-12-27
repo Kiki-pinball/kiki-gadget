@@ -3,7 +3,7 @@
 #include "../modules/game_import/extraction/RomSetInstallation.h"
 #include "../modules/game_import/archive/rom_set/RomSet.h"
 #include "../modules/game_import/extraction/RomSetStage.h"
-#include "../modules/game_import/stern_download_window/SternDownloadWindow.h"
+#include "../modules/game_import/game_download_window/GameDownloadWindow.h"
 #include "../modules/game_library/discovery/GameDiscovery.h"
 #include "../modules/game_library/paths/NearbyFolder.h"
 #include "../modules/runtime/host/RuntimeHost.h"
@@ -334,7 +334,7 @@ static void applyImportWithCard(AppState *state, bool skipConfirmation, std::sha
                     MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES) return;
     // Both jobs compete for the same disk and the same status line; one
     // transfer at a time keeps the progress reports honest.
-    if (kiki::native::stern_download_window::sternDownloadInProgress()) {
+    if (kiki::native::game_download_window::sternDownloadInProgress()) {
         kiki::native::notice::show(
             state->window,
             L"Wait for the Stern download to finish, or cancel it, before installing.",

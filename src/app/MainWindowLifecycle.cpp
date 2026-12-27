@@ -7,7 +7,7 @@
 #include "vps/VpsPlays.h"
 #include "modules/runtime/host/SystemRetirement.h"
 #include <thread>
-#include "../modules/game_import/stern_download_window/SternDownloadWindow.h"
+#include "../modules/game_import/game_download_window/GameDownloadWindow.h"
 
 namespace kiki::gadget_app {
 namespace {
@@ -352,11 +352,11 @@ void closeMainWindow(AppState *state) {
                 MB_OK | MB_ICONINFORMATION);
             return;
         }
-        if (kiki::native::stern_download_window::sternDownloadInProgress()) {
+        if (kiki::native::game_download_window::sternDownloadInProgress()) {
             kiki::native::notice::show(
                 window,
                 (std::wstring(L"A ROM download is running. Cancel it in the ") +
-                 kiki::native::stern_download_window::kWindowTitle +
+                 kiki::native::game_download_window::kWindowTitle +
                  L" window (the partial file is kept) or wait for it to finish before closing.").c_str(),
                 L"Download in progress", MB_OK | MB_ICONINFORMATION);
             return;
@@ -489,7 +489,7 @@ void destroyMainWindow(AppState *state) {
             state->extractionWorker.join();
         // A cancelled download keeps its .part, so closing mid-transfer
         // loses nothing but the wait.
-        kiki::native::stern_download_window::cancelSternDownloadForShutdown();
+        kiki::native::game_download_window::cancelGameDownloadForShutdown();
         if (state->vpxSetupWorker.joinable())
             state->vpxSetupWorker.join();
         if (state->updateWorker.joinable())

@@ -5,7 +5,7 @@
 #include "modules/download_accounts/AccountForm.h"
 #include "UpdatePreviewWindow.h"
 #include "modules/download_accounts/SharedLibraryAccess.h"
-#include "modules/game_import/stern_download_window/SternDownloadWindow.h"
+#include "modules/game_import/game_download_window/GameDownloadWindow.h"
 #include "modules/runtime/packages/NativeBackendUpdate.h"
 #include "platform/windows/style/ControlSurface.h"
 #include "modules/launchpad/drive_tables/DriveTablesWindow.h"
@@ -207,7 +207,7 @@ void setupGoogleClient(AccountContext &context) {
 }
 
 bool prepareGoogleAccountChange(HWND window) {
-    if (native::drive_tables::driveTableDownloadActive() || native::stern_download_window::sternDownloadInProgress()) {
+    if (native::drive_tables::driveTableDownloadActive() || native::game_download_window::sternDownloadInProgress()) {
         native::notice::show(window, L"Finish the current download before changing accounts.",
                              L"Shared Library", MB_OK | MB_ICONINFORMATION);
         return false;
@@ -223,7 +223,7 @@ void discardSharedOffers(AppState &app) {
     app.availableUpdateCheck.cancel();
     app.checklistAlert.reset();
     update_preview::forgetSharedChoices(app.paths.configDirectory);
-    native::stern_download_window::refreshSharedDownloads();
+    native::game_download_window::refreshSharedDownloads();
     std::wstring error;
     app.nextAvailableUpdateCheck = 0;
     if (!native::drive_tables::driveTableDownloadActive())

@@ -16,11 +16,11 @@
  * checkbox is local to the window. Conversion requests select their source
  * and restrict the catalog to the installed release. An active transfer keeps
  * its original recipient even if another request opens the window. */
-namespace kiki::native::stern_download_window {
+namespace kiki::native::game_download_window {
 
 inline constexpr wchar_t kWindowTitle[] = L"Download ROMs";
 
-struct SternDownloadContext {
+struct GameDownloadContext {
     std::wstring launchpadPalette = L"purple";
     /* Optional: lets the window remember its placement between runs. */
     const PortablePaths *paths = nullptr;
@@ -43,14 +43,12 @@ struct SternDownloadContext {
     /* Called on the UI thread once a verified download (or a file that was
      * already downloaded) is ready to import. False keeps a conversion request
      * available to retry without downloading the file again. */
-    std::function<bool(const std::wstring &archive,
-                       const std::wstring &displayName,
+    std::function<bool(const std::wstring &archive, const std::wstring &displayName,
                        const std::wstring &landingLeaf)>
         onArchiveReady;
 };
 
-void showSternDownloadWindow(HWND owner, HINSTANCE instance,
-                             const SternDownloadContext &context);
+void showGameDownloadWindow(HWND owner, HINSTANCE instance, const GameDownloadContext &context);
 
 /* Whether a transfer is running; the app refuses to start an installation or
  * close while it is. */
@@ -60,6 +58,6 @@ void refreshSharedDownloads();
 
 /* Cancels a running transfer (its .part stays for a later resume), joins
  * the worker, and closes the window. Called from the app's shutdown path. */
-void cancelSternDownloadForShutdown();
+void cancelGameDownloadForShutdown();
 
-}  // namespace kiki::native::stern_download_window
+} // namespace kiki::native::game_download_window

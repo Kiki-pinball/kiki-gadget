@@ -3,7 +3,7 @@
 #include "UpdatePreviewWindow.h"
 #include "platform/windows/style/Style.h"
 #include "platform/windows/dialogs/DialogText.h"
-#include "modules/game_import/stern_download_window/SternDownloadWindow.h"
+#include "modules/game_import/game_download_window/GameDownloadWindow.h"
 #include "modules/workspace/shell/DialogChrome.h"
 
 namespace kiki::gadget_app {
@@ -210,7 +210,7 @@ bool startPreparedUpdate(AppState *state) {
      * helper's five-minute wait and looped the "ready" offer. Stop here. */
     const wchar_t *busy =
         state->extractionRunning.load() ? L"a game installation"
-        : kiki::native::stern_download_window::sternDownloadInProgress()
+        : kiki::native::game_download_window::sternDownloadInProgress()
             ? L"a Stern download"
         : state->vpxSetupRunning.load() ? L"a VPX support installation"
         : state->tableScriptRunning ? L"a table inspection"

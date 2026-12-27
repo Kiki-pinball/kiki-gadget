@@ -154,8 +154,8 @@ void beginAddGame(AppState *state) {
         beginVpsSearch(state);
         return;
     }
-    if (sourceKind == kAddSternDownload) {
-        beginSternDownload(state);
+    if (sourceKind == kAddGameDownload) {
+        beginGameDownload(state);
         return;
     }
     if (sourceKind == kAddExistingTable) {

@@ -16,7 +16,7 @@
 #include "modules/runtime/host/RuntimeHostDetail.h"
 #include "modules/runtime/sessions/ManagedVpxSession.h"
 #include "modules/game_library/stern/SternGameCode.h"
-#include "modules/game_import/stern_download/SternDownloadPlan.h"
+#include "modules/game_import/game_download/GameDownloadPlan.h"
 #include "../modules/game_library/paths/NearbyFolder.h"
 
 namespace kiki::gadget_app {
@@ -482,7 +482,7 @@ embeddedRuntimeProfileCatalog() {
         if (!known)
             catalog.push_back({image.profileId,
                                image.profileId.substr(separator + 1),
-                               kiki::native::stern_download::imageGameDirectory(image)});
+                               kiki::native::game_download::imageGameDirectory(image)});
     }
     return catalog;
 }

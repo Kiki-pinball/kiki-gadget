@@ -3,7 +3,7 @@
 #include "DriveFolderListing.h"
 #include "platform/windows/style/SemanticColors.h"
 #include "DriveTablesWindow.h"
-#include "modules/game_import/stern_download/SternDownloadPlan.h"
+#include "modules/game_import/game_download/GameDownloadPlan.h"
 #include "modules/workspace/shell/ToolWindowChrome.h"
 #include "modules/workspace/shell/ToolWindowPlacement.h"
 #include "modules/workspace/shell/ToolWorkerPool.h"
@@ -158,7 +158,7 @@ struct State {
     std::wstring downloadingFileId;
     std::uint64_t downloadedBytes = 0;
     std::uint64_t downloadTotal = 0;
-    stern_download::TransferRate transferRate;
+    game_download::TransferRate transferRate;
     bool noticeWarning = false;
 
     ~State();

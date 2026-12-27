@@ -139,7 +139,7 @@ bool downloadCard(const Image &image, const fs::path &file, Task &task, std::wst
     using namespace native;
     std::error_code ec;
     const auto space = fs::space(file.parent_path(), ec);
-    if (!stern_download::enoughFreeSpace(image.bytes, {!ec, space.available})) {
+    if (!game_download::enoughFreeSpace(image.bytes, {!ec, space.available})) {
         error = strings::diskSpace;
         return false;
     }

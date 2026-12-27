@@ -43,7 +43,7 @@ add_library(kiki_prepare STATIC
   ${import}/extraction/KikiPartitionSelection.cpp
   ${KIKI_PREP_SET_INSTALL}
   ${import}/images/Image.cpp
-  ${import}/stern_download/SternDownloadPlan.cpp
+  ${import}/game_download/GameDownloadPlan.cpp
   ${library}/stern/SternGameCode.cpp
   "${KIKI_PREP_STERN_CATALOG}")
 target_include_directories(kiki_prepare PRIVATE "${library}/stern")

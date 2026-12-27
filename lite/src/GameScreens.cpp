@@ -86,11 +86,11 @@ void Wizard::selectCard(Fl_Hold_Browser &list) {
     const auto row = static_cast<std::size_t>(list.value());
     const auto *image = row && row <= results_.size() ? results_[row-1] : nullptr;
     if (image) {
-        const auto name = utf8(stern_download::folderDisplayName(*image));
+        const auto name = utf8(game_download::folderDisplayName(*image));
         selectionName_->copy_label(name.c_str());
         selectionName_->copy_tooltip(name.c_str());
         selectionVersion_->copy_label(utf8(image->version).c_str());
-        selectionSize_->copy_label((utf8(stern_download::gigabytesText(image->bytes))+strings::gigabytes).c_str());
+        selectionSize_->copy_label((utf8(game_download::gigabytesText(image->bytes))+strings::gigabytes).c_str());
         if constexpr (card::hasReader)
             selectionKey_->copy_label(image->secure ? strings::required : strings::notNeeded);
         else
@@ -196,8 +196,8 @@ void Wizard::review() {
     std::string source, detail;
     if (download) {
         const auto &image = *request_.download;
-        source = utf8(stern_download::folderDisplayName(image) + strings::editionSeparator + image.version);
-        detail = utf8(stern_download::gigabytesText(image.bytes) + strings::downloadSize +
+        source = utf8(game_download::folderDisplayName(image) + strings::editionSeparator + image.version);
+        detail = utf8(game_download::gigabytesText(image.bytes) + strings::downloadSize +
                       image.sizeLabel + strings::cardSize);
         if (image.profileId.empty()) detail += strings::unconfirmed;
     } else {

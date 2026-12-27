@@ -217,9 +217,9 @@ void showSelectedGameDriveTables(AppState *state);
 void showSelectedGameBugs(AppState *state);
 void showSelectedTableAuthoring(AppState *state);
 
-// "Download from Stern" in the Add game flow (SternDownloadFlow.cpp): opens
+// "Download from Stern" in the Add game flow (GameDownloadFlow.cpp): opens
 // the download window, which lists the catalog, downloads an image with
 // resume, and hands the verified ZIP back to beginArchiveImport.
-void beginSternDownload(AppState *state);
+void beginGameDownload(AppState *state);
 
 }  // namespace kiki::gadget_app
