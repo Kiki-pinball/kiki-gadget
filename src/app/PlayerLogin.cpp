@@ -1,7 +1,7 @@
 #include "KikiGadgetOperations.h"
 
 #include "modules/diagnostics/ic_player/PlayerScan.h"
-#include "modules/runtime/sessions/advanced/AdvancedSession.h"
+#include "modules/diagnostics/ic_player/PlayerAction.h"
 
 #include <cwctype>
 #include <string>
@@ -12,19 +12,10 @@ namespace {
 
 /* The one place a login is queued, shared by the hotkey and the scanner. */
 void queueLogin(AppState *state, const kiki::native::ic::Identity &player) {
-    kiki::native::advanced_session::Session session(
-        state->runtime.get(), &state->remoteSession);
-    std::wstring error;
-    if (!session.logInPlayer(player.uuid, player.name, player.loginCode,
-                             &error, player.avatar, player.color)) {
-        appendStatus(state, L"Log in failed: " +
-                                (error.empty() ? L"the login was rejected."
-                                               : error));
-        return;
-    }
-    const std::wstring name = kiki::native::wide(player.name);
-    appendStatus(state, L"Scan request for " + name +
-                        L" sent to the running game. Check the player shown in the game.");
+    // VPX resolves the shared active player at scan time. Use the editor's
+    // select-and-login path so a bound slot cannot scan the previous player.
+    appendStatus(state, state->workspaceWindows.actOnPlayer(
+        kiki::native::ic_player_window::PlayerAction::Login, player.uuid));
 }
 
 /* Logs in the player a scan names, and makes them the active player: a scan
@@ -48,19 +39,11 @@ void logInScannedPlayer(AppState *state, const std::string &scan) {
                      L"player, or record the code as their scan_code.");
         return;
     }
-    const std::string id = player->text("id");
     const kiki::native::ic::Identity identity =
         kiki::native::ic::identityOf(*player);
     if (identity.uuid.empty() || identity.loginCode.empty()) {
         appendStatus(state,
                      L"The scanned player has no identity yet. Open Toolkit > Insider Connected > Players and choose Regenerate identity.");
-        return;
-    }
-    if (!store.setActivePlayer(id) ||
-        !store.save(storePath.wstring(), &error)) {
-        appendStatus(state, error.empty()
-                                ? L"Could not select the scanned player."
-                                : error);
         return;
     }
     queueLogin(state, identity);

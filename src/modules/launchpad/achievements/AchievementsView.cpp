@@ -7,6 +7,8 @@
 #include "platform/windows/style/Style.h"
 #include "platform/windows/WindowRedrawBatch.h"
 #include "../../../core/AsyncSnapshot.h"
+#include "../../../core/ProductEdition.h"
+#include "KikiIcCabinet.h"
 #include "AchievementProgress.h"
 #include "../../../platform/windows/RecordedTime.h"
 #include "../../workspace/shell/ToolWindowChrome.h"
@@ -26,7 +28,7 @@ namespace ui_style = kiki::native::ui_style;
 namespace kiki::native::achievements {
 namespace {
 constexpr wchar_t kWindowClass[] = L"KikiGadgetAchievements";
-enum { IdProfile=100, IdList, IdSave, IdReload, IdImage, IdNoImage, IdOpen, IdUse, IdStatus, IdImport, IdEnabled, IdPlayer, IdFilter, IdMessageTitle, IdBadges, IdBadgeStatus, IdEditPlayer, IdAddPlayer, IdActivate, IdLogin, IdPlayerStatus, IdFields=200 };
+enum { IdProfile=100, IdList, IdSave, IdReload, IdImage, IdNoImage, IdOpen, IdUse, IdStatus, IdImport, IdEnabled, IdPlayer, IdFilter, IdMessageTitle, IdBadges, IdBadgeStatus, IdEditPlayer, IdAddPlayer, IdActivate, IdLogin, IdPlayerStatus, IdPair, IdFields=200 };
 int scaled(HWND w,int v) { return kiki::native::dpi_scaling::scaled(w, v); }
 
 }
@@ -73,6 +75,7 @@ struct View::Impl {
         std::wstring error;
     };
     kiki::AsyncSnapshot<Snapshot> refreshWork;
+    kiki::AsyncSnapshot<std::string> pairing;
 
     std::string playerUuid;
     std::map<std::string, AwardProgress> awards;
@@ -287,8 +290,30 @@ struct View::Impl {
             updatePresentation();
         }
     }
+    void finishPair() {
+        try {
+            auto result = pairing.take();
+            if (!result) return;
+            playerResult = wide(*result);
+        } catch (...) {
+            playerResult = L"Pairing unavailable. Try again.";
+        }
+        KillTimer(window, 3);
+        updatePresentation();
+    }
     void command(int id,int notification) {
         if(loading)return;
+        if (id == IdPair && notification == BN_CLICKED && !pairing.busy()) {
+            try {
+                pairing.request([](const std::atomic<bool>&) {
+                    return kiki::ic_cabinet::requestCode(!kiki::product::edition.publicUpdates);
+                });
+                playerResult = L"Requesting a pairing code...";
+                SetTimer(window, 3, 100, nullptr);
+            } catch (...) { playerResult = L"Pairing unavailable. Try again."; }
+            updatePresentation();
+            return;
+        }
         if(id==IdReload){playerResult.clear();reload(true);return;}
         if (id >= IdEditPlayer && id <= IdLogin && notification == BN_CLICKED) {
             if (!playerAction || !IsWindowEnabled(control(id))) return;
@@ -331,6 +356,7 @@ struct View::Impl {
         make(L"BUTTON",L"Add player",IdAddPlayer,WS_TABSTOP);
         make(L"BUTTON",L"Set active",IdActivate,WS_TABSTOP);
         make(L"BUTTON",L"Log in",IdLogin,WS_TABSTOP);
+        make(L"BUTTON",L"Pair cabinet",IdPair,WS_TABSTOP);
         make(L"STATIC",L"",IdPlayerStatus,SS_LEFT|SS_NOPREFIX);
         make(L"STATIC",L"",IdStatus,SS_CENTER|SS_NOPREFIX);
         make(L"STATIC",L"",IdMessageTitle,SS_CENTER|SS_NOPREFIX);
@@ -375,7 +401,8 @@ struct View::Impl {
         action(IdEditPlayer,62);
         const int playerLeft = wideRow ? playerTitle.right + gap : m;
         MoveWindow(control(IdPlayer),playerLeft,playerTop,std::max(1,x-playerLeft),px(320),TRUE);
-        MoveWindow(control(IdPlayerStatus),m,playerTop+px(44),width,px(40),TRUE);
+        MoveWindow(control(IdPlayerStatus),m,playerTop+px(44),width-px(146),px(40),TRUE);
+        MoveWindow(control(IdPair),right-px(134),playerTop+px(44),px(134),px(36),TRUE);
 
         const int heading = playerTop + px(88);
         achievementTitle = {m,heading,right-px(120),heading+px(36)};
@@ -409,6 +436,7 @@ struct View::Impl {
         EnableWindow(control(IdAddPlayer),playerAction && !busy);
         EnableWindow(control(IdActivate),selected && !active);
         EnableWindow(control(IdLogin),selected);
+        EnableWindow(control(IdPair),!pairing.busy());
         tool_chrome::setTextIfChanged(control(IdActivate),active ? L"Active" : L"Set active");
         tool_chrome::setTextIfChanged(control(IdPlayerStatus),!playerResult.empty() ? playerResult.c_str() :
             context.players.empty() ? L"Add a player to keep progress on this computer." :
@@ -637,7 +665,7 @@ LRESULT CALLBACK procedure(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     if(!c)return DefWindowProcW(w,msg,wp,lp);
     switch(msg){
     case WM_CREATE:c->create();return 0;
-    case WM_TIMER:if(wp==1){c->finishReload();return 0;}if(wp==2){c->animateSpinner();return 0;}break;
+    case WM_TIMER:if(wp==1){c->finishReload();return 0;}if(wp==2){c->animateSpinner();return 0;}if(wp==3){c->finishPair();return 0;}break;
     case WM_SIZE:c->layout();return 0;
     case WM_DPICHANGED_AFTERPARENT:c->refreshDpi();return 0;
     case WM_COMMAND:c->command(LOWORD(wp),HIWORD(wp));return 0;
