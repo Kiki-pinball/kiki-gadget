@@ -140,8 +140,8 @@ struct Dialog {
             if(i==Group&&!add(Fold,L"Collapse runtimes"))return false;
             if(!add(SleepItem+i,L"Snooze "+name+L" for three launches",type))return false;
         }
-        return add(Refresh,L"Check again")&&add(Options,L"More options")&&
-            add(Preview,L"Download latest Gadget build")&&add(Close,L"Close")&&
+        return add(Refresh,L"Check again")&&(!kiki::product::edition.publicUpdates ||
+            (add(Options,L"More options")&&add(Preview,L"Download latest Gadget build")))&&add(Close,L"Close")&&
             add(Apply,L"Update selected")&&add(ApplyAll,L"Update All")&&add(Cross,L"Close updates");
     }
     void place(int id,int x,int y,int w,int h){
@@ -214,12 +214,16 @@ struct Dialog {
         chrome::setTextIfChanged(child(Fold),model.expanded?L"Collapse runtimes":L"Expand runtimes");
         place(Fold,360,top(Group,model),311,rowHeight(Group));
         const int y=footerTop(model);
-        place(Refresh,19,y+43,110,31);place(Options,135,y+43,105,31);
-        place(Preview,252,y+43,132,31);
+        place(Refresh,19,y+43,110,31);
+        if (kiki::product::edition.publicUpdates) {
+            place(Options,135,y+43,105,31);
+            place(Preview,252,y+43,132,31);
+            EnableWindow(child(Options),!busy);
+            EnableWindow(child(Preview),!busy&&!model.checking&&bool(actions.preview));
+        }
         place(Close,387,y,86,44);place(Apply,485,y,159,44);
         place(ApplyAll,656,y,152,44);place(Cross,772,12,38,38);
-        for(int id:{Options,Refresh,Fold,Close,Cross})EnableWindow(child(id),!busy);
-        EnableWindow(child(Preview),!busy&&!model.checking&&bool(actions.preview));
+        for(int id:{Refresh,Fold,Close,Cross})EnableWindow(child(id),!busy);
         if(downloading)EnableWindow(child(Cross),TRUE);
         EnableWindow(child(Refresh),!busy&&!model.checking);
         EnableWindow(child(Apply),!busy&&model.count(true)>0);
@@ -294,6 +298,7 @@ struct Dialog {
             return;
         }
         if(apply.busy()||model.applying())return;
+        if (!kiki::product::edition.publicUpdates && (id==Options || id==Preview)) return;
         if(id==Close||id==Cross||id==IDCANCEL||id==Options){
             if(id==Options)result=Result::Options;
             scan.cancel();

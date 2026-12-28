@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include "core/ProductEdition.h"
 #include "modules/updates/availability/UpdatePreview.h"
 #include "modules/launchpad/dashboard/GuidedSetupAura.h"
 #include "modules/workspace/shell/ToolWindowChrome.h"
@@ -232,10 +233,12 @@ public:
             L"Keep Gadget open until this finishes.":m.optionalCount()?
             L"Update All skips unchecked new runtimes.":m.paired()?L"Plugin and Stern install together.":asleep?
             L"Snooze hides alerts only. Clear Install to skip.":m.partial?
-            L"Check your connection or use More options.":L"Only available updates can be selected.",14,t.muted);
+            L"Check your connection and try again.":L"Only available updates can be selected.",14,t.muted);
         text(26,y+57,L"Check again",14,hover==Refresh?t.text:accent,true);
-        text(140,y+57,L"More options",14,hover==Options?t.text:accent,true);
-        text(260,y+57,L"Download build",14,hover==Preview?t.text:accent,true);
+        if (kiki::product::edition.publicUpdates) {
+            text(140,y+57,L"More options",14,hover==Options?t.text:accent,true);
+            text(260,y+57,L"Download build",14,hover==Preview?t.text:accent,true);
+        }
         button(y,Close,387,86,L"Close");
         button(y,Apply,485,159,L"Update selected");
         button(y,ApplyAll,656,152,L"Update All");
