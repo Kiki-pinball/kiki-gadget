@@ -1,4 +1,5 @@
 #include "LaunchpadStyle.h"
+#include "modules/runtime/sessions/advanced/AdvancedSession.h"
 #include "UiStageTiming.h"
 #include "EditionUpdate.h"
 #include "modules/vpx/setup/VpxSetup.h"
@@ -31,6 +32,15 @@ void ensureLibraryViewsInitialized(AppState *state) {
             return captureLibraryContext(state, selectViewerPlayer);
         };
         state->achievements.setContextLoader(playerContext);
+        state->achievements.setCabinetHost([state] {
+            return state->probe.ready ? state->probe.path : state->setupSelections.selectedRuntimeLibrary;
+        }, [state](const std::string& uuid) -> std::wstring {
+            native::advanced_session::Session session(state->runtime.get(), &state->remoteSession);
+            std::wstring error;
+            if (!session.queueQrScan(uuid, &error))
+                return error.empty() ? L"Start a game with local IC enabled." : error;
+            return L"Scan sent. Check the game for login.";
+        });
         state->achievements.setPlayerAction([state](auto action, const std::string &uuid) {
             using Action = native::ic_player_window::PlayerAction;
             const bool editor = action == Action::Add || action == Action::Edit;

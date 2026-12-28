@@ -7,8 +7,7 @@
 #include "platform/windows/style/Style.h"
 #include "platform/windows/WindowRedrawBatch.h"
 #include "../../../core/AsyncSnapshot.h"
-#include "../../../core/ProductEdition.h"
-#include "KikiIcCabinet.h"
+#include "modules/runtime/engine/Engine.h"
 #include "AchievementProgress.h"
 #include "../../../platform/windows/RecordedTime.h"
 #include "../../workspace/shell/ToolWindowChrome.h"
@@ -28,7 +27,7 @@ namespace ui_style = kiki::native::ui_style;
 namespace kiki::native::achievements {
 namespace {
 constexpr wchar_t kWindowClass[] = L"KikiGadgetAchievements";
-enum { IdProfile=100, IdList, IdSave, IdReload, IdImage, IdNoImage, IdOpen, IdUse, IdStatus, IdImport, IdEnabled, IdPlayer, IdFilter, IdMessageTitle, IdBadges, IdBadgeStatus, IdEditPlayer, IdAddPlayer, IdActivate, IdLogin, IdPlayerStatus, IdPair, IdFields=200 };
+enum { IdProfile=100, IdList, IdSave, IdReload, IdImage, IdNoImage, IdOpen, IdUse, IdStatus, IdImport, IdEnabled, IdPlayer, IdFilter, IdMessageTitle, IdBadges, IdBadgeStatus, IdEditPlayer, IdAddPlayer, IdActivate, IdLogin, IdPlayerStatus, IdPair, IdPaired, IdCabinetStatus, IdFields=200 };
 int scaled(HWND w,int v) { return kiki::native::dpi_scaling::scaled(w, v); }
 
 }
@@ -64,7 +63,8 @@ struct View::Impl {
     PlayerAction playerAction;
     bool downloading = false;
     std::map<std::string, std::wstring> badgeResults;
-    std::wstring playerResult;
+    std::wstring playerResult, cabinetResult;
+    bool previewProfile = false;
     using Catalogues = std::vector<Catalogue>;
     std::shared_ptr<const Catalogues> cachedCatalogues;
     struct Snapshot {
@@ -75,7 +75,11 @@ struct View::Impl {
         std::wstring error;
     };
     kiki::AsyncSnapshot<Snapshot> refreshWork;
-    kiki::AsyncSnapshot<std::string> pairing;
+    kiki::AsyncSnapshot<kiki_host_ic_pair_state> pairing;
+    CabinetPath cabinetPath;
+    CabinetLogin cabinetLogin;
+    std::string ticket;
+    uint32_t pairState = 0, pairAction = 0;
 
     std::string playerUuid;
     std::map<std::string, AwardProgress> awards;
@@ -290,28 +294,54 @@ struct View::Impl {
             updatePresentation();
         }
     }
+    void requestPair(uint32_t action, bool preview = false) {
+        if (pairing.busy() || !cabinetPath) return;
+        KillTimer(window, 4);
+        pairAction = action;
+        previewProfile = preview;
+        try {
+            pairing.request([action, path=cabinetPath(), id=ticket](const std::atomic<bool>&) {
+                auto result = engine::record<kiki_host_ic_pair_state>();
+                engine::Engine host;
+                std::string error;
+                if (path.empty() || !host.load(path,error) ||
+                    host.api().ic_pair(action,id.c_str(),&result)) result.state = 0;
+                return result;
+            });
+            if (action != KIKI_IC_CHECK) cabinetResult = action == KIKI_IC_PROFILE ?
+                L"Loading paired player..." : L"Contacting Kiki IC...";
+            SetTimer(window, 3, 100, nullptr);
+        } catch (...) { cabinetResult = L"Pairing unavailable. Try again."; }
+        updatePresentation();
+    }
     void finishPair() {
         try {
             auto result = pairing.take();
             if (!result) return;
-            playerResult = wide(*result);
+            pairState = result->state;
+            ticket = result->ticket;
+            if (pairAction == KIKI_IC_PROFILE) {
+                if (previewProfile)
+                    cabinetResult = pairState == KIKI_IC_LINKED ? wide(result->message) :
+                        L"Pair this cabinet to use your Kiki IC profile.";
+                else cabinetResult = pairState == KIKI_IC_LINKED && cabinetLogin ?
+                    cabinetLogin(result->uuid) : L"Pair this cabinet first.";
+            }
+            else cabinetResult = pairState ? wide(result->message) : L"Pairing unavailable. Try again.";
+            if (pairState == KIKI_IC_CODE || pairState == KIKI_IC_PENDING) SetTimer(window, 4, 2000, nullptr);
         } catch (...) {
-            playerResult = L"Pairing unavailable. Try again.";
+            pairState = 0;
+            cabinetResult = L"Pairing unavailable. Try again.";
         }
         KillTimer(window, 3);
         updatePresentation();
     }
     void command(int id,int notification) {
         if(loading)return;
-        if (id == IdPair && notification == BN_CLICKED && !pairing.busy()) {
-            try {
-                pairing.request([](const std::atomic<bool>&) {
-                    return kiki::ic_cabinet::requestCode(!kiki::product::edition.publicUpdates);
-                });
-                playerResult = L"Requesting a pairing code...";
-                SetTimer(window, 3, 100, nullptr);
-            } catch (...) { playerResult = L"Pairing unavailable. Try again."; }
-            updatePresentation();
+        if ((id == IdPair || id == IdPaired) && notification == BN_CLICKED && !pairing.busy()) {
+            if (id == IdPair) requestPair(pairState == KIKI_IC_PENDING ? KIKI_IC_ACCEPT : KIKI_IC_BEGIN);
+            else requestPair(pairState == KIKI_IC_PENDING || pairState == KIKI_IC_CODE ?
+                             KIKI_IC_CANCEL : KIKI_IC_PROFILE);
             return;
         }
         if(id==IdReload){playerResult.clear();reload(true);return;}
@@ -357,7 +387,9 @@ struct View::Impl {
         make(L"BUTTON",L"Set active",IdActivate,WS_TABSTOP);
         make(L"BUTTON",L"Log in",IdLogin,WS_TABSTOP);
         make(L"BUTTON",L"Pair cabinet",IdPair,WS_TABSTOP);
+        make(L"BUTTON",L"Paired login",IdPaired,WS_TABSTOP);
         make(L"STATIC",L"",IdPlayerStatus,SS_LEFT|SS_NOPREFIX);
+        make(L"STATIC",L"",IdCabinetStatus,SS_LEFT|SS_NOPREFIX);
         make(L"STATIC",L"",IdStatus,SS_CENTER|SS_NOPREFIX);
         make(L"STATIC",L"",IdMessageTitle,SS_CENTER|SS_NOPREFIX);
         SendMessageW(control(IdMessageTitle),WM_SETFONT,reinterpret_cast<WPARAM>(headingFont),FALSE);
@@ -401,10 +433,13 @@ struct View::Impl {
         action(IdEditPlayer,62);
         const int playerLeft = wideRow ? playerTitle.right + gap : m;
         MoveWindow(control(IdPlayer),playerLeft,playerTop,std::max(1,x-playerLeft),px(320),TRUE);
-        MoveWindow(control(IdPlayerStatus),m,playerTop+px(44),width-px(146),px(40),TRUE);
-        MoveWindow(control(IdPair),right-px(134),playerTop+px(44),px(134),px(36),TRUE);
+        MoveWindow(control(IdPlayerStatus),m,playerTop+px(44),width,px(38),TRUE);
+        const int cabinetTop = playerTop + px(84);
+        MoveWindow(control(IdCabinetStatus),m,cabinetTop,std::max(1,width-px(292)),px(46),TRUE);
+        MoveWindow(control(IdPaired),right-px(284),cabinetTop,px(142),px(38),TRUE);
+        MoveWindow(control(IdPair),right-px(134),cabinetTop,px(134),px(38),TRUE);
 
-        const int heading = playerTop + px(88);
+        const int heading = cabinetTop + px(50);
         achievementTitle = {m,heading,right-px(120),heading+px(36)};
         MoveWindow(control(IdReload),right-px(106),heading,px(106),px(36),TRUE);
         const int filters = heading + px(44);
@@ -436,7 +471,13 @@ struct View::Impl {
         EnableWindow(control(IdAddPlayer),playerAction && !busy);
         EnableWindow(control(IdActivate),selected && !active);
         EnableWindow(control(IdLogin),selected);
-        EnableWindow(control(IdPair),!pairing.busy());
+        EnableWindow(control(IdPair),cabinetPath && !pairing.busy() && pairState != KIKI_IC_CODE);
+        EnableWindow(control(IdPaired),cabinetPath && !pairing.busy());
+        tool_chrome::setTextIfChanged(control(IdCabinetStatus),cabinetResult.c_str());
+        tool_chrome::setTextIfChanged(control(IdPair),pairState == KIKI_IC_PENDING ? L"Accept" :
+            pairState == KIKI_IC_LINKED ? L"Re-pair" : L"Pair cabinet");
+        tool_chrome::setTextIfChanged(control(IdPaired),pairState == KIKI_IC_PENDING ? L"Decline" :
+            pairState == KIKI_IC_CODE ? L"Cancel" : L"Paired login");
         tool_chrome::setTextIfChanged(control(IdActivate),active ? L"Active" : L"Set active");
         tool_chrome::setTextIfChanged(control(IdPlayerStatus),!playerResult.empty() ? playerResult.c_str() :
             context.players.empty() ? L"Add a player to keep progress on this computer." :
@@ -665,7 +706,7 @@ LRESULT CALLBACK procedure(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     if(!c)return DefWindowProcW(w,msg,wp,lp);
     switch(msg){
     case WM_CREATE:c->create();return 0;
-    case WM_TIMER:if(wp==1){c->finishReload();return 0;}if(wp==2){c->animateSpinner();return 0;}if(wp==3){c->finishPair();return 0;}break;
+    case WM_TIMER:if(wp==1){c->finishReload();return 0;}if(wp==2){c->animateSpinner();return 0;}if(wp==3){c->finishPair();return 0;}if(wp==4){if(c->pairState==KIKI_IC_CODE||c->pairState==KIKI_IC_PENDING)c->requestPair(KIKI_IC_CHECK);return 0;}break;
     case WM_SIZE:c->layout();return 0;
     case WM_DPICHANGED_AFTERPARENT:c->refreshDpi();return 0;
     case WM_COMMAND:c->command(LOWORD(wp),HIWORD(wp));return 0;
@@ -729,7 +770,15 @@ void View::show(bool visible) {
     const bool wasVisible=(GetWindowLongPtrW(impl_->window,GWL_STYLE)&WS_VISIBLE)!=0;
     if (!visible) impl_->playerResult.clear();
     ShowWindow(impl_->window,visible?SW_SHOW:SW_HIDE);
-    if (visible && !wasVisible) impl_->reload(false,true);
+    if (visible && !wasVisible) {
+        impl_->reload(false,true);
+        if (impl_->pairState != KIKI_IC_CODE && impl_->pairState != KIKI_IC_PENDING)
+            impl_->requestPair(KIKI_IC_PROFILE, true);
+    }
+}
+void View::setCabinetHost(CabinetPath path, CabinetLogin login) {
+    impl_->cabinetPath=std::move(path);
+    impl_->cabinetLogin=std::move(login);
 }
 void View::setPlayerAction(PlayerAction action) { impl_->playerAction=std::move(action); }
 void View::refreshPlayers() {

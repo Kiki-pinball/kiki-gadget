@@ -134,9 +134,7 @@ void syncLoginScanner(AppState *state) {
     state->loginScannerReported = false;
 }
 
-/* Drains the reader on the window timer. Only the newest scan is acted on:
- * a queue of logins would race the game, and the last badge presented is
- * the player who is actually there. */
+// One request per poll. Never replay the other scans into a later turn.
 void serviceLoginScanner(AppState *state) {
     if (!state || !state->loginScanner.isOpen()) return;
     std::vector<std::string> scans;
@@ -147,7 +145,7 @@ void serviceLoginScanner(AppState *state) {
         return;
     }
     if (scans.empty()) return;
-    logInScannedPlayer(state, scans.back());
+    logInScannedPlayer(state, scans.front());
 }
 
 }  // namespace kiki::gadget_app
