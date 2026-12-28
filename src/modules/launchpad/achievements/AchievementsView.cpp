@@ -78,8 +78,8 @@ struct View::Impl {
     kiki::AsyncSnapshot<kiki_host_ic_pair_state> pairing;
     CabinetPath cabinetPath;
     CabinetLogin cabinetLogin;
-    std::string ticket;
-    uint32_t pairState = 0, pairAction = 0;
+    std::string ticket, connectedId, connectedName;
+    uint32_t pairState = 0, pairAction = 0, failedChecks = 0;
 
     std::string playerUuid;
     std::map<std::string, AwardProgress> awards;
@@ -300,7 +300,11 @@ struct View::Impl {
         pairAction = action;
         previewProfile = preview;
         try {
-            pairing.request([action, path=cabinetPath(), id=ticket](const std::atomic<bool>&) {
+            auto argument = ticket;
+#ifdef KIKI_IC_DISCONNECT
+            if (action == KIKI_IC_DISCONNECT) argument = connectedId;
+#endif
+            pairing.request([action, path=cabinetPath(), id=argument](const std::atomic<bool>&) {
                 auto result = engine::record<kiki_host_ic_pair_state>();
                 engine::Engine host;
                 std::string error;
@@ -318,14 +322,33 @@ struct View::Impl {
         try {
             auto result = pairing.take();
             if (!result) return;
+            if (pairAction == KIKI_IC_CHECK && !result->state && ++failedChecks <= 2) {
+                KillTimer(window, 3);
+                cabinetResult = L"Cannot check pairing. Retrying...";
+                SetTimer(window, 4, 2000, nullptr);
+                updatePresentation();
+                return;
+            }
+            failedChecks = 0;
             pairState = result->state;
             ticket = result->ticket;
+            if (pairState == KIKI_IC_LINKED) {
+                connectedId = result->uuid;
+                connectedName = result->username;
+            } else if (pairAction == KIKI_IC_PROFILE
+#ifdef KIKI_IC_DISCONNECT
+                       || (pairAction == KIKI_IC_DISCONNECT && pairState == KIKI_IC_CLOSED)
+#endif
+            ) {
+                connectedId.clear();
+                connectedName.clear();
+            }
             if (pairAction == KIKI_IC_PROFILE) {
                 if (previewProfile)
                     cabinetResult = pairState == KIKI_IC_LINKED ? wide(result->message) :
-                        L"Pair this cabinet to use your Kiki IC profile.";
+                        L"Connect this cabinet to use your Kiki IC profile.";
                 else cabinetResult = pairState == KIKI_IC_LINKED && cabinetLogin ?
-                    cabinetLogin(result->uuid) : L"Pair this cabinet first.";
+                    cabinetLogin(result->uuid) : L"Connect this cabinet first.";
             }
             else cabinetResult = pairState ? wide(result->message) : L"Pairing unavailable. Try again.";
             if (pairState == KIKI_IC_CODE || pairState == KIKI_IC_PENDING) SetTimer(window, 4, 2000, nullptr);
@@ -336,12 +359,44 @@ struct View::Impl {
         KillTimer(window, 3);
         updatePresentation();
     }
+#ifdef KIKI_IC_CONNECT
+    void manageConnection() {
+        const auto account = wide(connectedName);
+        const auto player = connectedId;
+        HMENU menu = CreatePopupMenu();
+        if (!menu) return;
+        AppendMenuW(menu,MF_STRING,1,L"Re-pair cabinet");
+        AppendMenuW(menu,MF_STRING,2,L"Re-pair with approval");
+        AppendMenuW(menu,MF_STRING,3,L"Remove connection...");
+        RECT bounds{};
+        GetWindowRect(control(IdPair),&bounds);
+        const auto choice = TrackPopupMenu(menu,TPM_RETURNCMD | TPM_RIGHTALIGN,
+            bounds.right,bounds.bottom,0,window,nullptr);
+        DestroyMenu(menu);
+        if (player != connectedId) return;
+        if (choice == 1) requestPair(KIKI_IC_CONNECT);
+        if (choice == 2) requestPair(KIKI_IC_BEGIN);
+        if (choice == 3) {
+            const auto prompt = L"Disconnect @" + account +
+                L" from this cabinet? Their profile, scores, achievements and local saves will stay.";
+            if (MessageBoxW(window,prompt.c_str(),L"Remove connection",MB_YESNO | MB_DEFBUTTON2 |
+                            MB_ICONQUESTION) == IDYES && connectedId == player)
+                requestPair(KIKI_IC_DISCONNECT);
+        }
+    }
+#endif
     void command(int id,int notification) {
         if(loading)return;
         if ((id == IdPair || id == IdPaired) && notification == BN_CLICKED && !pairing.busy()) {
-            if (id == IdPair) requestPair(pairState == KIKI_IC_PENDING ? KIKI_IC_ACCEPT : KIKI_IC_BEGIN);
-            else requestPair(pairState == KIKI_IC_PENDING || pairState == KIKI_IC_CODE ?
-                             KIKI_IC_CANCEL : KIKI_IC_PROFILE);
+            if (pairState == KIKI_IC_PENDING) requestPair(id == IdPair ? KIKI_IC_ACCEPT : KIKI_IC_CANCEL);
+            else if (pairState == KIKI_IC_CODE) requestPair(KIKI_IC_CANCEL);
+#ifdef KIKI_IC_CONNECT
+            else if (connectedId.empty()) requestPair(id == IdPair ? KIKI_IC_CONNECT : KIKI_IC_BEGIN);
+            else if (id == IdPair) manageConnection();
+#else
+            else if (id == IdPair) requestPair(KIKI_IC_BEGIN);
+#endif
+            else requestPair(KIKI_IC_PROFILE);
             return;
         }
         if(id==IdReload){playerResult.clear();reload(true);return;}
@@ -386,7 +441,7 @@ struct View::Impl {
         make(L"BUTTON",L"Add player",IdAddPlayer,WS_TABSTOP);
         make(L"BUTTON",L"Set active",IdActivate,WS_TABSTOP);
         make(L"BUTTON",L"Log in",IdLogin,WS_TABSTOP);
-        make(L"BUTTON",L"Pair cabinet",IdPair,WS_TABSTOP);
+        make(L"BUTTON",L"Connect cabinet",IdPair,WS_TABSTOP);
         make(L"BUTTON",L"Paired login",IdPaired,WS_TABSTOP);
         make(L"STATIC",L"",IdPlayerStatus,SS_LEFT|SS_NOPREFIX);
         make(L"STATIC",L"",IdCabinetStatus,SS_LEFT|SS_NOPREFIX);
@@ -435,9 +490,9 @@ struct View::Impl {
         MoveWindow(control(IdPlayer),playerLeft,playerTop,std::max(1,x-playerLeft),px(320),TRUE);
         MoveWindow(control(IdPlayerStatus),m,playerTop+px(44),width,px(38),TRUE);
         const int cabinetTop = playerTop + px(84);
-        MoveWindow(control(IdCabinetStatus),m,cabinetTop,std::max(1,width-px(292)),px(46),TRUE);
-        MoveWindow(control(IdPaired),right-px(284),cabinetTop,px(142),px(38),TRUE);
-        MoveWindow(control(IdPair),right-px(134),cabinetTop,px(134),px(38),TRUE);
+        MoveWindow(control(IdCabinetStatus),m,cabinetTop,std::max(1,width-px(318)),px(46),TRUE);
+        MoveWindow(control(IdPaired),right-px(310),cabinetTop,px(142),px(38),TRUE);
+        MoveWindow(control(IdPair),right-px(160),cabinetTop,px(160),px(38),TRUE);
 
         const int heading = cabinetTop + px(50);
         achievementTitle = {m,heading,right-px(120),heading+px(36)};
@@ -474,10 +529,15 @@ struct View::Impl {
         EnableWindow(control(IdPair),cabinetPath && !pairing.busy() && pairState != KIKI_IC_CODE);
         EnableWindow(control(IdPaired),cabinetPath && !pairing.busy());
         tool_chrome::setTextIfChanged(control(IdCabinetStatus),cabinetResult.c_str());
-        tool_chrome::setTextIfChanged(control(IdPair),pairState == KIKI_IC_PENDING ? L"Accept" :
-            pairState == KIKI_IC_LINKED ? L"Re-pair" : L"Pair cabinet");
+        const wchar_t* primary = L"Connect cabinet";
+        const wchar_t* secondary = L"Paired login";
+#ifdef KIKI_IC_CONNECT
+        if (connectedId.empty()) secondary = L"With approval";
+        else primary = L"Manage";
+#endif
+        tool_chrome::setTextIfChanged(control(IdPair),pairState == KIKI_IC_PENDING ? L"Accept" : primary);
         tool_chrome::setTextIfChanged(control(IdPaired),pairState == KIKI_IC_PENDING ? L"Decline" :
-            pairState == KIKI_IC_CODE ? L"Cancel" : L"Paired login");
+            pairState == KIKI_IC_CODE ? L"Cancel" : secondary);
         tool_chrome::setTextIfChanged(control(IdActivate),active ? L"Active" : L"Set active");
         tool_chrome::setTextIfChanged(control(IdPlayerStatus),!playerResult.empty() ? playerResult.c_str() :
             context.players.empty() ? L"Add a player to keep progress on this computer." :
