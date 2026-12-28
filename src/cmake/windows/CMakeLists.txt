@@ -155,6 +155,17 @@ if(BUILD_TESTING)
   target_link_options(playfield_store_test PRIVATE -static -static-libgcc -static-libstdc++)
   target_link_libraries(playfield_store_test PRIVATE bcrypt winhttp)
   add_test(NAME playfield_store COMMAND playfield_store_test)
+  add_executable(node_lcd_bank_test
+    "${KIKI_GADGET_SOURCE_DIR}/modules/game_library/node_lcd_bank/NodeLcdBankTest.cpp"
+    "${KIKI_GADGET_SOURCE_DIR}/modules/updates/installation/IniValue.cpp"
+    "${KIKI_GADGET_SOURCE_DIR}/modules/updates/installation/ProfileSidecar.cpp"
+    "${KIKI_GADGET_SOURCE_DIR}/platform/windows/WindowsUtilities.cpp"
+    ${KIKI_NODE_LCD_BANK_OBJECTS} ${playfield_hash_sources})
+  target_include_directories(node_lcd_bank_test PRIVATE "${KIKI_GADGET_SOURCE_DIR}" "${KIKI_RUNTIME_INCLUDE_DIR}")
+  target_compile_features(node_lcd_bank_test PRIVATE cxx_std_17)
+  target_link_options(node_lcd_bank_test PRIVATE -static -static-libgcc -static-libstdc++)
+  target_link_libraries(node_lcd_bank_test PRIVATE bcrypt winhttp)
+  add_test(NAME node_lcd_bank COMMAND node_lcd_bank_test)
   add_executable(firmware_artwork_provider_test
     "${playfield_store}/FirmwareArtworkProvider.cpp"
     "${playfield_store}/FirmwareArtworkProviderTest.cpp"

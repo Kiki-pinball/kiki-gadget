@@ -80,12 +80,11 @@ const Names &fullNames() {
     }();
     return names;
 }
-// One directory enumeration checks presence and sizes. Never open pixel
-// files on the launch thread, including after a verified offline install.
-Names frames(const fs::path &directory) {
+// Loose PPM headers may contain comments or extra whitespace. Discover by
+// name without opening pixels on the launch thread. Only managed artwork
+// has a fixed file inventory matching the installed pack.
+Names frames(const fs::path &directory, bool managedPack) {
     Names names;
-    // MinGW's directory_entry::file_size opens each file again. Use the
-    // sizes already returned by Windows so a hot launch is one directory scan.
     WIN32_FIND_DATAW entry{};
     const auto pattern = directory / L"*.ppm";
     const HANDLE search = FindFirstFileExW(pattern.c_str(), FindExInfoBasic, &entry,
@@ -97,7 +96,8 @@ Names frames(const fs::path &directory) {
     } close{search};
     do {
         if ((entry.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) ||
-            entry.nFileSizeHigh || entry.nFileSizeLow != frameBytes || names.size() >= frameCount) return {};
+            names.size() >= frameCount) return {};
+        if (managedPack && (entry.nFileSizeHigh || entry.nFileSizeLow != frameBytes)) return {};
         names.emplace_back(entry.cFileName);
     } while (FindNextFileW(search, &entry));
     if (GetLastError() != ERROR_NO_MORE_FILES) return {};
@@ -165,9 +165,10 @@ Selection resolve(const fs::path &data, const std::wstring &profile, const fs::p
         fs::path path(setting);
         if (path.is_relative()) path = table.parent_path() / path;
         path = path.lexically_normal();
-        const auto names = frames(path);
-        if ((companion_files::samePath(path, shared) && names != fullNames()) ||
-            (companion_files::samePath(path, old) && names.empty()))
+        const bool isShared = companion_files::samePath(path, shared);
+        const bool isOld = companion_files::samePath(path, old);
+        const auto names = frames(path, isShared || isOld);
+        if ((isShared && names != fullNames()) || (isOld && names.empty()))
             return {{}, L"The managed Villain Vision images are missing or incomplete.",
                     capable ? Action::Fetch : Action::Keep, setting};
         std::error_code ec;
@@ -178,12 +179,12 @@ Selection resolve(const fs::path &data, const std::wstring &profile, const fs::p
     if (!table.empty()) {
         for (const auto *child : {folder, L"bank"}) {
             const auto path = table.parent_path() / child;
-            const auto names = frames(path);
+            const auto names = frames(path, false);
             if (names == fullNames() || names == oldNames()) return inspect(path, names);
         }
     }
-    if (capable && frames(shared) == fullNames()) return inspect(shared, fullNames());
-    if (frames(old) == oldNames()) return inspect(old, oldNames());
+    if (capable && frames(shared, true) == fullNames()) return inspect(shared, fullNames());
+    if (frames(old, true) == oldNames()) return inspect(old, oldNames());
     return {{}, {}, capable ? Action::Fetch : Action::Keep, {}};
 }
 bool ensure(const fs::path &data, const Selection &selection, const fs::path &archive,
@@ -208,7 +209,7 @@ bool ensure(const fs::path &data, const Selection &selection, const fs::path &ar
         }
     }
     const auto path = managed(data);
-    if (frames(path) == fullNames()) {
+    if (frames(path, true) == fullNames()) {
         if (!verified(data, path))
             return ensure(data, {path.wstring(), {}, Action::InspectFull, {}}, archive, ready, error, progress);
     } else {
