@@ -1,4 +1,6 @@
 #include "KikiGadgetOperations.h"
+#include "modules/runtime/engine/Engine.h"
+#include "modules/runtime/sessions/advanced/AdvancedSession.h"
 
 #include "modules/diagnostics/ic_player/PlayerScan.h"
 #include "modules/diagnostics/ic_player/PlayerAction.h"
@@ -12,14 +14,12 @@ namespace {
 
 /* The one place a login is queued, shared by the hotkey and the scanner. */
 void queueLogin(AppState *state, const kiki::native::ic::Identity &player) {
-    // VPX resolves the shared active player at scan time. Use the editor's
-    // select-and-login path so a bound slot cannot scan the previous player.
+    // Resolve the requested UUID at scan time. A scan never changes the default.
     appendStatus(state, state->workspaceWindows.actOnPlayer(
         kiki::native::ic_player_window::PlayerAction::Login, player.uuid));
 }
 
-/* Logs in the player a scan names, and makes them the active player: a scan
- * is the machine being told who is standing at it. The scanned text is
+/* Logs in the player a scan names. The scanned text is
  * private host input and is never echoed into the status line. */
 void logInScannedPlayer(AppState *state, const std::string &scan) {
     const fs::path storePath = fs::path(state->paths.configDirectory) /
@@ -91,6 +91,32 @@ void logInPlayerSlot(AppState *state, size_t slot) {
  * action as the Players window's Log In button. */
 void logInActivePlayer(AppState *state) {
     if (!state) return;
+#ifdef KIKI_IC_MODE
+    // Run ROM always uses the local simulation. For a VPX cabinet the same
+    // runtime preference drives this shortcut and VPX's Player Login action.
+    native::advanced_session::Session session(state->runtime.get(), &state->remoteSession);
+    if (!session.localRuntime()) {
+        engine::Engine host;
+        std::string reason;
+        const auto path = state->probe.ready ? state->probe.path : state->setupSelections.selectedRuntimeLibrary;
+        auto mode = engine::record<kiki_host_ic_pair_state>();
+        if (path.empty() || !host.load(path, reason) || host.api().ic_pair(KIKI_IC_MODE, nullptr, &mode)) {
+            appendStatus(state, L"Cannot read your Player Login preference. Check the runtime.");
+            return;
+        }
+        if (mode.seconds) {
+            auto account = engine::record<kiki_host_ic_pair_state>();
+            if (host.api().ic_pair(KIKI_IC_PROFILE, nullptr, &account) || !*account.uuid) {
+                appendStatus(state, L"Connect this cabinet in Insider Connected > Kiki IC first.");
+                return;
+            }
+            std::wstring error;
+            appendStatus(state, session.queueQrScan(account.uuid, &error) ? L"Kiki IC login sent." :
+                error.empty() ? L"Start a supported table to log in." : error);
+            return;
+        }
+    }
+#endif
     const kiki::native::ic::Identity player =
         kiki::native::ic::activePlayerIdentity(state->paths);
     if (player.uuid.empty() || player.loginCode.empty()) {

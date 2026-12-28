@@ -25,6 +25,8 @@ void runBindingAction(AppState *state, size_t action) {
     if (action < 4) {
         if (state->runtime->running() || state->remoteSession.snapshot().connected)
             logInPlayerSlot(state, action);
+    } else if (action == kiki::native::bindings::kInvitePlayers) {
+        if (state->remoteSession.snapshot().connected) state->achievements.invitePlayers();
     } else runDisplayBinding(state, action);
 }
 

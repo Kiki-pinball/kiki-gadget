@@ -92,7 +92,8 @@ LRESULT CALLBACK windowProcedure(HWND window, UINT message, WPARAM wParam,
             if (item->CtlType == ODT_COMBOBOX)
                 tool_chrome::drawComboItem(item, state->brushes.theme());
             else if (item->CtlID == IdDownloadAvatars)
-                insider_artwork::drawDownload(*item, state->brushes.theme(), state->brushes.theme().background);
+                insider_artwork::drawDownload(*item, state->brushes.theme(), state->brushes.theme().background,
+                    state->gallery.complete(), state->gallery.installed != 0);
             else if (item->CtlID == IdPlayers)
                 state->drawPlayerRow(item);
             else if (item->CtlID == IdPreview)

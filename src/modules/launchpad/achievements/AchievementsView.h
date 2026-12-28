@@ -46,6 +46,7 @@ public:
     void show(bool visible);
     using PlayerAction = std::function<std::wstring(ic_player_window::PlayerAction, const std::string &)>;
     void setPlayerAction(PlayerAction action);
+    void invitePlayers();
     using CabinetPath = std::function<std::wstring()>;
     using CabinetLogin = std::function<std::wstring(const std::string&)>;
     void setCabinetHost(CabinetPath path, CabinetLogin login);

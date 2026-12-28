@@ -8,7 +8,17 @@ namespace kiki::native::insider_artwork {
 struct Request {
     Kind kind;
     std::string family;  // Required for badges, empty for the shared avatar gallery.
+    bool replace = false;  // Only after explicit confirmation.
 };
+
+struct Inventory {
+    unsigned installed = 0;
+    unsigned total = 0;
+    bool complete() const { return total && installed == total; }
+};
+
+// Local files only. Bundled fallback images do not count as downloads.
+Inventory inspect(const fs::path &data, const Request &request);
 
 struct Result {
     unsigned cached = 0;

@@ -70,7 +70,7 @@ void updatePlayerChoice(Context *c) {
     const bool player = row >= 0 && row < 4;
     ShowWindow(choice, player && c->category == 4 ? SW_SHOW : SW_HIDE);
     ShowWindow(GetDlgItem(c->window, kTestAction), !player && c->category == 4 ? SW_SHOW : SW_HIDE);
-    EnableWindow(GetDlgItem(c->window, kPlayer), row >= 0);
+    EnableWindow(GetDlgItem(c->window, kPlayer), row >= 0 && row != static_cast<int>(bindings::kInvitePlayers));
     SetWindowTextW(GetDlgItem(c->window, kPlayer), player ? L"Assign player" : L"Configure action...");
     if (!player) {
         SendMessageW(choice, CB_SETCURSEL, -1, 0);
@@ -107,7 +107,7 @@ void refillKeys(Context *c) {
     SendMessageW(choice, CB_RESETCONTENT, 0, 0);
     SendMessageW(
         choice, CB_ADDSTRING, 0,
-        reinterpret_cast<LPARAM>(L"Default: active player for slot 1; unassigned for slots 2–4"));
+        reinterpret_cast<LPARAM>(L"Default player or Kiki IC owner for Player Login"));
     c->playerIds = {L""};
     for (const auto &player : players.players()) {
         c->playerIds.push_back(kiki::native::wide(player.text("id")));
@@ -116,10 +116,11 @@ void refillKeys(Context *c) {
     }
     for (size_t row = 0; row < bindings::kActionCount; ++row) {
         std::wstring identity = kiki::native::display_action::summary(c->state->workbench.inputBindings[row].display);
+        if (row == bindings::kInvitePlayers) identity = L"Kiki IC · invite guests";
         if (row < 4) {
             const auto &id = c->state->workbench.inputBindings[row].playerId;
             const auto *player = players.find(kiki::native::utf8(id));
-            identity = id.empty() ? (row == 0 ? L"Active player" : L"No player assigned")
+            identity = id.empty() ? (row == 0 ? L"Default local player or Kiki IC owner" : L"No player assigned")
                        : player   ? kiki::native::wide(kiki::native::ic::identityOf(*player).name)
                                   : L"Player removed";
         }
@@ -149,6 +150,10 @@ void changeKey(Context *c, int command) {
     const int row = ListView_GetNextItem(c->rows, -1, LVNI_SELECTED);
     if (c->category != 4 || row < 0 || row >= static_cast<int>(bindings::kActionCount))
         return;
+    if (row == static_cast<int>(bindings::kInvitePlayers) && (command == kPlayer || command == kTestAction)) {
+        if (command == kTestAction) c->state->achievements.invitePlayers();
+        return;
+    }
     if (row >= 4 && command == kPlayer) {
         configureDisplayBinding(c->state, row, c->window);
         refillKeys(c);

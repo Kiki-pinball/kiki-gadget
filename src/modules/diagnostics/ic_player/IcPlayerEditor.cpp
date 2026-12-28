@@ -164,7 +164,12 @@ void Window::Impl::refreshGallery() {
             SendMessageW(combo, CB_SETCURSEL, static_cast<WPARAM>(index), 0);
     }
     EnableWindow(combo, !avatars.empty());
-    EnableWindow(GetDlgItem(window, IdDownloadAvatars), static_cast<bool>(downloadAvatars));
+    gallery = insider_artwork::inspect(paths->dataRoot, {insider_artwork::Kind::Avatars, {}});
+    const HWND button = GetDlgItem(window, IdDownloadAvatars);
+    tool_chrome::setTextIfChanged(button, gallery.complete() ? L"Avatars installed" :
+        gallery.installed ? L"Manage avatars" : L"Download avatars");
+    EnableWindow(button, static_cast<bool>(downloadAvatars));
+    InvalidateRect(button, nullptr, TRUE);
     releasePreview();
     if (HWND preview = GetDlgItem(window, IdPreview)) InvalidateRect(preview, nullptr, TRUE);
     if (HWND list = GetDlgItem(window, IdPlayers)) InvalidateRect(list, nullptr, TRUE);
@@ -668,15 +673,17 @@ std::wstring Window::Impl::usePlayer(bool login) {
     if (login && (identity.uuid.empty() || identity.loginCode.empty()))
         return L"This profile has no login identity. Check your profiles in Toolkit > Insider Connected.";
     std::wstring error;
-    const auto previous = store;
-    if (!store.setActivePlayer(player->text("id")) || !persist(&error)) {
-        store = previous;
-        return error.empty() ? L"Could not select the active IC player." : error;
+    if (!login) {
+        const auto previous = store;
+        if (!store.setActivePlayer(player->text("id")) || !persist(&error)) {
+            store = previous;
+            return error.empty() ? L"Could not save the default player." : error;
+        }
+        if (window) refillList(selected);
+        return pushIdentityStatus(*player);
     }
-    if (window) refillList(selected);
-    if (!login) return pushIdentityStatus(*player);
-    if (!session || !session->logInPlayer(identity.uuid, identity.name, identity.loginCode,
-                                           &error, identity.avatar, identity.color))
+    // Explicit scans must never replace another player's default shortcut.
+    if (!session || !session->queueQrScan(identity.uuid, &error))
         return error.empty() ? L"The login scan was rejected." : error;
     return L"Login sent for " + wide(identity.name) + L". Check the player shown in the game.";
 }

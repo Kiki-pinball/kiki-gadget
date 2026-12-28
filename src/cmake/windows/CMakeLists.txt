@@ -146,6 +146,11 @@ if(BUILD_TESTING)
   set(playfield_hash_sources
     "${KIKI_GADGET_SOURCE_DIR}/core/SignedUpdateHashing.cpp"
     "${KIKI_GADGET_SOURCE_DIR}/core/SignedUpdateSupport.cpp")
+  add_executable(ic_game_reports_test
+    "${KIKI_GADGET_SOURCE_DIR}/modules/launchpad/achievements/GameReportsTest.cpp")
+  target_compile_features(ic_game_reports_test PRIVATE cxx_std_17)
+  target_link_options(ic_game_reports_test PRIVATE -static -static-libgcc -static-libstdc++)
+  add_test(NAME ic_game_reports COMMAND ic_game_reports_test)
   add_executable(playfield_store_test
     "${playfield_store}/PlayfieldBundleStoreTest.cpp"
     "${playfield_store}/PlayfieldBundleStore.cpp"

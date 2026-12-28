@@ -155,11 +155,30 @@ std::vector<const Asset *> select(const Request &request) {
     return result;
 }
 
+bool installed(const fs::path &data, Kind kind, const Asset &item) {
+    std::string bytes;
+    const auto file = directory(data, kind) / item.cache;
+    if (ordinary(file) && readPng(file, &bytes, kind == Kind::Badges ? 2048 : 512)) return true;
+    if (kind != Kind::Badges) return false;
+    const auto legacy = legacyBadge(data / L"assets/achievements", item);
+    return ordinary(legacy) && readPng(legacy, &bytes);
+}
+
 struct ComApartment {
     HRESULT init = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     ~ComApartment() { if (SUCCEEDED(init)) CoUninitialize(); }
 };
 }  // namespace
+
+Inventory inspect(const fs::path &data, const Request &request) {
+    Inventory inventory;
+    if (!data.is_absolute()) return inventory;
+    for (const auto *item : select(request)) {
+        ++inventory.total;
+        if (installed(data, request.kind, *item)) ++inventory.installed;
+    }
+    return inventory;
+}
 
 Result detail::run(const fs::path &data, const Request &request, const Progress &progress,
                    const Fetch &fetch, const Pace &pace) {
@@ -202,9 +221,7 @@ Result detail::run(const fs::path &data, const Request &request, const Progress 
             result.message = L"The local artwork file is unavailable or redirected.";
             break;
         }
-        std::string existing;
-        if (readPng(target, &existing, limit) ||
-            (badges && readPng(legacyBadge(data / L"assets/achievements", *item), &existing, limit))) {
+        if (!request.replace && installed(data, request.kind, *item)) {
             ++result.cached;
             continue;
         }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "IcPlayerWindow.h"
+#include "modules/launchpad/artwork/InsiderArtworkDownload.h"
 #include "IcPlayerIdentity.h"
 #include "IcPlayerLayout.h"
 #include "modules/workspace/shell/ThemedListBox.h"
@@ -124,6 +125,7 @@ struct Window::Impl {
     int selected = -1;
     bool changingSelection = false;
     AvatarDownload downloadAvatars;
+    insider_artwork::Inventory gallery;
     void refreshGallery();
     std::vector<detail::EmbeddedInsiderAvatar> avatars;
     ULONG_PTR gdiplusToken = 0;

@@ -338,6 +338,15 @@ bool RuntimeHost::start(const PortablePaths &paths,
     options.flags = settings.videoDecode ? KIKI_HOST_OPTION_VIDEO_DECODE : 0;
     if (rom_launch::runtimeOptionEnabled(runtimeOptions, rom_launch::RuntimeOption::InsiderConnected))
         options.flags |= KIKI_HOST_OPTION_ONLINE;
+#ifdef KIKI_HOST_OPTION_IC_TESTING
+    // Run ROM can report testing presence on paired cabinets even when the
+    // local card reader is off. Leave older runtime option masks intact.
+    if (!(options.flags & KIKI_HOST_OPTION_ONLINE)) {
+        auto mode = engine::record<kiki_host_ic_pair_state>();
+        if (!engine_->api().ic_pair(KIKI_IC_MODE,nullptr,&mode) && mode.seconds)
+            options.flags |= KIKI_HOST_OPTION_IC_TESTING;
+    }
+#endif
     options.topper = rom_launch::runtimeOptionEnabled(runtimeOptions, rom_launch::RuntimeOption::Topper) ? 2 : 1;
     topperFitted_ = options.topper == 2;
     chestEnabled_ = DndTopperMotor::supported(profileId_, topperFitted_);

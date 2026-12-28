@@ -90,26 +90,52 @@ void startArtwork(AppState *state, kiki::native::artwork::Pack pack,
 
 }  // namespace
 
+namespace {
+// The only way to contact the public image store is an explicit selection here.
+// Never include a player identifier, game session or cabinet credential.
+int chooseInsiderArtwork(AppState *state, HWND owner, const std::wstring &title,
+                         const kiki::native::insider_artwork::Request &request) {
+    using namespace kiki::native;
+    const auto files = insider_artwork::inspect(state->paths.dataRoot, request);
+    const bool badges = request.kind == insider_artwork::Kind::Badges;
+    const auto item = badges ? L" badges" : L" avatars";
+    const std::wstring heading = files.complete() ? L"Already installed" :
+        files.installed ? L"Some images are missing" : L"Get images for offline use";
+    const std::wstring detail = std::to_wstring(files.installed) + L" of " +
+        std::to_wstring(files.total) + item + L" available offline. "
+        L"Only the download actions below contact Stern’s public image storage. No player data is sent.";
+    std::vector<choice::Item> options;
+    if (!files.complete() && files.total)
+        options.push_back(choice::fileAction(1, ui_style::setup::Mark::Download,
+            files.installed ? L"Download missing images" : L"Download from Stern", L"Keep existing images"));
+    if (badges)
+        options.push_back(choice::fileAction(2, ui_style::setup::Mark::Archive,
+            L"Import local ZIP", L"Use a badge pack on this computer"));
+    if (files.installed)
+        options.push_back(choice::fileAction(3, ui_style::setup::Mark::Download,
+            L"Download all again", L"Replace cached images with verified copies from Stern"));
+    if (options.empty()) return 0;
+    return choice::showConfirmation(owner, title, heading, detail, options,
+        files.installed ? L"Keep current images" : L"Cancel", dialogTheme(state));
+}
+} // namespace
+
 void requestSternBadges(AppState *state, const std::string &family, const std::wstring &title) {
     using namespace kiki::native;
     if (!state || family.empty()) return;
     const std::wstring caption = L"Achievement badges";
-    const auto pick = choice::showConfirmation(state->window, caption, L"Download badges for " + title + L"?",
-        L"Gadget requests only missing images for this game from Stern, one at a time. "
-        L"Your player data stays on this computer.",
-        {choice::fileAction(1, ui_style::setup::Mark::Download, L"Download from Stern", L"Save this game's badges for offline use"),
-         choice::fileAction(2, ui_style::setup::Mark::Archive, L"Import local ZIP", L"Use an existing legacy badge pack on this computer")},
-        L"Keep the current artwork", dialogTheme(state));
-    if (pick != 1 && pick != 2) return;
+    insider_artwork::Request request{insider_artwork::Kind::Badges, family};
+    const auto pick = chooseInsiderArtwork(state, state->window, caption + L" - " + title, request);
     std::optional<insider_artwork::Request> direct;
     std::wstring archive;
-    if (pick == 1) {
-        direct = insider_artwork::Request{insider_artwork::Kind::Badges, family};
-    } else {
+    if (pick == 1 || pick == 3) {
+        request.replace = pick == 3;
+        direct = request;
+    } else if (pick == 2) {
         archive = choosePath(state->window, false, L"Choose the local achievement artwork ZIP",
             {nearby::shellDownloadsFolder(), L"Artwork packs", L"*.zip"});
         if (archive.empty()) return;
-    }
+    } else return;
     if (state->artworkRunning.load()) {
         state->achievements.badgeStatus(family, L"Another artwork download is running. Try again when it finishes.", false);
         return;
@@ -118,7 +144,8 @@ void requestSternBadges(AppState *state, const std::string &family, const std::w
         [state]() { state->achievements.refreshArtwork(); }, false, direct);
     if (state->artworkRunning.load()) {
         state->badgeDownloadFamily = family;
-        state->achievements.badgeStatus(family, direct ? L"Checking for missing badges..." : L"Importing badges...", true);
+        state->achievements.badgeStatus(family, !direct ? L"Importing badges..." :
+            direct->replace ? L"Downloading badges..." : L"Checking for missing badges...", true);
     } else {
         state->achievements.badgeStatus(family, L"Could not start. Please try again.", false);
     }
@@ -128,14 +155,11 @@ void requestSternAvatars(AppState *state, HWND owner, std::function<void()> refr
     using namespace kiki::native;
     if (!state) return;
     const std::wstring title = L"Player avatars";
-    const std::vector<choice::Item> options{
-        choice::fileAction(1, ui_style::setup::Mark::Download, L"Download from Stern", L"Add the images to your offline avatar picker")};
-    const auto pick = choice::showConfirmation(owner, title, L"Download the Stern avatar gallery?",
-        L"Avatars are shared across games. Gadget requests only missing images, one at a time. "
-        L"Your player data stays on this computer.", options, L"Keep the current gallery", dialogTheme(state));
-    if (pick != 1) return;
-    startArtwork(state, artwork::achievements, title, {}, std::move(refresh), false,
-        insider_artwork::Request{insider_artwork::Kind::Avatars, {}}, owner);
+    insider_artwork::Request request{insider_artwork::Kind::Avatars, {}};
+    const auto pick = chooseInsiderArtwork(state, owner, title, request);
+    if (pick != 1 && pick != 3) return;
+    request.replace = pick == 3;
+    startArtwork(state, artwork::achievements, title, {}, std::move(refresh), false, request, owner);
 }
 
 void requestVenomTopperArtwork(AppState *state) {

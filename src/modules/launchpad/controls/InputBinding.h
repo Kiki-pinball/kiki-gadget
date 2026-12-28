@@ -8,14 +8,15 @@
 
 namespace kiki::native::bindings {
 
-inline constexpr size_t kActionCount = 8;
+inline constexpr size_t kInvitePlayers = 8;
+inline constexpr size_t kActionCount = 9;
 inline constexpr std::array<const wchar_t *, kActionCount> kActionNames{
-    L"IC Player 1", L"IC Player 2", L"IC Player 3", L"IC Player 4",
+    L"Player Login", L"Local player 2", L"Local player 3", L"Local player 4",
     L"Scale display", L"Rotate display",
-    L"Scale display (alternate)", L"Rotate display (alternate)"};
+    L"Scale display (alternate)", L"Rotate display (alternate)", L"Invite players"};
 inline constexpr std::array<const wchar_t *, kActionCount> kActionIds{
     L"ic_player_1", L"ic_player_2", L"ic_player_3", L"ic_player_4",
-    L"scale_display", L"rotate_display", L"scale_display_alternate", L"rotate_display_alternate"};
+    L"scale_display", L"rotate_display", L"scale_display_alternate", L"rotate_display_alternate", L"ic_invite_players"};
 
 struct Input {
     wchar_t kind = L'K';

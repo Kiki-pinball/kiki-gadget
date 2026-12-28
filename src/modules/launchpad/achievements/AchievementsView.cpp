@@ -3,12 +3,16 @@
 #include "platform/windows/style/ControlSurface.h"
 #include "AchievementsView.h"
 #include "../artwork/InsiderArtworkButton.h"
+#include "../artwork/InsiderArtworkDownload.h"
 #include "modules/workspace/shell/ThemedListBox.h"
 #include "platform/windows/style/Style.h"
 #include "platform/windows/WindowRedrawBatch.h"
 #include "../../../core/AsyncSnapshot.h"
 #include "modules/runtime/engine/Engine.h"
+#include "modules/runtime/host/RuntimeHostDetail.h"
 #include "AchievementProgress.h"
+#include "GameReports.h"
+#include <commctrl.h>
 #include "../../../platform/windows/RecordedTime.h"
 #include "../../workspace/shell/ToolWindowChrome.h"
 #include <uxtheme.h>
@@ -18,6 +22,7 @@
 #include <shellapi.h>
 #include <shlobj.h>
 #include <gdiplus.h>
+#include <wincrypt.h>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -27,7 +32,7 @@ namespace ui_style = kiki::native::ui_style;
 namespace kiki::native::achievements {
 namespace {
 constexpr wchar_t kWindowClass[] = L"KikiGadgetAchievements";
-enum { IdProfile=100, IdList, IdSave, IdReload, IdImage, IdNoImage, IdOpen, IdUse, IdStatus, IdImport, IdEnabled, IdPlayer, IdFilter, IdMessageTitle, IdBadges, IdBadgeStatus, IdEditPlayer, IdAddPlayer, IdActivate, IdLogin, IdPlayerStatus, IdPair, IdPaired, IdCabinetStatus, IdFields=200 };
+enum { IdProfile=100, IdList, IdSave, IdReload, IdImage, IdNoImage, IdOpen, IdUse, IdStatus, IdImport, IdEnabled, IdPlayer, IdFilter, IdMessageTitle, IdBadges, IdBadgeStatus, IdEditPlayer, IdAddPlayer, IdActivate, IdLogin, IdPlayerStatus, IdPair, IdPaired, IdCabinetStatus, IdLocal, IdOnline, IdHelp, IdRecent, IdWeb, IdLocalScan, IdGuests, IdHistory, IdFields=200 };
 int scaled(HWND w,int v) { return kiki::native::dpi_scaling::scaled(w, v); }
 
 }
@@ -36,7 +41,7 @@ struct View::Impl {
     HWND window=nullptr;
     HFONT font=nullptr,headingFont=nullptr;
     HBRUSH background=nullptr,panel=nullptr;
-    RECT preview{}, badgeArea{}, playerTitle{}, achievementTitle{};
+    RECT preview{}, badgeArea{}, achievementTitle{};
     RECT spinnerBounds{}, detailArea{};
     tool_theme::Theme theme() const {
         return {palette.background,palette.panel,palette.panel,palette.edge,
@@ -50,6 +55,7 @@ struct View::Impl {
         if(window) {
             for(int id:{IdProfile,IdPlayer,IdFilter})tool_chrome::applyComboTheme(control(id),theme());
             themed_list_box::apply(control(IdList),theme());
+            themed_list_box::apply(control(IdHistory),theme());
             RedrawWindow(window,nullptr,nullptr,RDW_INVALIDATE|RDW_ALLCHILDREN);
         }
     }
@@ -62,6 +68,8 @@ struct View::Impl {
     ArtworkAction artworkAction;
     PlayerAction playerAction;
     bool downloading = false;
+    std::wstring artworkRoot;
+    insider_artwork::Inventory badges;
     std::map<std::string, std::wstring> badgeResults;
     std::wstring playerResult, cabinetResult;
     bool previewProfile = false;
@@ -72,6 +80,7 @@ struct View::Impl {
         std::shared_ptr<const Catalogues> catalogues;
         int selected = -1;
         ProgressSnapshot progress;
+        insider_artwork::Inventory badges;
         std::wstring error;
     };
     kiki::AsyncSnapshot<Snapshot> refreshWork;
@@ -117,6 +126,10 @@ struct View::Impl {
         if(context.players.empty()){playerUuid.clear();SendMessageW(control(IdPlayer),CB_ADDSTRING,0,reinterpret_cast<LPARAM>(L"No players yet"));selected=0;}
         SendMessageW(control(IdPlayer),CB_SETCURSEL,selected,0);
         EnableWindow(control(IdPlayer),!context.players.empty());
+        if (!online && history && reportOwner!=playerUuid) {
+            resetReports();
+            refreshReports();
+        }
     }
     std::vector<std::string> profiles;
     const std::wstring *selectedState=nullptr,*selectedProfile=nullptr;
@@ -193,6 +206,7 @@ struct View::Impl {
         if(!cachedCatalogues || selection<0 || static_cast<size_t>(selection)>=cachedCatalogues->size())return;
         profileIndex=selection;
         catalogue=(*cachedCatalogues)[selection];
+        badges = {};
         awards.clear();progressLoaded=false;progressMessage=L"Loading achievements...";
         fillList();
         reload(false, false);
@@ -204,7 +218,7 @@ struct View::Impl {
         const auto chosen = catalogue.gameId;
         const auto selectedPlayer = follow ? std::string() : playerUuid;
         auto cached = rebuild ? std::shared_ptr<const Catalogues>() : cachedCatalogues;
-        refreshWork.request([work = std::move(work), cached, source = library, family, chosen, selectedPlayer,
+        refreshWork.request([work = std::move(work), cached, source = library, family, chosen, selectedPlayer, root = artworkRoot,
                              state = selectedState ? *selectedState : std::wstring(),
                              profile = selectedProfile ? *selectedProfile : std::wstring()](const auto &cancel) {
             Snapshot result;
@@ -228,9 +242,12 @@ struct View::Impl {
                 if (items[i].gameId == chosen) result.selected = static_cast<int>(i);
             for (size_t i = 0; i < items.size(); ++i)
                 if (!family.empty() && items[i].gameId == family) result.selected = static_cast<int>(i);
-            if (result.selected >= 0 && !cancel.load())
+            if (result.selected >= 0 && !cancel.load()) {
+                result.badges = insider_artwork::inspect(root,
+                    {insider_artwork::Kind::Badges, items[result.selected].gameId});
                 result.progress.read(result.context, items[result.selected], result.context.selectedPlayer.empty()
                     ? result.context.activePlayer : result.context.selectedPlayer, &state, &profile);
+            }
             return result;
         });
         updatePresentation();
@@ -276,6 +293,7 @@ struct View::Impl {
                 profileIndex = result->selected;
                 SendMessageW(control(IdProfile), CB_SETCURSEL, profileIndex, 0);
                 catalogue = profileIndex >= 0 ? (*cachedCatalogues)[profileIndex] : Catalogue{};
+                badges = result->badges;
                 awards = std::move(result->progress.awards);
                 progressLoaded = result->progress.progressLoaded;
                 progressMessage = result->error.empty() ? result->progress.progressMessage : result->error;
@@ -294,13 +312,239 @@ struct View::Impl {
             updatePresentation();
         }
     }
-    void requestPair(uint32_t action, bool preview = false) {
+    bool online = false, history = false, hasPlayerTools = false;
+    bool readingMode = false, guestMenuOpen = false;
+    std::string reportOwner, reportData;
+    std::wstring reportStatus, ownerLabel;
+    std::unique_ptr<Gdiplus::Bitmap> ownerPortrait;
+    void loadPortrait(const std::string &avatar) {
+        ownerPortrait.reset();
+        if (!gdiplusToken || avatar.empty()) return;
+        constexpr int side=96;
+        auto image=std::make_unique<Gdiplus::Bitmap>(side,side,PixelFormat32bppARGB);
+        if (image->GetLastStatus()!=Gdiplus::Ok) return;
+        // A custom profile supplies fixed-size RGBA pixels. Only named
+        // avatars come from the gallery embedded in this executable.
+        if (avatar.size()==49152) {
+            std::vector<BYTE> pixels(side*side*4);
+            DWORD size=static_cast<DWORD>(pixels.size());
+            if (!CryptStringToBinaryA(avatar.data(),static_cast<DWORD>(avatar.size()),CRYPT_STRING_BASE64,
+                                      pixels.data(),&size,nullptr,nullptr) || size!=pixels.size()) return;
+            for (int y=0;y<side;++y) for (int x=0;x<side;++x) {
+                const auto *p=pixels.data()+4*(y*side+x);
+                image->SetPixel(x,y,Gdiplus::Color(p[3],p[0],p[1],p[2]));
+            }
+        } else {
+            const auto instance=GetModuleHandleW(nullptr);
+            std::vector<detail::EmbeddedInsiderAvatar> gallery;
+            if (!detail::embeddedInsiderAvatars(instance,&gallery)) return;
+            auto item=std::find_if(gallery.begin(),gallery.end(),[&](const auto &entry){return entry.name=="Kiki-"+avatar;});
+            if (item==gallery.end()) return;
+            auto release=[](IStream *stream){stream->Release();};
+            std::unique_ptr<IStream,decltype(release)> stream(detail::openInsiderAvatarStream(instance,*item),release);
+            if (!stream) return;
+            Gdiplus::Image source(stream.get(),FALSE);
+            Gdiplus::Graphics target(image.get());
+            if (target.DrawImage(&source,0,0,side,side)!=Gdiplus::Ok) return;
+        }
+        ownerPortrait=std::move(image);
+    }
+    std::vector<GameReport> reports;
+    bool showingReports() const { return online || history; }
+
+    void explain(bool requested = false) {
+        if (!IsWindowVisible(window)) return;
+        const auto settings = (std::filesystem::path(artworkRoot) / L"config" / L"ic-help.ini").wstring();
+        const auto key = online ? L"KikiIC" : L"LocalPlayers";
+        if (!requested && !artworkRoot.empty() && GetPrivateProfileIntW(L"Dismissed",key,0,settings.c_str())) return;
+        TASKDIALOGCONFIG dialog{sizeof(dialog)};
+        dialog.hwndParent = GetAncestor(window,GA_ROOT);
+        dialog.dwFlags = TDF_POSITION_RELATIVE_TO_WINDOW | TDF_ALLOW_DIALOG_CANCELLATION;
+        dialog.pszWindowTitle = L"Insider Connected";
+        dialog.pszMainInstruction = online ? L"Kiki IC" : L"Local players";
+        dialog.pszContent = online ?
+            L"Connect a cabinet to the profile you create at ic.kiki-pinball.com. Log in during normal table play to earn personal bests and achievements. Your account starts fresh. Local progress cannot be imported.\n\nRun ROM is for testing only. Friends can join with their own profiles or play locally." :
+            L"Local scores and achievements stay on this computer. Local Players mode pauses Kiki IC communication, even on a paired cabinet. You can play without logging in.\n\nSelect Kiki IC to connect a cabinet and track online results. These records always stay separate.";
+        dialog.pszVerificationText = L"Don't show this again";
+        const TASKDIALOG_BUTTON ok{IDOK,L"Got it"};
+        dialog.cButtons = 1;
+        dialog.pButtons = &ok;
+        BOOL dismiss = FALSE;
+        int choice = 0;
+        if (SUCCEEDED(TaskDialogIndirect(&dialog,&choice,nullptr,&dismiss)) && choice==IDOK && !artworkRoot.empty())
+            WritePrivateProfileStringW(L"Dismissed",key,dismiss ? L"1" : L"0",settings.c_str());
+    }
+    void resetReports() {
+        reportOwner.clear();
+        reportData.clear();
+        reports.clear();
+        reportStatus.clear();
+        SendMessageW(control(IdHistory),LB_RESETCONTENT,0,0);
+    }
+    void refreshReports() {
+#ifdef KIKI_IC_MODE
+        if (!showingReports() || !hasPlayerTools || guestMenuOpen || pairing.busy() || pairState==KIKI_IC_PENDING ||
+            pairState==KIKI_IC_CODE || !IsWindowVisible(window)) return;
+        const auto owner = online ? connectedId : playerUuid;
+        if (reportOwner != owner) resetReports();
+        if (owner.empty()) { updatePresentation(); return; }
+        reportOwner = owner;
+        if (reports.empty()) reportStatus = L"Reading game reports...";
+        requestPair(KIKI_IC_RESULTS,true,online ? "synced" : playerUuid);
+#endif
+    }
+    void showReports(const kiki_host_ic_pair_state &data) {
+        const auto expected = online ? connectedId : playerUuid;
+        if (!showingReports() || expected != reportOwner) return;
+        if (!data.state || data.uuid != reportOwner) {
+            resetReports();
+            reportStatus = L"Results unavailable. Refresh to try again.";
+            return;
+        }
+        reportStatus = wide(data.message);
+        if (reportData==data.avatar) return;
+        reportData = data.avatar;
+        reports = gameReports(reportData);
+        HWND list = control(IdHistory);
+        const auto top = SendMessageW(list,LB_GETTOPINDEX,0,0);
+        SendMessageW(list,WM_SETREDRAW,FALSE,0);
+        SendMessageW(list,LB_RESETCONTENT,0,0);
+        for (const auto &report : reports) {
+            const auto label = wide(report.game + " " + report.state + " " + report.value);
+            SendMessageW(list,LB_ADDSTRING,0,reinterpret_cast<LPARAM>(label.c_str()));
+        }
+        if (top>0 && static_cast<size_t>(top)<reports.size()) SendMessageW(list,LB_SETTOPINDEX,top,0);
+        SendMessageW(list,WM_SETREDRAW,TRUE,0);
+        InvalidateRect(list,nullptr,FALSE);
+    }
+    void drawReport(const DRAWITEMSTRUCT *item) {
+        if (item->itemID >= reports.size()) return;
+        const auto &record = reports[item->itemID];
+        auto dc=item->hDC;
+        const auto px=[&](int n){return scaled(window,n);};
+        RECT bounds=item->rcItem;
+        const bool selected=(item->itemState&ODS_SELECTED)!=0;
+        const auto fill=CreateSolidBrush(selected ? tool_theme::blendColor(palette.panel,palette.accent,1,7) : palette.panel);
+        FillRect(dc,&bounds,fill); DeleteObject(fill);
+        const auto previous = SelectObject(dc,font);
+        SetBkMode(dc,TRANSPARENT);
+        const bool award = record.state=="award", best = record.state=="score";
+        const int split = bounds.right - (award ? px(152) : px(225));
+        RECT title{bounds.left+px(16),bounds.top+px(6),split,bounds.top+px(31)};
+        RECT detail{title.left,title.bottom,split,bounds.bottom-px(5)};
+        RECT value{split,bounds.top,bounds.right-px(16),bounds.bottom};
+        const auto flags = DT_END_ELLIPSIS|DT_SINGLELINE|DT_VCENTER|DT_NOPREFIX;
+        SetTextColor(dc,palette.text);
+        DrawTextW(dc,wide(record.game).c_str(),-1,&title,flags);
+        std::wstring description;
+        if (award) description=wide(record.value);
+        else if (best) description=L"Personal best";
+        else {
+            description=L"Player "+std::to_wstring(record.slot)+L"   ·   ";
+            if (record.state=="final") description+=L"Final score";
+            else if (record.state=="aborted") description+=L"Aborted";
+            else description+=L"Last report · Ball "+std::to_wstring(record.ball);
+            const auto date=recordedTimeText(record.when);
+            if (!date.empty()) description+=L"   ·   "+date;
+        }
+        SetTextColor(dc,palette.muted);
+        DrawTextW(dc,description.c_str(),-1,&detail,flags);
+        SetTextColor(dc,(award||best) ? palette.accent : palette.text);
+        DrawTextW(dc,award ? L"Earned" : wide(record.score()).c_str(),-1,&value,flags|DT_RIGHT);
+        SelectObject(dc,previous);
+        if(item->itemState & ODS_FOCUS) DrawFocusRect(dc,&bounds);
+    }
+    void localScan() {
+        if (!playerAction || context.players.empty()) return;
+        HMENU menu = CreatePopupMenu();
+        if (!menu) return;
+        const auto players = context.players;
+        for (size_t i=0;i<players.size();++i) AppendMenuW(menu,MF_STRING,i+1,players[i].name.c_str());
+        RECT anchor{};
+        GetWindowRect(control(IdLocalScan),&anchor);
+        const auto choice = TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTALIGN,anchor.right,anchor.bottom,0,window,nullptr);
+        DestroyMenu(menu);
+        if (choice>0 && static_cast<size_t>(choice)<=players.size()) {
+            cabinetResult = playerAction(ic_player_window::PlayerAction::Login,players[choice-1].uuid);
+            updatePresentation();
+        }
+    }
+#ifdef KIKI_IC_MODE
+    void guestMenu(const kiki_host_ic_pair_state &data) {
+        KillTimer(window,6);
+        if (!data.state) { cabinetResult=L"Guest access unavailable. Try again."; return; }
+        const auto opened=GetTickCount64();
+        const auto code=wide(data.code);
+        const bool inviting=!code.empty() && data.seconds;
+        if (inviting) SetTimer(window,6,data.seconds*1000,nullptr);
+        cabinetResult=inviting ? L"Join code  "+code+L"   ·   ic.kiki-pinball.com > Account > Join as a guest" : wide(data.message);
+        updatePresentation();
+        if (!IsWindowVisible(window)) return;
+        HMENU menu=CreatePopupMenu();
+        if (!menu) return;
+        if (inviting) {
+            AppendMenuW(menu,MF_DISABLED|MF_STRING,0,(L"Join code   "+code+L"   ·   "+std::to_wstring(data.seconds)+L"s").c_str());
+            AppendMenuW(menu,MF_STRING,4,L"Show QR code in browser");
+            AppendMenuW(menu,MF_STRING,2,L"Stop inviting");
+        } else AppendMenuW(menu,MF_STRING,1,L"Start inviting");
+        AppendMenuW(menu,MF_STRING,3,L"Refresh guests");
+        struct Guest {std::string id, name;};
+        std::vector<Guest> guests;
+        std::istringstream rows(data.avatar);
+        std::string line;
+        while (std::getline(rows,line)) {
+            std::istringstream fields(line);
+            std::string id,name,saved;
+            if (!std::getline(fields,id,'\t') || !std::getline(fields,name,'\t') || !std::getline(fields,saved)) continue;
+            const auto index=guests.size();
+            guests.push_back({id,name});
+            if (!index) AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
+            auto sub=CreatePopupMenu();
+            if (!sub) continue;
+            if (saved!="1") AppendMenuW(sub,MF_STRING,10+2*index,L"Grant permanent access");
+            AppendMenuW(sub,MF_STRING,11+2*index,L"Remove access...");
+            AppendMenuW(menu,MF_POPUP,reinterpret_cast<UINT_PTR>(sub),
+                (L"@"+wide(name)+(saved=="1"?L"  ·  Saved":L"  ·  This table session")).c_str());
+        }
+        RECT anchor{};
+        GetWindowRect(control(IdGuests),&anchor);
+        guestMenuOpen=true;
+        const auto choice=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTALIGN,anchor.right,anchor.bottom,0,window,nullptr);
+        guestMenuOpen=false;
+        DestroyMenu(menu);
+        if (choice==1) requestPair(KIKI_IC_INVITE);
+        if (choice==2) requestPair(KIKI_IC_CLOSE_INVITE);
+        if (choice==3) requestPair(KIKI_IC_GUESTS);
+        if (choice==4 && inviting) {
+            const auto elapsed=(GetTickCount64()-opened+999)/1000;
+            if (elapsed>=data.seconds) requestPair(KIKI_IC_GUESTS);
+            else ShellExecuteW(window,L"open",(L"https://ic.kiki-pinball.com/#invite="+code+L","+std::to_wstring(data.seconds-elapsed)).c_str(),nullptr,nullptr,SW_SHOWNORMAL);
+        }
+        if (choice>=10 && static_cast<size_t>((choice-10)/2)<guests.size()) {
+            const auto &guest=guests[(choice-10)/2];
+            if (!(choice%2)) requestPair(KIKI_IC_SAVE_GUEST,false,guest.id);
+            else {
+                const auto prompt=L"Remove @"+wide(guest.name)+L"'s access?\n\nThis prevents future logins. Players already signed in keep playing until the game signs them out.";
+                if (MessageBoxW(window,prompt.c_str(),L"Remove guest",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)==IDYES)
+                    requestPair(KIKI_IC_REMOVE_GUEST,false,guest.id);
+            }
+        }
+    }
+#endif
+    void requestPair(uint32_t action, bool preview = false, std::string argument = {}) {
         if (pairing.busy() || !cabinetPath) return;
+#ifdef KIKI_IC_MODE
+        if (action>=KIKI_IC_MODE && (pairState==KIKI_IC_CODE || pairState==KIKI_IC_PENDING)) return;
+#endif
         KillTimer(window, 4);
         pairAction = action;
         previewProfile = preview;
         try {
-            auto argument = ticket;
+#ifdef KIKI_IC_MODE
+            if (action < KIKI_IC_MODE) argument = ticket;
+#else
+            argument = ticket;
+#endif
 #ifdef KIKI_IC_DISCONNECT
             if (action == KIKI_IC_DISCONNECT) argument = connectedId;
 #endif
@@ -312,6 +556,9 @@ struct View::Impl {
                     host.api().ic_pair(action,id.c_str(),&result)) result.state = 0;
                 return result;
             });
+#ifdef KIKI_IC_MODE
+            if (action < KIKI_IC_MODE)
+#endif
             if (action != KIKI_IC_CHECK) cabinetResult = action == KIKI_IC_PROFILE ?
                 L"Loading paired player..." : L"Contacting Kiki IC...";
             SetTimer(window, 3, 100, nullptr);
@@ -322,6 +569,36 @@ struct View::Impl {
         try {
             auto result = pairing.take();
             if (!result) return;
+#ifdef KIKI_IC_MODE
+            if (pairAction >= KIKI_IC_MODE) {
+                KillTimer(window,3);
+                if (pairAction == KIKI_IC_MODE || pairAction == KIKI_IC_USE_LOCAL || pairAction == KIKI_IC_USE_ONLINE) {
+                    readingMode = false;
+                    if (!result->state) {
+                        playerResult = cabinetResult = L"Player settings unavailable. Check the runtime.";
+                        updatePresentation();
+                        return;
+                    }
+                    hasPlayerTools = true;
+                    const bool changed = online != (result->seconds != 0);
+                    online = result->seconds != 0;
+                    if (changed) {
+                        history = false;
+                        resetReports();
+                        playerResult.clear();
+                        cabinetResult.clear();
+                    }
+                    layout();
+                    if (online) requestPair(KIKI_IC_PROFILE,true);
+                    else if (history) refreshReports();
+                    explain();
+                } else if (pairAction == KIKI_IC_RESULTS) {
+                    showReports(*result);
+                } else guestMenu(*result);
+                updatePresentation();
+                return;
+            }
+#endif
             if (pairAction == KIKI_IC_CHECK && !result->state && ++failedChecks <= 2) {
                 KillTimer(window, 3);
                 cabinetResult = L"Cannot check pairing. Retrying...";
@@ -333,8 +610,12 @@ struct View::Impl {
             pairState = result->state;
             ticket = result->ticket;
             if (pairState == KIKI_IC_LINKED) {
+                if (connectedId != result->uuid) resetReports();
                 connectedId = result->uuid;
                 connectedName = result->username;
+                ownerLabel = wide(result->name);
+                loadPortrait(result->avatar);
+                if (*result->initials) ownerLabel += L" (" + wide(result->initials) + L")";
             } else if (pairAction == KIKI_IC_PROFILE
 #ifdef KIKI_IC_DISCONNECT
                        || (pairAction == KIKI_IC_DISCONNECT && pairState == KIKI_IC_CLOSED)
@@ -342,6 +623,9 @@ struct View::Impl {
             ) {
                 connectedId.clear();
                 connectedName.clear();
+                ownerLabel.clear();
+                ownerPortrait.reset();
+                resetReports();
             }
             if (pairAction == KIKI_IC_PROFILE) {
                 if (previewProfile)
@@ -358,6 +642,7 @@ struct View::Impl {
         }
         KillTimer(window, 3);
         updatePresentation();
+        if (online && pairState==KIKI_IC_LINKED && (previewProfile || pairAction!=KIKI_IC_PROFILE)) refreshReports();
     }
 #ifdef KIKI_IC_CONNECT
     void manageConnection() {
@@ -387,6 +672,35 @@ struct View::Impl {
 #endif
     void command(int id,int notification) {
         if(loading)return;
+        if (notification==BN_CLICKED) {
+            if (id==IdLocal || id==IdOnline) {
+                if (pairing.busy() || pairState==KIKI_IC_PENDING || pairState==KIKI_IC_CODE) return;
+#ifdef KIKI_IC_MODE
+                requestPair(id==IdOnline ? KIKI_IC_USE_ONLINE : KIKI_IC_USE_LOCAL);
+#else
+                online=id==IdOnline;
+                layout();
+                if (online) requestPair(KIKI_IC_PROFILE,true);
+#endif
+                return;
+            }
+            if (id==IdHelp) { explain(true); return; }
+            if (id==IdWeb) {
+                ShellExecuteW(window,L"open",L"https://ic.kiki-pinball.com/#profile",nullptr,nullptr,SW_SHOWNORMAL);
+                return;
+            }
+            if (id==IdLocalScan) { localScan(); return; }
+#ifdef KIKI_IC_MODE
+            if (id==IdGuests) { requestPair(KIKI_IC_GUESTS); return; }
+#endif
+            if (id==IdRecent) {
+                history=!history;
+                resetReports();
+                layout();
+                if (history) refreshReports();
+                return;
+            }
+        }
         if ((id == IdPair || id == IdPaired) && notification == BN_CLICKED && !pairing.busy()) {
             if (pairState == KIKI_IC_PENDING) requestPair(id == IdPair ? KIKI_IC_ACCEPT : KIKI_IC_CANCEL);
             else if (pairState == KIKI_IC_CODE) requestPair(KIKI_IC_CANCEL);
@@ -399,7 +713,13 @@ struct View::Impl {
             else requestPair(KIKI_IC_PROFILE);
             return;
         }
-        if(id==IdReload){playerResult.clear();reload(true);return;}
+        if(id==IdReload) {
+            playerResult.clear();
+            if (online) requestPair(KIKI_IC_PROFILE,true);
+            else if (history) refreshReports();
+            else reload(true);
+            return;
+        }
         if (id >= IdEditPlayer && id <= IdLogin && notification == BN_CLICKED) {
             if (!playerAction || !IsWindowEnabled(control(id))) return;
             using Action = ic_player_window::PlayerAction;
@@ -418,7 +738,7 @@ struct View::Impl {
             }
             return;
         }
-        if(id==IdPlayer && notification==CBN_SELCHANGE){const auto selected=SendMessageW(control(IdPlayer),CB_GETCURSEL,0,0);if(selected>=0 && static_cast<size_t>(selected)<context.players.size()){playerResult.clear();playerUuid=context.players[selected].uuid;awards.clear();progressLoaded=false;progressMessage=L"Loading achievements...";fillList(index);if(context.selectPlayer)context.selectPlayer(playerUuid);reload(false, false);}return;}
+        if(id==IdPlayer && notification==CBN_SELCHANGE){const auto selected=SendMessageW(control(IdPlayer),CB_GETCURSEL,0,0);if(selected>=0 && static_cast<size_t>(selected)<context.players.size()){playerResult.clear();playerUuid=context.players[selected].uuid;if(history){resetReports();refreshReports();}awards.clear();progressLoaded=false;progressMessage=L"Loading achievements...";fillList(index);if(context.selectPlayer)context.selectPlayer(playerUuid);reload(false, false);}return;}
         if(id==IdFilter && notification==CBN_SELCHANGE){filter=static_cast<int>(SendMessageW(control(IdFilter),CB_GETCURSEL,0,0));fillList();return;}
         if(id==IdProfile && notification==CBN_SELCHANGE){selectProfile(static_cast<int>(SendMessageW(control(IdProfile),CB_GETCURSEL,0,0)));return;}
         if(id==IdList && notification==LBN_SELCHANGE){const auto selected=SendMessageW(control(IdList),LB_GETCURSEL,0,0);index=selected>=0 && static_cast<size_t>(selected)<visibleEntries.size()?static_cast<int>(visibleEntries[selected]):-1;loadFields();}
@@ -434,6 +754,15 @@ struct View::Impl {
         make(L"COMBOBOX",L"",IdProfile,CBS_DROPDOWNLIST|CBS_OWNERDRAWFIXED|CBS_HASSTRINGS|WS_VSCROLL|WS_TABSTOP);
         make(L"LISTBOX",L"",IdList,LBS_NOTIFY|LBS_OWNERDRAWFIXED|LBS_HASSTRINGS|LBS_NOINTEGRALHEIGHT|WS_VSCROLL|WS_TABSTOP);
         SendMessageW(control(IdList),LB_SETITEMHEIGHT,0,scaled(window,38));
+        make(L"BUTTON",L"Local players",IdLocal,WS_TABSTOP);
+        make(L"BUTTON",L"Kiki IC",IdOnline,WS_TABSTOP);
+        make(L"BUTTON",L"About",IdHelp,WS_TABSTOP);
+        make(L"BUTTON",L"Recent games",IdRecent,WS_TABSTOP);
+        make(L"BUTTON",L"View profile",IdWeb,WS_TABSTOP);
+        make(L"BUTTON",L"Invite players",IdGuests,WS_TABSTOP);
+        make(L"BUTTON",L"Log in local player",IdLocalScan,WS_TABSTOP);
+        make(L"LISTBOX",L"",IdHistory,LBS_OWNERDRAWFIXED|LBS_HASSTRINGS|LBS_NOINTEGRALHEIGHT|WS_VSCROLL|WS_TABSTOP);
+        SendMessageW(control(IdHistory),LB_SETITEMHEIGHT,0,scaled(window,62));
         make(L"BUTTON",L"Refresh",IdReload,WS_TABSTOP);
         make(L"BUTTON",L"Download Stern badges",IdBadges,WS_TABSTOP);
         make(L"STATIC",L"",IdBadgeStatus,SS_LEFT|SS_NOPREFIX);
@@ -466,6 +795,7 @@ struct View::Impl {
         if(oldFont)DeleteObject(oldFont);
         if(oldHeading)DeleteObject(oldHeading);
         SendMessageW(control(IdList),LB_SETITEMHEIGHT,0,scaled(window,38));
+        SendMessageW(control(IdHistory),LB_SETITEMHEIGHT,0,scaled(window,62));
         refreshTheme();layout();
     }
     void layout() {
@@ -473,31 +803,35 @@ struct View::Impl {
         const auto px = [&](int value) { return scaled(window, value); };
         const int width=std::max(1,static_cast<int>(r.right)-2*m),left=width*2/5;
         const int right=r.right-m, bottom=r.bottom-m;
-        const bool wideRow = width >= px(784);
-        const int playerTop = wideRow ? px(12) : px(46);
-        playerTitle = {m, px(10), m+px(144), px(46)};
+        MoveWindow(control(IdLocal),m,px(10),px(146),px(38),TRUE);
+        MoveWindow(control(IdOnline),m+px(152),px(10),px(112),px(38),TRUE);
+        MoveWindow(control(IdHelp),right-px(84),px(10),px(84),px(38),TRUE);
+        for (int id : {IdRecent,IdWeb}) MoveWindow(control(id),right-px(244),px(10),px(152),px(38),TRUE);
+        const bool narrow = width < px(594);
+        const int playerTop = px(narrow ? 106 : 60);
         int x = right;
         const auto action = [&](int id, int w) {
             x -= px(w);
             MoveWindow(control(id),x,playerTop,px(w),px(38),TRUE);
             x -= px(8);
         };
-        action(IdLogin,84);
-        action(IdActivate,110);
-        action(IdAddPlayer,114);
-        action(IdEditPlayer,62);
-        const int playerLeft = wideRow ? playerTitle.right + gap : m;
-        MoveWindow(control(IdPlayer),playerLeft,playerTop,std::max(1,x-playerLeft),px(320),TRUE);
-        MoveWindow(control(IdPlayerStatus),m,playerTop+px(44),width,px(38),TRUE);
-        const int cabinetTop = playerTop + px(84);
-        MoveWindow(control(IdCabinetStatus),m,cabinetTop,std::max(1,width-px(318)),px(46),TRUE);
-        MoveWindow(control(IdPaired),right-px(310),cabinetTop,px(142),px(38),TRUE);
-        MoveWindow(control(IdPair),right-px(160),cabinetTop,px(160),px(38),TRUE);
-
-        const int heading = cabinetTop + px(50);
+        action(IdLogin,86);
+        action(IdActivate,132);
+        action(IdAddPlayer,116);
+        action(IdEditPlayer,66);
+        MoveWindow(control(IdPlayer),m,px(60),narrow ? width : std::max(1,x-m),px(320),TRUE);
+        MoveWindow(control(IdPlayerStatus),m,playerTop+px(44),width,px(42),TRUE);
+        const int cabinetTop = px(narrow ? 106 : 60);
+        MoveWindow(control(IdCabinetStatus),m,px(60),narrow ? width : std::max(1,width-px(326)),px(44),TRUE);
+        MoveWindow(control(IdPaired),right-px(318),cabinetTop,px(146),px(38),TRUE);
+        MoveWindow(control(IdPair),right-px(164),cabinetTop,px(164),px(38),TRUE);
+        MoveWindow(control(IdGuests),m,cabinetTop+px(48),px(154),px(38),TRUE);
+        MoveWindow(control(IdLocalScan),m+px(162),cabinetTop+px(48),px(190),px(38),TRUE);
+        const int heading = playerTop + px(98);
         achievementTitle = {m,heading,right-px(120),heading+px(36)};
         MoveWindow(control(IdReload),right-px(106),heading,px(106),px(36),TRUE);
         const int filters = heading + px(44);
+        MoveWindow(control(IdHistory),m,filters,width,std::max(1,bottom-filters),TRUE);
         const int filterWidth = std::min(px(252),width*2/5);
         MoveWindow(control(IdProfile),m,filters,std::max(1,width-filterWidth-gap),px(300),TRUE);
         MoveWindow(control(IdFilter),right-filterWidth,filters,filterWidth,px(300),TRUE);
@@ -520,6 +854,26 @@ struct View::Impl {
     void updatePresentation() {
         if(!control(IdStatus))return;
         const bool busy=refreshWork.busy();
+        const bool pending=pairState==KIKI_IC_CODE || pairState==KIKI_IC_PENDING;
+        const bool ready=!pairing.busy() && !pending && !readingMode;
+        auto show=[&](int id, bool visible) {
+            const auto hwnd=control(id);
+            if (((GetWindowLongPtrW(hwnd,GWL_STYLE)&WS_VISIBLE)!=0)!=visible)
+                ShowWindow(hwnd,visible ? SW_SHOWNA : SW_HIDE);
+        };
+        for(int id : {IdPlayer,IdEditPlayer,IdAddPlayer,IdActivate,IdLogin,IdPlayerStatus}) show(id,!online);
+        for(int id : {IdPair,IdPaired,IdCabinetStatus,IdWeb}) show(id,online);
+        for(int id : {IdProfile,IdFilter,IdList,IdBadges,IdBadgeStatus,IdStatus}) show(id,!showingReports());
+        show(IdRecent,!online && hasPlayerTools);
+        show(IdHistory,showingReports() && !reports.empty());
+        show(IdGuests,online && hasPlayerTools && !connectedId.empty() && !pending);
+        show(IdLocalScan,online && !context.players.empty() && !pending);
+        EnableWindow(control(IdGuests),ready);
+        EnableWindow(control(IdLocal),ready && online);
+        EnableWindow(control(IdOnline),ready && !online && cabinetPath);
+        EnableWindow(control(IdRecent),ready && (history || !playerUuid.empty()));
+        EnableWindow(control(IdReload),online || history ? ready : !busy);
+        tool_chrome::setTextIfChanged(control(IdRecent),history ? L"Achievements" : L"Recent games");
         const bool active = !playerUuid.empty() && playerUuid == context.activePlayer;
         const bool selected = playerAction && !busy && !playerUuid.empty();
         EnableWindow(control(IdEditPlayer),selected);
@@ -530,7 +884,7 @@ struct View::Impl {
         EnableWindow(control(IdPaired),cabinetPath && !pairing.busy());
         tool_chrome::setTextIfChanged(control(IdCabinetStatus),cabinetResult.c_str());
         const wchar_t* primary = L"Connect cabinet";
-        const wchar_t* secondary = L"Paired login";
+        const wchar_t* secondary = L"Log in";
 #ifdef KIKI_IC_CONNECT
         if (connectedId.empty()) secondary = L"With approval";
         else primary = L"Manage";
@@ -538,16 +892,23 @@ struct View::Impl {
         tool_chrome::setTextIfChanged(control(IdPair),pairState == KIKI_IC_PENDING ? L"Accept" : primary);
         tool_chrome::setTextIfChanged(control(IdPaired),pairState == KIKI_IC_PENDING ? L"Decline" :
             pairState == KIKI_IC_CODE ? L"Cancel" : secondary);
-        tool_chrome::setTextIfChanged(control(IdActivate),active ? L"Active" : L"Set active");
+        tool_chrome::setTextIfChanged(control(IdActivate),active ? L"Default" : L"Set as default");
         tool_chrome::setTextIfChanged(control(IdPlayerStatus),!playerResult.empty() ? playerResult.c_str() :
-            context.players.empty() ? L"Add a player to keep progress on this computer." :
-            L"Set active for future games, or log in to the game running now.");
+            context.players.empty() ? L"Local players stay on this PC. Kiki IC starts fresh and cannot import local progress." :
+            L"Local scores and achievements stay on this PC. They cannot be shared with Kiki IC.");
+        if (showingReports()) {
+            show(IdMessageTitle,false);
+            InvalidateRect(window,nullptr,FALSE);
+            return;
+        }
         EnableWindow(control(IdBadges),canDownloadBadges());
         const auto found = badgeResults.find(catalogue.gameId);
+        const std::wstring summary = badges.installed ? std::to_wstring(badges.installed) + L" of " +
+            std::to_wstring(badges.total) + L" badges available offline." : L"Get missing images or import a ZIP.";
         tool_chrome::setTextIfChanged(control(IdBadgeStatus),found != badgeResults.end() ? found->second.c_str() :
-            catalogue.gameId.empty() ? L"Choose a game to get its badges." :
-            L"Get missing images or import a ZIP.");
-        tool_chrome::setTextIfChanged(control(IdBadges),downloading ? L"Working..." : L"Download Stern badges");
+            catalogue.gameId.empty() ? L"Choose a game to get its badges." : summary.c_str());
+        tool_chrome::setTextIfChanged(control(IdBadges),downloading ? L"Working..." :
+            badges.installed ? L"Manage badges" : L"Download Stern badges");
         messageVisible=busy || !refreshError.empty() || index<0;
         std::wstring heading,information;
         if (!progressLoaded && !playerUuid.empty())
@@ -577,7 +938,7 @@ struct View::Impl {
             information=L"Add a player to track earned achievements.";
         SetWindowTextW(control(IdStatus),information.c_str());
         SetWindowTextW(control(IdMessageTitle),heading.c_str());
-        ShowWindow(control(IdMessageTitle),messageVisible?SW_SHOW:SW_HIDE);
+        show(IdMessageTitle,messageVisible);
         const bool compact = preview.bottom-preview.top < scaled(window,320);
         const int inset = scaled(window,compact ? 12 : 24);
         RECT area=preview;InflateRect(&area,-inset,-inset);
@@ -673,8 +1034,38 @@ struct View::Impl {
             FillRect(dc,&r,background);SetBkMode(dc,TRANSPARENT);SetTextColor(dc,palette.text);auto old=SelectObject(dc,headingFont);
             const auto dpi = GetDpiForWindow(window);
             const auto px = [&](int value) { return scaled(window, value); };
-            ui_style::drawLabel(dc,playerTitle,dpi,L"Local player",palette.background,palette.text,
-                                ui_style::surface_style::launchpad::heading,true);
+            if (showingReports()) {
+                const auto heading = online && !ownerLabel.empty() ? ownerLabel : std::wstring(L"Recent games");
+                RECT title=achievementTitle;
+                if (online && ownerPortrait) {
+                    Gdiplus::Graphics graphics(dc);
+                    graphics.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+                    const int side=px(36);
+                    graphics.DrawImage(ownerPortrait.get(),static_cast<int>(title.left),static_cast<int>(title.top),side,side);
+                    title.left+=side+px(10);
+                }
+                const auto available=static_cast<int>(title.right-title.left);
+                title.right=title.left+std::min(available,std::max(px(185),available/2));
+                ui_style::drawLabel(dc,title,dpi,heading,palette.background,palette.text,
+                                    ui_style::surface_style::launchpad::heading,true);
+                RECT status=achievementTitle;
+                status.left=title.right+px(8);
+                if (!reports.empty() && status.right>status.left)
+                    ui_style::drawLabel(dc,status,dpi,reportStatus,palette.background,palette.muted,ui_style::surface_style::secondary);
+                if (reports.empty()) {
+                    RECT area{achievementTitle.left,achievementTitle.bottom+px(8),r.right-px(20),r.bottom-px(20)};
+                    ui_style::drawPanel(dc,area,dpi,palette.background,palette.panel,palette.edge,px(16));
+                    InflateRect(&area,-px(24),-px(20));
+                    const auto hint = !reportStatus.empty() ? reportStatus :
+                        online && connectedId.empty() ? L"Connect a cabinet to view your Kiki IC results." :
+                        L"Scores will appear when the game reports them.";
+                    SetTextColor(dc,palette.muted);
+                    SelectObject(dc,font);
+                    DrawTextW(dc,hint.c_str(),-1,&area,DT_CENTER|DT_WORDBREAK|DT_NOPREFIX);
+                }
+                SelectObject(dc,old);
+                return;
+            }
             RECT title = achievementTitle;
             title.right = title.left + px(178);
             ui_style::drawLabel(dc,title,dpi,L"Achievements",palette.background,palette.text,
@@ -766,7 +1157,17 @@ LRESULT CALLBACK procedure(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     if(!c)return DefWindowProcW(w,msg,wp,lp);
     switch(msg){
     case WM_CREATE:c->create();return 0;
-    case WM_TIMER:if(wp==1){c->finishReload();return 0;}if(wp==2){c->animateSpinner();return 0;}if(wp==3){c->finishPair();return 0;}if(wp==4){if(c->pairState==KIKI_IC_CODE||c->pairState==KIKI_IC_PENDING)c->requestPair(KIKI_IC_CHECK);return 0;}break;
+    case WM_TIMER:
+        if (wp==5) { c->refreshReports(); return 0; }
+        if (wp==6) {
+            KillTimer(w,6);
+            if (c->cabinetResult.rfind(L"Join code  ",0)==0) {
+                c->cabinetResult=L"Open Invite players for the current code.";
+                c->updatePresentation();
+            }
+            return 0;
+        }
+        if(wp==1){c->finishReload();return 0;}if(wp==2){c->animateSpinner();return 0;}if(wp==3){c->finishPair();return 0;}if(wp==4){if(c->pairState==KIKI_IC_CODE||c->pairState==KIKI_IC_PENDING)c->requestPair(KIKI_IC_CHECK);return 0;}break;
     case WM_SIZE:c->layout();return 0;
     case WM_DPICHANGED_AFTERPARENT:c->refreshDpi();return 0;
     case WM_COMMAND:c->command(LOWORD(wp),HIWORD(wp));return 0;
@@ -775,9 +1176,15 @@ LRESULT CALLBACK procedure(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     case WM_DRAWITEM: {
         const auto *item=reinterpret_cast<const DRAWITEMSTRUCT*>(lp);
         if(item->CtlType==ODT_COMBOBOX)tool_chrome::drawComboItem(item,c->theme());
+        else if(item->CtlID==IdHistory)c->drawReport(item);
         else if(item->CtlType==ODT_LISTBOX)c->drawListItem(item);
-        else if (item->CtlID == IdBadges) insider_artwork::drawDownload(*item,c->theme(),c->palette.panel);
-        else if (item->itemState & ODS_DISABLED) {
+        else if (item->CtlID == IdBadges) insider_artwork::drawDownload(*item,c->theme(),c->palette.panel,
+            c->badges.complete(), c->badges.installed != 0);
+        else if (item->CtlID == (c->online ? IdOnline : IdLocal)) {
+            const auto &p=c->palette;
+            tool_chrome::drawButton(item,c->theme(),{tool_theme::blendColor(p.panel,p.accent,1,5),p.accent,p.text},
+                                     tool_chrome::Glyph::Label,false);
+        } else if (item->itemState & ODS_DISABLED) {
             const auto &p = c->palette;
             const auto fill = tool_theme::blendColor(p.background,p.panel,1,2);
             tool_chrome::drawButton(item,c->theme(),{fill,p.edge,p.muted},tool_chrome::Glyph::Label,false);
@@ -785,7 +1192,7 @@ LRESULT CALLBACK procedure(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
             auto theme = c->theme();
             if (dialog_chrome::hovered(item->hwndItem))
                 theme.button = tool_theme::blendColor(theme.button,theme.accent,1,6);
-            tool_chrome::drawStandardButton(item,theme,tool_chrome::HeaderButtons{0,0,0,IdLogin});
+            tool_chrome::drawStandardButton(item,theme,tool_chrome::HeaderButtons{0,0,0,c->online ? (c->connectedId.empty()?IdPair:IdPaired) : IdLogin});
         }
         return TRUE;
     }
@@ -797,8 +1204,8 @@ LRESULT CALLBACK procedure(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     case WM_CTLCOLORSTATIC: {
         HDC dc=reinterpret_cast<HDC>(wp);
         const int id=GetDlgCtrlID(reinterpret_cast<HWND>(lp));
-        if (id==IdPlayerStatus) {
-            SetTextColor(dc,c->playerResult.empty()?c->palette.muted:c->palette.accent);
+        if (id==IdPlayerStatus || id==IdCabinetStatus) {
+            SetTextColor(dc,id==IdCabinetStatus ? c->palette.text : c->playerResult.empty()?c->palette.muted:c->palette.accent);
             SetBkColor(dc,c->palette.background);
             return reinterpret_cast<LRESULT>(c->background);
         }
@@ -812,11 +1219,12 @@ LRESULT CALLBACK procedure(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
 }
 }
 View::View():impl_(std::make_unique<Impl>()){}
-View::~View(){impl_->refreshWork.stop();if(impl_->window)DestroyWindow(impl_->window);impl_->badge.reset();if(impl_->badgeStream)impl_->badgeStream->Release();if(impl_->gdiplusToken)Gdiplus::GdiplusShutdown(impl_->gdiplusToken);if(impl_->font)DeleteObject(impl_->font);if(impl_->headingFont)DeleteObject(impl_->headingFont);if(impl_->background)DeleteObject(impl_->background);if(impl_->panel)DeleteObject(impl_->panel);}
+View::~View(){impl_->refreshWork.stop();if(impl_->window)DestroyWindow(impl_->window);impl_->ownerPortrait.reset();impl_->badge.reset();if(impl_->badgeStream)impl_->badgeStream->Release();if(impl_->gdiplusToken)Gdiplus::GdiplusShutdown(impl_->gdiplusToken);if(impl_->font)DeleteObject(impl_->font);if(impl_->headingFont)DeleteObject(impl_->headingFont);if(impl_->background)DeleteObject(impl_->background);if(impl_->panel)DeleteObject(impl_->panel);}
 bool View::initialize(HINSTANCE instance,HWND parent,const std::wstring &root,const std::wstring *state,const std::wstring *profile,std::wstring *error,const std::wstring &dataRoot){
     impl_->selectedState=state;impl_->selectedProfile=profile;
     impl_->library.useBundledCatalogues();
     impl_->library.setDataRoot(dataRoot);
+    impl_->artworkRoot = dataRoot;
     impl_->library.initialize(root,instance,&impl_->initialError);
     WNDCLASSEXW cls{};cls.cbSize=sizeof(cls);cls.lpfnWndProc=procedure;cls.hInstance=instance;cls.hCursor=LoadCursorW(nullptr,MAKEINTRESOURCEW(32512));cls.lpszClassName=kWindowClass;
     if(!RegisterClassExW(&cls)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS){if(error)*error=L"Could not register achievement viewer.";return false;}
@@ -828,13 +1236,27 @@ bool View::initialize(HINSTANCE instance,HWND parent,const std::wstring &root,co
 void View::show(bool visible) {
     if (!impl_->window) return;
     const bool wasVisible=(GetWindowLongPtrW(impl_->window,GWL_STYLE)&WS_VISIBLE)!=0;
-    if (!visible) impl_->playerResult.clear();
+    if (!visible) { impl_->playerResult.clear(); KillTimer(impl_->window,5); }
     ShowWindow(impl_->window,visible?SW_SHOW:SW_HIDE);
     if (visible && !wasVisible) {
         impl_->reload(false,true);
-        if (impl_->pairState != KIKI_IC_CODE && impl_->pairState != KIKI_IC_PENDING)
-            impl_->requestPair(KIKI_IC_PROFILE, true);
+        SetTimer(impl_->window,5,15000,nullptr);
+#ifdef KIKI_IC_MODE
+        if (!impl_->pairing.busy() && impl_->pairState != KIKI_IC_CODE && impl_->pairState != KIKI_IC_PENDING) {
+            impl_->readingMode = !!impl_->cabinetPath;
+            impl_->requestPair(KIKI_IC_MODE,true);
+        }
+#else
+        if (impl_->online && impl_->pairState != KIKI_IC_CODE && impl_->pairState != KIKI_IC_PENDING)
+            impl_->requestPair(KIKI_IC_PROFILE,true);
+#endif
     }
+}
+void View::invitePlayers() {
+#ifdef KIKI_IC_MODE
+    if (impl_->window && impl_->pairState != KIKI_IC_CODE && impl_->pairState != KIKI_IC_PENDING)
+        impl_->requestPair(KIKI_IC_INVITE);
+#endif
 }
 void View::setCabinetHost(CabinetPath path, CabinetLogin login) {
     impl_->cabinetPath=std::move(path);
@@ -864,7 +1286,11 @@ void View::setArtworkAction(ArtworkAction action) {
     if (impl_->window) impl_->updatePresentation();
 }
 void View::refreshArtwork() {
-    if (impl_->window) impl_->loadFields();
+    if (impl_->window) {
+        impl_->badgeResults.clear();
+        impl_->loadFields();
+        impl_->reload(false, false);
+    }
 }
 bool View::refreshing() const{return impl_->refreshWork.busy();}
 void View::refresh(){if(impl_->window)impl_->reload(true);}
