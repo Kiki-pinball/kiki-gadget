@@ -28,6 +28,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include "dashboard/DashboardHost.h"
+#include "platform/windows/CentralDataRoot.h"
 
 namespace ui_style = kiki::native::ui_style;
 
@@ -79,6 +81,7 @@ struct View::Impl {
     std::shared_ptr<const Catalogues> cachedCatalogues;
     struct Snapshot {
         ViewerContext context;
+        dashboard::Snapshot dashboardData;
         std::shared_ptr<const Catalogues> catalogues;
         int selected = -1;
         ProgressSnapshot progress;
@@ -116,9 +119,7 @@ struct View::Impl {
         if(found!=awards.end() && found->second.earned)return Marker::Earned;
         // An objective or a counter is required. Points and progress_max alone
         // are present even on goals without an unlock rule.
-        const auto *enabled=entry.find("enabled");
-        if((!enabled || enabled->boolean()) && (!text(entry,"objective").empty() || !text(entry,"property").empty()))
-            return Marker::Available;
+        if(dashboard::hasTrigger(entry)) return Marker::Available;
         return Marker::Pending;
     }
     void refreshPlayers() {
@@ -236,6 +237,8 @@ struct View::Impl {
         const auto selectedPlayer = follow ? std::string() : playerUuid;
         auto cached = rebuild ? std::shared_ptr<const Catalogues>() : cachedCatalogues;
         refreshWork.request([work = std::move(work), cached, source = library, family, chosen, selectedPlayer, root = artworkRoot,
+                             forPage=dashboardView.pane!=nullptr, needCatalog=!cached || dashboardView.snapshot.catalog.empty(),
+                             runtime=cabinetPath ? cabinetPath() : std::wstring(),
                              state = selectedState ? *selectedState : std::wstring(),
                              profile = selectedProfile ? *selectedProfile : std::wstring()](const auto &cancel) {
             Snapshot result;
@@ -254,6 +257,8 @@ struct View::Impl {
                 result.catalogues = std::move(loaded);
             }
             const auto &items = *result.catalogues;
+            if (forPage && !cancel.load())
+                result.dashboardData=dashboard::readSnapshot(result.context,items,runtime,root,state,profile,needCatalog,cancel);
             if (!items.empty()) result.selected = 0;
             for (size_t i = 0; i < items.size(); ++i)
                 if (items[i].gameId == chosen) result.selected = static_cast<int>(i);
@@ -278,11 +283,23 @@ struct View::Impl {
                 const int previousIndex = index;
                 const auto top = SendMessageW(control(IdList), LB_GETTOPINDEX, 0, 0);
                 const bool cataloguesChanged = cachedCatalogues != result->catalogues;
-                const bool playerChanged = playerUuid != result->context.selectedPlayer;
+                const bool playerChanged = playerUuid != result->context.selectedPlayer ||
+                    context.selectedPlayer != result->context.selectedPlayer;
                 bool playersChanged = context.activePlayer != result->context.activePlayer || context.players.size() != result->context.players.size();
                 for (size_t i=0; !playersChanged && i<context.players.size(); ++i)
                     playersChanged = context.players[i].uuid != result->context.players[i].uuid ||
-                                     context.players[i].name != result->context.players[i].name;
+                                     context.players[i].name != result->context.players[i].name ||
+                                     context.players[i].id != result->context.players[i].id;
+                if (dashboardView.pane) {
+                    auto &page=dashboardView;
+                    if (playersChanged) page.invalidatePlayers();
+                    const bool changed=!result->dashboardData.catalog.empty();
+                    if (!changed) result->dashboardData.catalog=std::move(page.snapshot.catalog);
+                    page.snapshot=std::move(result->dashboardData);
+                    page.initialized=true;
+                    if (changed) page.post(page.snapshot.catalog);
+                    if (context.artwork!=result->context.artwork || cataloguesChanged) page.resetImages();
+                }
                 context = std::move(result->context);
                 if (playersChanged || playerChanged || !cachedCatalogues) refreshPlayers();
                 cachedCatalogues = std::move(result->catalogues);
@@ -323,10 +340,20 @@ struct View::Impl {
             }
         } catch (const std::exception &) {
             refreshError=L"The catalogue or player progress could not be read.";
+            dashboardView.initialized=true;
         }
         if (!refreshWork.busy()) {
             KillTimer(window, 1);KillTimer(window, 2);
             updatePresentation();
+            auto &page=dashboardView;
+            page.publishData();
+            if (!page.createdUuid.empty()) {
+                const auto token=dashboard::localToken(context,page.createdUuid);
+                page.createdUuid.clear();
+                if (token.empty()) page.error("Player saved. Refresh to read the updated player list.");
+                else page.send({{"type",dashboard::str("saved")},{"text",dashboard::str("Player created.")},
+                                {"id",dashboard::str(token)}});
+            }
         }
     }
     bool online = false, history = false, hasPlayerTools = false;
@@ -335,36 +362,8 @@ struct View::Impl {
     std::wstring reportStatus, ownerLabel;
     std::unique_ptr<Gdiplus::Bitmap> ownerPortrait;
     void loadPortrait(const std::string &avatar) {
-        ownerPortrait.reset();
-        if (!gdiplusToken || avatar.empty()) return;
-        constexpr int side=96;
-        auto image=std::make_unique<Gdiplus::Bitmap>(side,side,PixelFormat32bppARGB);
-        if (image->GetLastStatus()!=Gdiplus::Ok) return;
-        // A custom profile supplies fixed-size RGBA pixels. Only named
-        // avatars come from the gallery embedded in this executable.
-        if (avatar.size()==49152) {
-            std::vector<BYTE> pixels(side*side*4);
-            DWORD size=static_cast<DWORD>(pixels.size());
-            if (!CryptStringToBinaryA(avatar.data(),static_cast<DWORD>(avatar.size()),CRYPT_STRING_BASE64,
-                                      pixels.data(),&size,nullptr,nullptr) || size!=pixels.size()) return;
-            for (int y=0;y<side;++y) for (int x=0;x<side;++x) {
-                const auto *p=pixels.data()+4*(y*side+x);
-                image->SetPixel(x,y,Gdiplus::Color(p[3],p[0],p[1],p[2]));
-            }
-        } else {
-            const auto instance=GetModuleHandleW(nullptr);
-            std::vector<detail::EmbeddedInsiderAvatar> gallery;
-            if (!detail::embeddedInsiderAvatars(instance,&gallery)) return;
-            auto item=std::find_if(gallery.begin(),gallery.end(),[&](const auto &entry){return entry.name=="Kiki-"+avatar;});
-            if (item==gallery.end()) return;
-            auto release=[](IStream *stream){stream->Release();};
-            std::unique_ptr<IStream,decltype(release)> stream(detail::openInsiderAvatarStream(instance,*item),release);
-            if (!stream) return;
-            Gdiplus::Image source(stream.get(),FALSE);
-            Gdiplus::Graphics target(image.get());
-            if (target.DrawImage(&source,0,0,side,side)!=Gdiplus::Ok) return;
-        }
-        ownerPortrait=std::move(image);
+        ownerPortrait=gdiplusToken ? dashboard::portrait(avatar) : nullptr;
+        dashboardView.ownerImage=ownerPortrait ? dashboard::thumbnail(*ownerPortrait,96) : std::string();
     }
     std::vector<GameReport> reports;
     bool showingReports() const { return online || history; }
@@ -372,17 +371,20 @@ struct View::Impl {
     void explain(bool requested = false) {
         if (!IsWindowVisible(window)) return;
         const auto settings = (std::filesystem::path(artworkRoot) / L"config" / L"ic-help.ini").wstring();
-        const auto key = online ? L"KikiIC" : L"LocalPlayers";
+        // The dashboard's About Kiki IC button always describes the service.
+        // Automatic introductions still belong to the active mode.
+        const bool aboutService = online || (requested && dashboardView.ready);
+        const auto key = aboutService ? L"KikiIC" : L"LocalPlayers";
         if (!requested && !artworkRoot.empty() && GetPrivateProfileIntW(L"Dismissed",key,0,settings.c_str())) return;
-        const auto message = online ?
+        const auto message = aboutService ?
             L"This tab is for Kiki's Insider Connected service, located at ic.kiki-pinball.com. It's opt-in.\r\n\r\n"
             L"If you want to participate, first create your profile on the website, then sync it with Gadget "
             L"or within the plugin itself." :
             L"Local scores and achievements stay on this computer. Local Players mode pauses Kiki IC communication, "
             L"even on a paired cabinet. You can play without logging in.\r\n\r\n"
-            L"Select Kiki IC to connect a cabinet and track online results. These records always stay separate.";
+            L"Connect a profile to track online results with Kiki IC. Local records always stay separate.";
         const auto choice = notice::showOptional(GetAncestor(window, GA_ROOT), message,
-            online ? L"Kiki IC" : L"Local players", notifications::hideLabel, L"Got it");
+            aboutService ? L"Kiki IC" : L"Local players", notifications::hideLabel, L"Got it");
         if (choice != notice::OptionalChoice::Cancelled && !artworkRoot.empty())
             WritePrivateProfileStringW(L"Dismissed", key, choice == notice::OptionalChoice::Checked ? L"1" : L"0",
                                        settings.c_str());
@@ -396,7 +398,7 @@ struct View::Impl {
     }
     void refreshReports() {
 #ifdef KIKI_IC_MODE
-        if (!showingReports() || !hasPlayerTools || guestMenuOpen || pairing.busy() || pairState==KIKI_IC_PENDING ||
+        if (!showingReports() || !hasPlayerTools || guestMenuOpen || pairing.busy() || !dashboardView.deferred.empty() || pairState==KIKI_IC_PENDING ||
             pairState==KIKI_IC_CODE || !IsWindowVisible(window)) return;
         const auto owner = online ? connectedId : playerUuid;
         if (reportOwner != owner) resetReports();
@@ -485,7 +487,7 @@ struct View::Impl {
 #ifdef KIKI_IC_MODE
     void guestMenu(const kiki_host_ic_pair_state &data) {
         KillTimer(window,6);
-        if (!data.state) { cabinetResult=L"Guest access unavailable. Try again."; return; }
+        if (!data.state) { cabinetResult=L"Guest access unavailable. Try again."; dashboardView.error(utf8(cabinetResult)); return; }
         const auto opened=GetTickCount64();
         const auto code=wide(data.code);
         const bool inviting=!code.empty() && data.seconds;
@@ -521,6 +523,11 @@ struct View::Impl {
         }
         RECT anchor{};
         GetWindowRect(control(IdGuests),&anchor);
+        if (dashboardView.ready) {
+            POINT at{};
+            if (GetCursorPos(&at)) { anchor.right=at.x; anchor.bottom=at.y; }
+            if (!inviting && *data.message) dashboardView.feedback(data.message);
+        }
         guestMenuOpen=true;
         const auto choice=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTALIGN,anchor.right,anchor.bottom,0,window,nullptr);
         guestMenuOpen=false;
@@ -575,7 +582,12 @@ struct View::Impl {
             if (action != KIKI_IC_CHECK) cabinetResult = action == KIKI_IC_PROFILE ?
                 L"Loading paired player..." : L"Contacting Kiki IC...";
             SetTimer(window, 3, 100, nullptr);
-        } catch (...) { cabinetResult = L"Pairing unavailable. Try again."; }
+        } catch (...) {
+            cabinetResult = L"Pairing unavailable. Try again.";
+            dashboardView.afterMode=0;
+            readingMode=false;
+            dashboardView.error(utf8(cabinetResult));
+        }
         updatePresentation();
     }
     void finishPair() {
@@ -586,9 +598,13 @@ struct View::Impl {
             if (pairAction >= KIKI_IC_MODE) {
                 KillTimer(window,3);
                 if (pairAction == KIKI_IC_MODE || pairAction == KIKI_IC_USE_LOCAL || pairAction == KIKI_IC_USE_ONLINE) {
+                    const bool introducing=readingMode;
+                    const auto afterMode=std::exchange(dashboardView.afterMode,0u);
                     readingMode = false;
                     if (!result->state) {
                         playerResult = cabinetResult = L"Player settings unavailable. Check the runtime.";
+                        hasPlayerTools=false;
+                        dashboardView.error(utf8(cabinetResult));
                         updatePresentation();
                         return;
                     }
@@ -596,36 +612,65 @@ struct View::Impl {
                     const bool changed = online != (result->seconds != 0);
                     online = result->seconds != 0;
                     if (changed) {
+                        dashboardView.invalidatePlayers();
                         history = false;
                         resetReports();
                         playerResult.clear();
                         cabinetResult.clear();
                     }
                     layout();
-                    if (online) requestPair(KIKI_IC_PROFILE,true);
+                    if (afterMode && online) requestPair(afterMode);
+                    else if (afterMode) dashboardView.error("Kiki IC is paused. Resume to get a code.");
+                    // PROFILE is a local cached read. A paused cabinet never requests synced records.
+                    else if (online || dashboardView.pane) requestPair(KIKI_IC_PROFILE,true);
                     else if (history) refreshReports();
-                    explain();
+                    if (introducing || changed) explain();
                 } else if (pairAction == KIKI_IC_RESULTS) {
                     showReports(*result);
+#ifdef KIKI_IC_ADD_PLAYER
+                } else if (pairAction == KIKI_IC_ADD_PLAYER) {
+                    const std::string rows=result->avatar;
+                    const auto end=rows.find_last_not_of("\r\n");
+                    const auto start=end==rows.npos ? 0 : rows.rfind('\n',end)+1;
+                    const auto uuid=rows.substr(start,rows.find('\t',start)-start);
+                    if (!result->state || uuid.size()!=36 ||
+                        uuid.find_first_not_of("0123456789abcdefABCDEF-")!=uuid.npos) {
+                        dashboardView.error("Player could not be saved. Check the roster and try again.");
+                    } else {
+                        dashboardView.createdUuid=playerUuid=uuid;
+                        if (context.selectPlayer) context.selectPlayer(uuid);
+                        reload(false,false);
+                    }
+#endif
                 } else guestMenu(*result);
                 updatePresentation();
+                dashboardView.publishData();
                 return;
             }
 #endif
             if (pairAction == KIKI_IC_CHECK && !result->state && ++failedChecks <= 2) {
                 KillTimer(window, 3);
+                if (const auto queued=std::exchange(dashboardView.queuedPair,0u)) {
+                    requestPair(queued);
+                    return;
+                }
                 cabinetResult = L"Cannot check pairing. Retrying...";
+                dashboardView.feedback(utf8(cabinetResult));
                 SetTimer(window, 4, 2000, nullptr);
                 updatePresentation();
                 return;
             }
             failedChecks = 0;
+            const auto previousOwner=connectedId;
+            const bool changed=pairState!=result->state || ticket!=result->ticket;
             pairState = result->state;
             ticket = result->ticket;
             if (pairState == KIKI_IC_LINKED) {
                 if (connectedId != result->uuid) resetReports();
                 connectedId = result->uuid;
                 connectedName = result->username;
+                dashboardView.ownerName=result->name;
+                dashboardView.ownerInitials=result->initials;
                 ownerLabel = wide(result->name);
                 loadPortrait(result->avatar);
                 if (*result->initials) ownerLabel += L" (" + wide(result->initials) + L")";
@@ -638,8 +683,12 @@ struct View::Impl {
                 connectedName.clear();
                 ownerLabel.clear();
                 ownerPortrait.reset();
+                dashboardView.ownerName.clear();
+                dashboardView.ownerInitials.clear();
+                dashboardView.ownerImage.clear();
                 resetReports();
             }
+            if (previousOwner!=connectedId) dashboardView.invalidatePlayers();
             if (pairAction == KIKI_IC_PROFILE) {
                 if (previewProfile)
                     cabinetResult = pairState == KIKI_IC_LINKED ? wide(result->message) :
@@ -648,10 +697,26 @@ struct View::Impl {
                     cabinetLogin(result->uuid) : L"Connect this cabinet first.";
             }
             else cabinetResult = pairState ? wide(result->message) : L"Pairing unavailable. Try again.";
-            if (pairState == KIKI_IC_CODE || pairState == KIKI_IC_PENDING) SetTimer(window, 4, 2000, nullptr);
+            const auto queued=std::exchange(dashboardView.queuedPair,0u);
+            // A pending poll may complete between a click and the next timer.
+            // Replay only on the very same stage and ticket the user saw.
+            if (queued && !changed && (pairState==KIKI_IC_CODE || pairState==KIKI_IC_PENDING)) {
+                KillTimer(window,3);
+                requestPair(queued);
+                return;
+            }
+            if (pairState == KIKI_IC_CODE || pairState == KIKI_IC_PENDING)
+                SetTimer(window, 4, 2000, nullptr);
+            publishDashboard();
+            dashboardView.publishData();
+            publishPair(*result,changed);
         } catch (...) {
             pairState = 0;
+            readingMode=false;
+            dashboardView.afterMode=dashboardView.queuedPair=0;
+            dashboardView.pairMessage.clear();
             cabinetResult = L"Pairing unavailable. Try again.";
+            dashboardView.error(utf8(cabinetResult));
         }
         KillTimer(window, 3);
         updatePresentation();
@@ -820,6 +885,229 @@ struct View::Impl {
         if(SendMessageW(markerTip,TTM_ADDTOOLW,0,reinterpret_cast<LPARAM>(&tool)))
             SetWindowSubclass(list,markerHover,IdList,reinterpret_cast<DWORD_PTR>(this));
     }
+    dashboard::Panel dashboardView;
+
+    void publishDashboard() {
+        namespace ui=dashboard;
+        auto &page=dashboardView;
+        if (!page.ready) return;
+        ui::Value owner;
+        if (!connectedId.empty()) {
+            owner=ui::Value(ui::Object{{"id",ui::str("online")},{"name",ui::str(page.ownerName)},
+                {"handle",ui::str(connectedName)},{"initials",ui::str(page.ownerInitials)},
+                {"web",ui::Value(true)},{"image",ui::str(page.ownerImage)}});
+        }
+        const auto ownerId=online ? connectedId : std::string();
+        const auto selected=ui::localToken(context,playerUuid);
+        const auto issue=refreshError.empty() ? page.snapshot.warning : refreshError;
+        const auto keys=page.keys.read ? page.keys.read() : PlayerKeys{};
+        const auto state=ui::encode({
+            {"type",ui::str("state")},{"version",ui::number(page.version)},
+            {"ready",ui::Value(page.initialized && !readingMode)},{"available",ui::Value(hasPlayerTools)},
+            {"online",ui::Value(online)},{"owner",std::move(owner)},{"selected",ui::str(selected)},
+            {"defaultId",ui::str(ui::localToken(context,context.activePlayer))},
+            {"players",ui::Value(page.snapshot.players)},{"keys",ui::keyMessage(keys,context,ownerId)},
+            {"records",!ownerId.empty() && reportOwner==ownerId ? ui::records(reports) : ui::Value(ui::Array{})},
+            {"reportStatus",ui::str(reportStatus)},{"issue",ui::str(issue)},{"downloading",ui::Value(downloading)}});
+        if (state!=page.lastState) {
+            page.post(state);
+            page.lastState=state;
+        }
+    }
+
+    void publishPair(const kiki_host_ic_pair_state &reply, bool changed) {
+        namespace ui=dashboard;
+        auto &page=dashboardView;
+        if (pairAction==KIKI_IC_PROFILE) return;
+        if (changed) ++page.sequence;
+        const bool pending=pairState==KIKI_IC_PENDING || pairState==KIKI_IC_CODE;
+        ui::Object status{{"type",ui::str("pair")},{"sequence",ui::number(page.sequence)}};
+        if (pending) {
+            status["stage"]=ui::str(pairState==KIKI_IC_CODE ? "code" : "approval");
+            status["seconds"]=ui::number(reply.seconds);
+            if (pairState==KIKI_IC_CODE) status["code"]=ui::str(reply.code);
+            else status["requester"]=ui::Value(ui::Object{{"name",ui::str(reply.name)},
+                {"handle",ui::str(reply.username)},{"initials",ui::str(reply.initials)},
+                {"image",ui::str(ui::avatarImage(reply.avatar,artworkRoot))}});
+        } else {
+            status["stage"]=ui::str(pairState==KIKI_IC_LINKED ? "linked" : pairState ? "closed" : "error");
+            status["text"]=ui::str(cabinetResult);
+        }
+        const auto encoded=ui::encode(std::move(status));
+        page.pairMessage=pending ? encoded : std::string();
+        page.post(encoded);
+    }
+
+    void openDashboard() {
+        auto &page=dashboardView;
+        page.activate();
+        for (int id=IdProfile;id<=IdHistory;++id)
+            if (auto item=control(id)) ShowWindow(item,SW_HIDE);
+        publishDashboard();
+        page.post(page.snapshot.catalog);
+        page.publishData();
+        page.post(page.pairMessage);
+    }
+
+    void nativeFallback() {
+        if (!dashboardView.pane) return;
+        dashboardView.shutdown();
+        for (int id:{IdLocal,IdOnline,IdHelp,IdReload}) ShowWindow(control(id),SW_SHOWNA);
+        layout();
+        updatePresentation();
+        InvalidateRect(window,nullptr,TRUE);
+    }
+
+    void handleDashboardMessage() {
+        namespace ui=dashboard;
+        auto &page=dashboardView;
+        if (page.inbox.empty() || !page.pane) return;
+        auto message=std::move(page.inbox.front());
+        page.inbox.pop_front();
+        ui::Value event;
+        if (!json::parse(message,&event,nullptr,2048) || !event.isObject()) return;
+        const auto action=text(event,"action"), id=text(event,"id"), game=text(event,"game");
+        const auto flag=[&](const char *field) {
+            const auto *value=event.find(field);
+            return value && value->boolean();
+        };
+        if (action=="ready") { openDashboard(); return; }
+        if (!page.ready) return;
+        if (action=="stopCapture") { page.keys.stop(); return; }
+        if (action=="editing") { page.editing=flag("active"); return; }
+        if (action=="image" || action=="stock") {
+            if (action=="stock" && cachedCatalogues && ui::lookup(*cachedCatalogues,game))
+                page.queue("stock:"+game);
+            if (action=="image" && (!id.compare(0,4,"art:") || !id.compare(0,6,"badge:"))) page.queue(id);
+            return;
+        }
+        if (!IsWindowVisible(window)) return;
+        if (ui::count(event,"version")!=page.version) {
+            page.error("Players changed. Please choose again.");
+            return;
+        }
+        if (action=="about" || action=="web") {
+            command(action=="about" ? IdHelp : IdWeb,BN_CLICKED);
+            return;
+        }
+        if (action=="accept" || action=="cancel") {
+            if (ui::count(event,"sequence")!=page.sequence ||
+                (pairState!=KIKI_IC_PENDING && (action=="accept" || pairState!=KIKI_IC_CODE))) {
+                page.error("The pairing request changed. Check the current code.");
+                return;
+            }
+            const uint32_t operation=action=="accept" ? KIKI_IC_ACCEPT : KIKI_IC_CANCEL;
+            if (pairing.busy()) {
+                if (pairAction==KIKI_IC_CHECK) page.queuedPair=operation;
+                else page.error("A pairing request is already in progress.");
+            } else requestPair(operation);
+            return;
+        }
+        if (pairState==KIKI_IC_CODE || pairState==KIKI_IC_PENDING) return;
+        const auto slot=ui::count(event,"slot",ui::keyCount);
+        if (action=="capture") { page.keys.start(window,slot); return; }
+        if (action=="saveKey" || action=="clear") {
+            const auto owner=online ? connectedId : std::string();
+            const auto player=ui::playerId(context,owner,id);
+            const auto active=owner.empty() ? ui::localToken(context,context.activePlayer) : "online";
+            const auto failure=page.keys.assign(slot,player,action=="clear",id==active);
+            if (!failure.empty()) page.error(utf8(failure));
+            else {
+                publishDashboard();
+                page.feedback(action=="clear" ? "Player key cleared." : "Player key saved.","saved");
+            }
+            return;
+        }
+        if (action=="select" || action=="edit" || action=="default") {
+            const auto *player=ui::local(context,id);
+            if (!player || player->uuid.empty()) { page.error("Select a saved player."); return; }
+            const auto uuid=player->uuid;
+            if (action=="select") {
+                playerUuid=uuid;
+                if (context.selectPlayer) context.selectPlayer(uuid);
+                reload(false,false);
+            } else if (playerAction) {
+                using Action=ic_player_window::PlayerAction;
+                page.feedback(utf8(playerAction(action=="edit"?Action::Edit:Action::Activate,uuid)));
+                if (action=="default") reload(false,false);
+            }
+            return;
+        }
+        if (action=="badges") {
+            if (!cachedCatalogues || downloading || !artworkAction) return;
+            if (const auto *item=ui::lookup(*cachedCatalogues,game))
+                artworkAction(item->gameId,wide(text(item->document,"game_name")));
+            return;
+        }
+        if (action=="copy") {
+            if (online && !connectedId.empty() && ui::copyProfileLink(window,connectedName))
+                page.feedback("Profile link copied.","saved");
+            else page.error("Could not copy this profile link.");
+            return;
+        }
+        if (action=="refresh") {
+            page.resetImages();
+            reload(true,false);
+#ifdef KIKI_IC_MODE
+            if (!pairing.busy()) requestPair(KIKI_IC_MODE,true);
+#endif
+            return;
+        }
+#ifdef KIKI_IC_MODE
+        // An automatic read should not eat the user's first click. Queue one
+        // explicit action and recheck the roster generation before using it.
+        if (pairing.busy() && (pairAction==KIKI_IC_RESULTS || pairAction==KIKI_IC_PROFILE ||
+                              pairAction==KIKI_IC_MODE) && page.deferred.empty()) {
+            page.deferred=std::move(message);
+            return;
+        }
+#endif
+        if (pairing.busy() || !cabinetPath) {
+            page.error(pairing.busy() ? "Finishing another request. Try again in a moment." :
+                                        "A compatible Kiki runtime is required.");
+            return;
+        }
+        if (action=="create") {
+#ifdef KIKI_IC_ADD_PLAYER
+            const auto name=text(event,"name"), initials=text(event,"initials");
+            if (name.empty() || name.size()>64 || initials.size()>3 ||
+                initials.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")!=initials.npos ||
+                std::any_of(name.begin(),name.end(),[](unsigned char c){return c<32 || c==127;})) {
+                page.error("Check the player name and initials.");
+                return;
+            }
+            if (hasPlayerTools && isCentralDataReference(artworkRoot,{})) {
+                requestPair(KIKI_IC_ADD_PLAYER,false,"\t\t"+name+"\t"+initials);
+                return;
+            }
+#endif
+            if (playerAction) {
+                page.feedback("Use the local player editor to finish creating this player.","saved");
+                page.feedback(utf8(playerAction(ic_player_window::PlayerAction::Add,{})));
+            } else page.error("The local player editor is unavailable.");
+            return;
+        }
+#ifdef KIKI_IC_MODE
+        if (action=="pause" || action=="resume")
+            requestPair(action=="pause" ? KIKI_IC_USE_LOCAL : KIKI_IC_USE_ONLINE);
+        else if (action=="guests" && online && !connectedId.empty()) requestPair(KIKI_IC_GUESTS);
+#ifdef KIKI_IC_DISCONNECT
+        else if (action=="remove" && online && !connectedId.empty()) requestPair(KIKI_IC_DISCONNECT);
+#endif
+        else if (action=="begin") {
+            uint32_t operation=KIKI_IC_BEGIN;
+#ifdef KIKI_IC_CONNECT
+            if (!flag("approval")) operation=KIKI_IC_CONNECT;
+#endif
+            if (online) requestPair(operation);
+            else {
+                page.afterMode=operation;
+                requestPair(KIKI_IC_USE_ONLINE);
+            }
+        }
+#endif
+    }
+
     void create() {
         font=ui_style::createPixelFont(-scaled(window,ui_style::font::bodyPixels), FW_NORMAL, ui_style::font::bodyFace);
         headingFont=ui_style::createPixelFont(-scaled(window,ui_style::font::headingPixels), FW_SEMIBOLD, ui_style::font::bodyFace);
@@ -873,6 +1161,7 @@ struct View::Impl {
         refreshTheme();layout();
     }
     void layout() {
+        dashboardView.layout();
         RECT r{};GetClientRect(window,&r);const int m=scaled(window,20),gap=scaled(window,12);
         const auto px = [&](int value) { return scaled(window, value); };
         const int width=std::max(1,static_cast<int>(r.right)-2*m),left=width*2/5;
@@ -927,6 +1216,7 @@ struct View::Impl {
     }
     void updatePresentation() {
         if(!control(IdStatus))return;
+        if (dashboardView.ready) { publishDashboard(); return; }
         const bool busy=refreshWork.busy();
         const bool pending=pairState==KIKI_IC_CODE || pairState==KIKI_IC_PENDING;
         const bool ready=!pairing.busy() && !pending && !readingMode;
@@ -1108,6 +1398,7 @@ struct View::Impl {
         SelectObject(item->hDC,old);
     }
     void paint() {
+        if (dashboardView.ready) { ValidateRect(window,nullptr); return; }
         tool_chrome::paintBuffered(window,[&](HDC dc,const RECT &r){
             FillRect(dc,&r,background);SetBkMode(dc,TRANSPARENT);SetTextColor(dc,palette.text);auto old=SelectObject(dc,headingFont);
             const auto dpi = GetDpiForWindow(window);
@@ -1238,8 +1529,40 @@ LRESULT CALLBACK procedure(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     if(!c)return DefWindowProcW(w,msg,wp,lp);
     switch(msg){
     case WM_CREATE:c->create();return 0;
+    case WM_DESTROY:c->dashboardView.shutdown();return 0;
+    case dashboard::failed:c->nativeFallback();return 0;
+    case dashboard::dispatch:c->handleDashboardMessage();return 0;
     case WM_TIMER:
-        if (wp==5) { c->refreshReports(); return 0; }
+        if (wp==dashboard::startTimer) {
+            if (!c->dashboardView.ready) c->nativeFallback();
+            return 0;
+        }
+        if (wp==dashboard::captureTimer) {
+            if (c->dashboardView.keys.listening()) {
+                c->dashboardView.keys.stop();
+                c->dashboardView.error("Capture timed out. Select the key box to try again.");
+            }
+            return 0;
+        }
+        if (wp==dashboard::assetTimer) {
+            c->dashboardView.serviceAssets(c->cachedCatalogues,c->context.artwork,c->library,c->artworkRoot);
+            return 0;
+        }
+        if (wp==5) {
+            if (c->dashboardView.ready && IsWindowVisible(w) &&
+                c->pairState!=KIKI_IC_CODE && c->pairState!=KIKI_IC_PENDING) {
+                if (!c->refreshWork.busy()) c->reload(false,false);
+#ifdef KIKI_IC_MODE
+                // VPX may have paused, re-paired or disconnected this PC.
+                // Re-read the local mode and profile before asking for results.
+                if (c->hasPlayerTools && !c->pairing.busy() && !c->guestMenuOpen)
+                    c->requestPair(KIKI_IC_MODE,true);
+                return 0;
+#endif
+            }
+            c->refreshReports();
+            return 0;
+        }
         if (wp==6) {
             KillTimer(w,6);
             if (c->cabinetResult.rfind(L"Join code  ",0)==0) {
@@ -1248,7 +1571,18 @@ LRESULT CALLBACK procedure(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
             }
             return 0;
         }
-        if(wp==1){c->finishReload();return 0;}if(wp==2){c->animateSpinner();return 0;}if(wp==3){c->finishPair();return 0;}if(wp==4){if(c->pairState==KIKI_IC_CODE||c->pairState==KIKI_IC_PENDING)c->requestPair(KIKI_IC_CHECK);return 0;}break;
+        if (wp==1) { c->finishReload(); return 0; }
+        if (wp==2) { c->animateSpinner(); return 0; }
+        if (wp==3) {
+            c->finishPair();
+            if (!c->pairing.busy()) c->dashboardView.resumeAction();
+            return 0;
+        }
+        if (wp==4) {
+            if (c->pairState==KIKI_IC_CODE || c->pairState==KIKI_IC_PENDING) c->requestPair(KIKI_IC_CHECK);
+            return 0;
+        }
+        break;
     case WM_SIZE:c->layout();return 0;
     case WM_DPICHANGED_AFTERPARENT:c->refreshDpi();return 0;
     case WM_COMMAND:c->command(LOWORD(wp),HIWORD(wp));return 0;
@@ -1300,7 +1634,19 @@ LRESULT CALLBACK procedure(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
 }
 }
 View::View():impl_(std::make_unique<Impl>()){}
-View::~View(){impl_->refreshWork.stop();if(impl_->window)DestroyWindow(impl_->window);impl_->ownerPortrait.reset();impl_->badge.reset();if(impl_->badgeStream)impl_->badgeStream->Release();if(impl_->gdiplusToken)Gdiplus::GdiplusShutdown(impl_->gdiplusToken);if(impl_->font)DeleteObject(impl_->font);if(impl_->headingFont)DeleteObject(impl_->headingFont);if(impl_->background)DeleteObject(impl_->background);if(impl_->panel)DeleteObject(impl_->panel);}
+View::~View(){
+    impl_->dashboardView.shutdown();
+    impl_->refreshWork.stop();
+    if(impl_->window)DestroyWindow(impl_->window);
+    impl_->ownerPortrait.reset();
+    impl_->badge.reset();
+    if(impl_->badgeStream)impl_->badgeStream->Release();
+    if(impl_->gdiplusToken)Gdiplus::GdiplusShutdown(impl_->gdiplusToken);
+    if(impl_->font)DeleteObject(impl_->font);
+    if(impl_->headingFont)DeleteObject(impl_->headingFont);
+    if(impl_->background)DeleteObject(impl_->background);
+    if(impl_->panel)DeleteObject(impl_->panel);
+}
 bool View::initialize(HINSTANCE instance,HWND parent,const std::wstring &root,const std::wstring *state,const std::wstring *profile,std::wstring *error,const std::wstring &dataRoot){
     impl_->selectedState=state;impl_->selectedProfile=profile;
     impl_->library.useBundledCatalogues();
@@ -1319,7 +1665,9 @@ void View::show(bool visible) {
     const bool wasVisible=(GetWindowLongPtrW(impl_->window,GWL_STYLE)&WS_VISIBLE)!=0;
     if (!visible) { impl_->playerResult.clear(); KillTimer(impl_->window,5); }
     ShowWindow(impl_->window,visible?SW_SHOW:SW_HIDE);
+    impl_->dashboardView.visible(visible);
     if (visible && !wasVisible) {
+        if (impl_->gdiplusToken) impl_->dashboardView.start(impl_->window,impl_->artworkRoot);
         impl_->reload(false,true);
         SetTimer(impl_->window,5,15000,nullptr);
 #ifdef KIKI_IC_MODE
@@ -1344,12 +1692,21 @@ void View::setCabinetHost(CabinetPath path, CabinetLogin login) {
     impl_->cabinetLogin=std::move(login);
 }
 void View::setPlayerAction(PlayerAction action) { impl_->playerAction=std::move(action); }
+void View::setPlayerKeys(ReadKeys read, SaveKey save) {
+    impl_->dashboardView.keys.read=std::move(read);
+    impl_->dashboardView.keys.save=std::move(save);
+}
+bool View::editingText() const {
+    return impl_->dashboardView.editing && IsWindowVisible(impl_->window) &&
+           GetForegroundWindow()==GetAncestor(impl_->window,GA_ROOT);
+}
 void View::refreshPlayers() {
     if (impl_->window && (GetWindowLongPtrW(impl_->window,GWL_STYLE)&WS_VISIBLE)) impl_->reload(false,false);
 }
 void View::badgeStatus(const std::string &family, const std::wstring &message, bool running) {
     impl_->badgeResults[family]=message;
     impl_->downloading=running;
+    if (!running) impl_->dashboardView.feedback(utf8(message));
     if (impl_->window) impl_->updatePresentation();
 }
 void View::layout(int x,int y,int w,int h){if(impl_->window)MoveWindow(impl_->window,x,y,std::max(1,w),std::max(1,h),TRUE);}
@@ -1368,6 +1725,7 @@ void View::setArtworkAction(ArtworkAction action) {
 }
 void View::refreshArtwork() {
     if (impl_->window) {
+        impl_->dashboardView.resetImages();
         impl_->badgeResults.clear();
         impl_->loadFields();
         impl_->reload(false, false);

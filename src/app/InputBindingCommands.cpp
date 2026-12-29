@@ -10,6 +10,7 @@ void handleBindingInput(AppState *state, kiki::native::bindings::Input input) {
         return;
     }
     if (!state || !state->setupReady() || state->startupLoading || !IsWindowEnabled(state->window)) return;
+    if (input.kind==L'K' && state->achievements.editingText()) return;
     const auto &assignments = state->workbench.inputBindings;
     for (size_t index = 0; index < assignments.size(); ++index) {
         const auto &assignment = assignments[index];

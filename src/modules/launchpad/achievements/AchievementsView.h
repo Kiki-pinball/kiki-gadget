@@ -4,7 +4,10 @@
 #include <windows.h>
 #include "platform/windows/style/Palette.h"
 #include "modules/diagnostics/ic_player/PlayerAction.h"
+#include "modules/launchpad/controls/InputBinding.h"
 
+#include <array>
+#include <map>
 #include <memory>
 #include <atomic>
 #include <string>
@@ -13,11 +16,18 @@
 
 namespace kiki::native::achievements {
 
-struct PlayerChoice { std::string uuid; std::wstring name; };
+struct PlayerChoice {
+    std::string uuid;
+    std::wstring name;
+    std::string id, initials, avatar;
+};
 struct GameProgressSource { std::wstring profile, statePath; };
+// Include the other commands so a player shortcut can warn about conflicts.
+using PlayerKeys = std::array<bindings::Assignment, bindings::kActionCount>;
 struct ViewerContext {
     std::vector<PlayerChoice> players;
     std::vector<GameProgressSource> games;
+    std::map<std::wstring, std::wstring> artwork;
     std::string activePlayer;
     std::wstring historyRoot;
     std::string selectedPlayer;
@@ -46,6 +56,10 @@ public:
     void show(bool visible);
     using PlayerAction = std::function<std::wstring(ic_player_window::PlayerAction, const std::string &)>;
     void setPlayerAction(PlayerAction action);
+    using ReadKeys = std::function<PlayerKeys()>;
+    using SaveKey = std::function<std::wstring(size_t, const bindings::Assignment &)>;
+    void setPlayerKeys(ReadKeys read, SaveKey save);
+    bool editingText() const;
     void invitePlayers();
     using CabinetPath = std::function<std::wstring()>;
     using CabinetLogin = std::function<std::wstring(const std::string&)>;

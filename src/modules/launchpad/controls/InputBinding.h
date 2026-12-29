@@ -11,7 +11,7 @@ namespace kiki::native::bindings {
 inline constexpr size_t kInvitePlayers = 8;
 inline constexpr size_t kActionCount = 9;
 inline constexpr std::array<const wchar_t *, kActionCount> kActionNames{
-    L"Player Login", L"Local player 2", L"Local player 3", L"Local player 4",
+    L"Player Login", L"Player key 2", L"Player key 3", L"Player key 4",
     L"Scale display", L"Rotate display",
     L"Scale display (alternate)", L"Rotate display (alternate)", L"Invite players"};
 inline constexpr std::array<const wchar_t *, kActionCount> kActionIds{
@@ -70,5 +70,12 @@ struct Assignment {
     std::wstring playerId;
     display_action::Action display;
 };
+
+// A pinned website shortcut must never follow a replacement cabinet owner.
+// It stores only the paired profile ID, never a login code or a credential.
+inline std::wstring websitePlayer(const std::wstring &uuid) {
+    return uuid.empty() ? std::wstring() : L"ic:" + uuid;
+}
+inline bool isWebsitePlayer(const std::wstring &id) { return id.compare(0,3,L"ic:")==0; }
 
 } // namespace kiki::native::bindings

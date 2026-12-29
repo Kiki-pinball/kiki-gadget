@@ -64,6 +64,7 @@ target_sources(${target} PRIVATE
   ../../modules/launchpad/notes/GameNotes.cpp
   ${KIKI_ADVANCED_SESSION_OBJECTS}
   ${KIKI_ACHIEVEMENTS_VIEW_OBJECTS}
+  ../../modules/launchpad/achievements/dashboard/Dashboard.rc
   ${KIKI_ACHIEVEMENT_RESOURCES}
   ${KIKI_WINDOWS_DIALOG_OBJECTS}
   ${KIKI_COMMAND_LINE_OBJECTS}
@@ -168,6 +169,9 @@ target_sources(${target} PRIVATE
   ${KIKI_GADGET_INSIDER_AVATAR_RESOURCES}
   "${KIKI_GADGET_SOURCE_DIR}/resources/kiki.rc")
 # Recompile the native resources when only the artwork changes.
+set(ic_dashboard "${KIKI_GADGET_SOURCE_DIR}/modules/launchpad/achievements/dashboard")
+set_property(SOURCE "${ic_dashboard}/Dashboard.rc" APPEND PROPERTY OBJECT_DEPENDS
+  "${ic_dashboard}/index.html" "${ic_dashboard}/dashboard.css" "${ic_dashboard}/dashboard.js")
 set_property(SOURCE
   "${KIKI_GADGET_SOURCE_DIR}/resources/kiki.rc"
   "${KIKI_GADGET_SOURCE_DIR}/resources/kiki-test-update-preview.rc"

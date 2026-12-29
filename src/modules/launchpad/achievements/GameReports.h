@@ -12,6 +12,9 @@ struct GameReport {
     std::string game, state, value;
     unsigned slot = 0, ball = 0;
     uint64_t when = 0;
+    // Preserve the runtime identifiers before preparing the legacy list labels.
+    std::string model = game;
+    std::string key = state == "award" ? value : std::string();
     std::string score() const {
         auto result = value;
         for (size_t end = value.size(); end > 3; end -= 3) result.insert(end - 3, ",");

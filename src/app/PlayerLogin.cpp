@@ -49,6 +49,45 @@ void logInScannedPlayer(AppState *state, const std::string &scan) {
     queueLogin(state, identity);
 }
 
+// An empty assignment follows the active player preference. A shortcut
+// explicitly pinned to an account must never fall through to a local scan.
+bool handleWebsiteLogin(AppState *state,const std::wstring &assignment) {
+    const bool pinned=!assignment.empty();
+#ifdef KIKI_IC_MODE
+    native::advanced_session::Session session(state->runtime.get(), &state->remoteSession);
+    if (session.localRuntime()) {
+        if (pinned) appendStatus(state,L"Run ROM is for testing. Use a supported table for Kiki IC.");
+        return pinned;
+    }
+    engine::Engine host;
+    std::string reason;
+    const auto path=state->probe.ready ? state->probe.path : state->setupSelections.selectedRuntimeLibrary;
+    auto mode=engine::record<kiki_host_ic_pair_state>();
+    if (path.empty() || !host.load(path,reason) || host.api().ic_pair(KIKI_IC_MODE,nullptr,&mode)) {
+        appendStatus(state,L"Cannot read your Player Login preference. Check the runtime.");
+        return true;
+    }
+    if (!mode.seconds) {
+        if (pinned) appendStatus(state,L"Resume Kiki IC to use this profile.");
+        return pinned;
+    }
+    auto account=engine::record<kiki_host_ic_pair_state>();
+    if (host.api().ic_pair(KIKI_IC_PROFILE,nullptr,&account) || !*account.uuid) {
+        appendStatus(state,L"Connect a profile in Insider Connected first.");
+    } else if (pinned && assignment!=native::bindings::websitePlayer(native::wide(account.uuid))) {
+        appendStatus(state,L"This key belongs to another profile. Choose a player in Insider Connected.");
+    } else {
+        std::wstring error;
+        appendStatus(state,session.queueQrScan(account.uuid,&error) ? L"Kiki IC login sent." :
+            error.empty() ? L"Start a supported table to log in." : error);
+    }
+    return true;
+#else
+    if (pinned) appendStatus(state,L"Use a compatible Kiki runtime for this profile.");
+    return pinned;
+#endif
+}
+
 }  // namespace
 
 void stopInputMonitoring(AppState *state) {
@@ -66,6 +105,7 @@ void logInPlayerSlot(AppState *state, size_t slot) {
     if (!state || slot >= 4) return;
     const auto &id = state->workbench.inputBindings[slot].playerId;
     if (slot == 0 && id.empty()) { logInActivePlayer(state); return; }
+    if (native::bindings::isWebsitePlayer(id)) { handleWebsiteLogin(state,id); return; }
     kiki::native::ic::PlayerStore store;
     std::wstring error;
     if (!store.load(kiki::native::joinPath(state->paths.configDirectory,
@@ -91,32 +131,7 @@ void logInPlayerSlot(AppState *state, size_t slot) {
  * action as the Players window's Log In button. */
 void logInActivePlayer(AppState *state) {
     if (!state) return;
-#ifdef KIKI_IC_MODE
-    // Run ROM always uses the local simulation. For a VPX cabinet the same
-    // runtime preference drives this shortcut and VPX's Player Login action.
-    native::advanced_session::Session session(state->runtime.get(), &state->remoteSession);
-    if (!session.localRuntime()) {
-        engine::Engine host;
-        std::string reason;
-        const auto path = state->probe.ready ? state->probe.path : state->setupSelections.selectedRuntimeLibrary;
-        auto mode = engine::record<kiki_host_ic_pair_state>();
-        if (path.empty() || !host.load(path, reason) || host.api().ic_pair(KIKI_IC_MODE, nullptr, &mode)) {
-            appendStatus(state, L"Cannot read your Player Login preference. Check the runtime.");
-            return;
-        }
-        if (mode.seconds) {
-            auto account = engine::record<kiki_host_ic_pair_state>();
-            if (host.api().ic_pair(KIKI_IC_PROFILE, nullptr, &account) || !*account.uuid) {
-                appendStatus(state, L"Connect this cabinet in Insider Connected > Kiki IC first.");
-                return;
-            }
-            std::wstring error;
-            appendStatus(state, session.queueQrScan(account.uuid, &error) ? L"Kiki IC login sent." :
-                error.empty() ? L"Start a supported table to log in." : error);
-            return;
-        }
-    }
-#endif
+    if (handleWebsiteLogin(state,{})) return;
     const kiki::native::ic::Identity player =
         kiki::native::ic::activePlayerIdentity(state->paths);
     if (player.uuid.empty() || player.loginCode.empty()) {

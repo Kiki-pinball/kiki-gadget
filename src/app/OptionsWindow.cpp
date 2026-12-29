@@ -121,6 +121,7 @@ void refillKeys(Context *c) {
             const auto &id = c->state->workbench.inputBindings[row].playerId;
             const auto *player = players.find(kiki::native::utf8(id));
             identity = id.empty() ? (row == 0 ? L"Default local player or Kiki IC owner" : L"No player assigned")
+                       : bindings::isWebsitePlayer(id) ? L"Kiki IC profile (assigned in Insider Connected)"
                        : player   ? kiki::native::wide(kiki::native::ic::identityOf(*player).name)
                                   : L"Player removed";
         }

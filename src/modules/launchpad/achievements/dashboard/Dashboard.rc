@@ -1,0 +1,3 @@
+KIKI_IC_PAGE RCDATA "modules/launchpad/achievements/dashboard/index.html"
+KIKI_IC_STYLE RCDATA "modules/launchpad/achievements/dashboard/dashboard.css"
+KIKI_IC_SCRIPT RCDATA "modules/launchpad/achievements/dashboard/dashboard.js"

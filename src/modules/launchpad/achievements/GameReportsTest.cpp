@@ -18,6 +18,7 @@ int main() {
         data[0].ball!=2 || data[0].state!="reported" || data[0].score()!="45,820" ||
         data[1].score()!="18,446,744,073,709,551,615" || data[1].slot!=2 ||
         data[2].state!="aborted" || data[3].score()!="1,000,000" ||
-        data[4].value!="FIRST BALL" || !gameReports("").empty()) return 1;
+        data[4].value!="FIRST BALL" || data[4].key!="FIRST_BALL" || data[4].model!="DEMO_PRE" ||
+        !data[1].key.empty() || data[1].model!="DEMO_PRE" || !gameReports("").empty()) return 1;
     std::puts("PASS: game reports, earned keys, slots, partial and final scores");
 }

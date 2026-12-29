@@ -10,7 +10,7 @@ kiki::native::achievements::ContextWork captureLibraryContext(
     bool includeHistoricalScores) {
     struct Source {
         kiki::native::TableEntry table;
-        std::wstring file;
+        std::wstring file, artwork;
         kiki::native::inspect::RootReport root;
     };
     std::vector<Source> sources;
@@ -18,7 +18,10 @@ kiki::native::achievements::ContextWork captureLibraryContext(
         if (table.integration != TableIntegration::Kiki) continue;
         const auto *selection = gameSelection(state, table, false);
         const auto found = state->inspectedRoots.find(libraryArtworkKey(selectedRomRoot(state, table)));
-        sources.push_back({table, selection ? selection->tableFile : std::wstring(),
+        const auto index = static_cast<size_t>(&table - state->tables.data());
+        const auto artwork = index < state->dashboardItems.size() && state->dashboardItems[index].discoveredIndex == index
+            ? state->dashboardItems[index].artworkPath : std::wstring();
+        sources.push_back({table, selection ? selection->tableFile : std::wstring(), artwork,
             found == state->inspectedRoots.end() ? kiki::native::inspect::RootReport{} : found->second});
     }
     kiki::native::achievements::ViewerContext initial;
@@ -39,7 +42,8 @@ kiki::native::achievements::ContextWork captureLibraryContext(
         std::vector<std::string> identities;
         for (const auto &player : players.players()) {
             const auto identity = kiki::native::ic::identityOf(player);
-            context.players.push_back({identity.uuid, kiki::native::wide(identity.name)});
+            context.players.push_back({identity.uuid, kiki::native::wide(identity.name),
+                player.text("id"), player.text("initials"), identity.avatar});
             identities.push_back(identity.uuid);
         }
         if (const auto *active = players.activePlayer())
@@ -58,6 +62,8 @@ kiki::native::achievements::ContextWork captureLibraryContext(
                 if (settingsFromRoot(source.root, source.table, paths, &rootSettings, *profiles) && profile.empty())
                     profile = rootSettings.profileId;
             }
+            if (!source.artwork.empty() && !profile.empty())
+                context.artwork.emplace(profile.substr(0, profile.find(L'/')), source.artwork);
             auto path = kiki::native::managed_vpx::resolvedTableStatePath(file, profile);
             if (path.empty() && !rootSettings.statePath.empty()) path = rootSettings.statePath;
             const auto slash = profile.find(L'/');
