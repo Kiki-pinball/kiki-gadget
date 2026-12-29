@@ -2,31 +2,32 @@
   "gadget": {
     "version": "1.0.2",
     "plain": [
-      "The library opens saved games without scanning every installation.",
-      "Both ROM displays update independently of the Toolkit. Closing a game lets you keep using Gadget while the runtime finishes saving."
+      "Play offline or link a Kiki IC profile to sync scores, achievements and private campaign saves on supported SPIKE 2 tables.",
+      "The new Gadget dashboard shows your recent games, best scores and earned badges. We cleaned up the Games screen and made it easier to find and add games. VPX adds player shortcuts, guest invitations and local results.",
+      "A startup fix prevents brief coil self-tests from launching a ball early and delaying Start on affected tables."
     ],
     "technical": [
-      "Gadget waits for the previous ROM to release its saves before handing a game to Visual Pinball.",
-      "Gadget and the Visual Pinball plugin use runtime host ABI 4.",
-      "Use Gadget Full on Windows. Linux and macOS builds remain experimental."
+      "Use Player Login in Play mode for online results. Run ROM and editor sessions do not sync.",
+      "Right-click Updates in Gadget Full and choose What's new to reopen the release notes offline."
     ]
   },
   "plugin": {
-    "version": "5c5dcbc",
+    "version": "7e6c9d3",
     "plain": [
-      "Visual Pinball plays SPIKE 2 tables through the Kiki plugin."
+      "VPX puts player login, guest invitations and local results together in the Players & Login settings."
     ],
     "technical": [
-      "The Windows package verifies that the runtime and CPU notices use the same Dynarmic revision."
+      "Assign up to four player shortcuts, or opt in to using Add Credit 2 for login and invitations."
     ]
   },
   "runtime": {
-    "version": "0d044b0",
+    "version": "bc0fc82",
     "plain": [
-      "The base emulator supports 69 SPIKE 2 game versions. Star Wars LE now moves the fork ramp to the requested switch position."
+      "Kiki IC transfers private campaign saves between linked cabinets for the same supported game and edition.",
+      "John Wick LE reports car motor movement. Brief coil self-tests no longer cause an early ball launch or a longer wait to press Start."
     ],
     "technical": [
-      "The new Foo Fighters and King Kong profiles include lighting and output mappings. The Star Wars LE fork motor follows the Home, Mid and Up switches."
+      "Local and linked players keep separate histories. Online results require an authenticated Kiki IC player in Play mode."
     ]
   }
 }
