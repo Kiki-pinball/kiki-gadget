@@ -20,15 +20,19 @@ void unload(void* handle) {
 #endif
 }
 
-template<class T> bool resolve(void* handle, const char* name, T& function) {
+template<class T> bool resolve(void* handle, const char* name, T& function, std::string& error) {
 #ifdef _WIN32
     auto address = GetProcAddress(static_cast<HMODULE>(handle), name);
 #else
     auto address = dlsym(handle, name);
 #endif
+    if (!address) {
+        error.assign("Missing ").append(name);
+        return false;
+    }
     static_assert(sizeof(address) == sizeof(function));
     std::memcpy(&function, &address, sizeof(address));
-    return address != nullptr;
+    return true;
 }
 }
 
@@ -73,7 +77,7 @@ bool Engine::load(const fs::path& candidate, std::string& error) {
     }
 #endif
     Api api;
-#define HOST_CALL(name, symbol) if (!resolve(handle, symbol, api.name)) { error = "Missing " symbol; return false; }
+#define HOST_CALL(name, symbol) if (!resolve(handle, symbol, api.name, error)) return false;
 #include "HostFunctions.inc"
 #undef HOST_CALL
     auto id = record<kiki_host_identity>();
