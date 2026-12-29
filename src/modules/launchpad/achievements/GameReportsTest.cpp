@@ -20,5 +20,10 @@ int main() {
         data[2].state!="aborted" || data[3].score()!="1,000,000" ||
         data[4].value!="FIRST BALL" || data[4].key!="FIRST_BALL" || data[4].model!="DEMO_PRE" ||
         !data[1].key.empty() || data[1].model!="DEMO_PRE" || !gameReports("").empty()) return 1;
+    const auto timed=gameReports("DEMO_LE\taward\tBALL\t1789012345\n"
+                                 "DEMO_LE\taward\tINVALID\txyz\n"
+                                 "DEMO_LE\taward\tEMPTY\t0\n"
+                                 "DEMO_LE\tscore\t200\t123\n");
+    if (timed.size()!=1 || timed.front().when!=1789012345 || timed.front().key!="BALL") return 2;
     std::puts("PASS: game reports, earned keys, slots, partial and final scores");
 }

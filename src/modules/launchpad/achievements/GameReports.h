@@ -38,7 +38,9 @@ inline std::vector<GameReport> gameReports(const std::string &data) {
         if (fields.size() < 3 || fields.front().empty() || fields[2].empty()) continue;
         GameReport report{fields[0], fields[1], fields[2]};
         if (report.state == "score" || report.state == "award") {
-            if (fields.size()!=3) continue;
+            if (report.state=="award" && fields.size()==4) {
+                if (!number(fields[3],report.when) || !report.when || report.when>9999999999ull) continue;
+            } else if (fields.size()!=3) continue;
         } else if ((report.state!="reported" && report.state!="final" && report.state!="aborted") ||
                    fields.size()!=7 || !number(fields[4],report.slot) || report.slot<1 || report.slot>4 ||
                    !number(fields[5],report.ball) || report.ball>999 || !number(fields[6],report.when)) continue;

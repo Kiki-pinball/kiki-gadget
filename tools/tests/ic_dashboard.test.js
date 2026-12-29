@@ -263,3 +263,55 @@ test('account replacement invalidates previous local rows and rejects stale repo
   assert.match(e.sheet.innerHTML,/This player is local only/);
   assert.match(e.sheet.innerHTML,/Share scores, compare achievements, or take your profile to another PC/);
 });
+
+test('online reports refresh scores, recent games and badges in an open dashboard',()=>{
+  const {elements:e,receive,state,click}=panel();
+  const play=['SAMPLE_PRO','reported','50000',1798500000,2,1];
+  const first=['SAMPLE_LE','award','first_shot',1798500010];
+  const recent=['SAMPLE_PRO','award','collect_two',1798500020];
+  receive({...state,records:[play],reportStatus:'Online · 1 pending'});
+  assert.match(e.identity.innerHTML,/Online · 1 pending/);
+  assert.doesNotMatch(e.page.innerHTML,/50,000/);
+  click('recent');
+  assert.match(e.page.innerHTML,/50,000/);
+  assert.match(e.page.innerHTML,/Last report/);
+  const final=['SAMPLE_PRO','final','90000',1798500040,2,3];
+  receive({...state,records:[final,first],reportStatus:'Synced with Kiki IC'});
+  assert.match(e.page.innerHTML,/90,000/);
+  assert.doesNotMatch(e.page.innerHTML,/50,000/);
+  assert.match(e.identity.innerHTML,/Synced with Kiki IC/);
+  click('scores');
+  assert.match(e.page.innerHTML,/90,000/);
+  click('achievements');
+  assert.match(e.page.innerHTML,/Recently earned/);
+  assert.match(e.page.innerHTML,/1<\/strong> \/ 2 earned/);
+  click('game:SAMPLE');
+  click('badge:SAMPLE:1');
+  assert.doesNotMatch(e.page.innerHTML,/✓ Earned/);
+  receive({...state,records:[final,first,first,recent]});
+  assert.match(e.page.innerHTML,/✓ Earned/);
+  click('achievements');
+  assert.match(e.page.innerHTML,/2<\/strong> \/ 2 earned/);
+  assert.match(e.page.innerHTML,/15 XP/);
+  assert.ok(e.page.innerHTML.indexOf('Collect two')<e.page.innerHTML.indexOf('First shot'));
+  click('view:l0');
+  receive({...state,records:[final,first,recent],reportStatus:'Online · 2 pending'});
+  assert.doesNotMatch(e.identity.innerHTML,/pending/);
+  assert.match(e.identity.innerHTML,/Sam/);
+  assert.doesNotMatch(e.page.innerHTML,/15 XP/);
+});
+
+test('late profile arrival selects the linked identity, while undated awards stay undated',()=>{
+  const {elements:e,receive,state,click}=panel();
+  receive({...state,version:8,ready:false,owner:null,records:[]});
+  receive({...state,version:8,ready:true,records:[['SAMPLE_PRO','award','first_shot']]});
+  assert.match(e.identity.innerHTML,/Alex/);
+  click('achievements');
+  assert.match(e.page.innerHTML,/1<\/strong> \/ 2 earned/);
+  assert.doesNotMatch(e.page.innerHTML,/Recently earned/);
+  const badges=achievementGames(catalog,{...profile,records:[
+    ['SAMPLE_PRO','award','first_shot'],['SAMPLE_LE','award','first_shot',1798500020],
+    ['SAMPLE_LE','award','first_shot',1798500000]]});
+  assert.equal(badges[0].earned.length,1);
+  assert.equal(badges[0].earned[0].date,1798500000);
+});

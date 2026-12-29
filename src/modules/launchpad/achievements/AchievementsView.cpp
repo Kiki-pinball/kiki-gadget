@@ -401,8 +401,8 @@ struct View::Impl {
         if (reportOwner != owner) resetReports();
         if (owner.empty()) { updatePresentation(); return; }
         reportOwner = owner;
-        if (reports.empty()) reportStatus = L"Reading game reports...";
-        requestPair(KIKI_IC_RESULTS,true,online ? "synced" : playerUuid);
+        if (reportStatus.empty()) reportStatus = L"Reading game reports...";
+        requestPair(KIKI_IC_RESULTS,true,online ? "dashboard" : playerUuid);
 #endif
     }
     void showReports(const kiki_host_ic_pair_state &data) {
@@ -569,8 +569,18 @@ struct View::Impl {
                 auto result = engine::record<kiki_host_ic_pair_state>();
                 engine::Engine host;
                 std::string error;
-                if (path.empty() || !host.load(path,error) ||
-                    host.api().ic_pair(action,id.c_str(),&result)) result.state = 0;
+                if (path.empty() || !host.load(path,error)) result.state = 0;
+                else {
+                    auto status=host.api().ic_pair(action,id.c_str(),&result);
+#ifdef KIKI_IC_MODE
+                    // A previous runtime only implements the website snapshot.
+                    if (action==KIKI_IC_RESULTS && id=="dashboard" && status==KIKI_HOST_NOT_FOUND) {
+                        result=engine::record<kiki_host_ic_pair_state>();
+                        status=host.api().ic_pair(action,"synced",&result);
+                    }
+#endif
+                    if (status) result.state=0;
+                }
                 return result;
             });
 #ifdef KIKI_IC_MODE
@@ -1668,7 +1678,9 @@ void View::show(bool visible) {
     if (visible && !wasVisible) {
         if (impl_->gdiplusToken) impl_->dashboardView.start(impl_->window,impl_->artworkRoot);
         impl_->reload(false,true);
-        SetTimer(impl_->window,5,15000,nullptr);
+        // Refresh visible results even while a game is still running. The
+        // upload worker has its own cadence and runs without this view.
+        SetTimer(impl_->window,5,5000,nullptr);
 #ifdef KIKI_IC_MODE
         if (!impl_->pairing.busy() && impl_->pairState != KIKI_IC_CODE && impl_->pairState != KIKI_IC_PENDING) {
             impl_->readingMode = !!impl_->cabinetPath;

@@ -36,11 +36,13 @@ function bestRows(players) {
 
 function achievementGames(catalog, player, local) {
   const reported = new Map();
-  for (const [model, type, key] of player?.records || []) {
+  for (const [model, type, key, stamp] of player?.records || []) {
     if (type !== 'award') continue;
     const {family} = tableIdentity(model);
-    if (!reported.has(family)) reported.set(family, new Set());
-    reported.get(family).add(key);
+    if (!reported.has(family)) reported.set(family, new Map());
+    const dates=reported.get(family);
+    const when=Number.isSafeInteger(stamp) && stamp>0 ? stamp : 0;
+    if (!dates.has(key) || (when && (!dates.get(key) || when<dates.get(key)))) dates.set(key,when);
   }
   return catalog.map(game => {
     const keys = reported.get(game.id);
@@ -49,7 +51,7 @@ function achievementGames(catalog, player, local) {
       const saved = history && Object.hasOwn(history, key) ? history[key] : null;
       const earned = !!(saved?.[0] || keys?.has(key));
       const progress = !earned && mapped && saved?.[1] > 0 && target > 1 ? saved[1] : 0;
-      return {key, name, description, category, xp, index, earned, date:earned ? saved?.[2] : 0,
+      return {key, name, description, category, xp, index, earned, date:earned ? (saved?.[2] || keys?.get(key) || 0) : 0,
         progress, target, pending:!earned && !mapped};
     });
     const earned = goals.filter(g => g.earned).sort((a, b) => (b.date || 0) - (a.date || 0));
@@ -103,7 +105,7 @@ function startDashboard(host) {
   const scopeText = p => p?.web ? 'Website profile. Use this player on other connected cabinets.' :
     'This player stays on this PC. Their scores and achievements cannot be exported or synced.';
   const scope = p => `<span class="scope ${p.web?'web':''}" role="img" aria-label="${scopeText(p)}" title="${scopeText(p)}">${glyph(p.web?'global':'local')}</span>`;
-  const who = p => p ? `${face(p,'large')}<span class="identityText"><b>${escape(p.name)}</b><small>${escape([p.web?'@'+p.handle:'',p.initials].filter(Boolean).join(' · '))}</small></span>` :
+  const who = p => p ? `${face(p,'large')}<span class="identityText"><b>${escape(p.name)}</b><small>${escape([p.web?'@'+p.handle:'',p.initials,p.web?state.reportStatus:''].filter(Boolean).join(' · '))}</small></span>` :
     `${face(null,'large')}<span class="identityText"><b>No player yet</b><small>This PC</small></span>`;
 
   function updateData() {
@@ -527,7 +529,7 @@ function startDashboard(host) {
     el('foot').innerHTML=activePair()||screen==='connect'?'':
       `<div class="row">${act('connection',glyph(state.online?'global':'local')+(state.online?'Kiki IC connection':'On this PC'),'','Connection settings')}
       ${person()?act('recent',glyph('history')+'Recent games'):''}${iconButton('refresh','refresh','Refresh results')}</div>
-      <div class="row">${state.online&&state.owner?escape(state.reportStatus):''}${act('credits','Artwork credits')}</div>`;
+      <div class="row">${state.online&&state.owner&&!person()?.web?escape(state.reportStatus):''}${act('credits','Artwork credits')}</div>`;
     if(state.issue&&!activePair()) {
       const warning=document.createElement('p');
       warning.className='warning';
@@ -696,9 +698,9 @@ function startDashboard(host) {
           if(sheet.open)close();
           selected='';
         }
-        const onlineChanged=started && (state.online!==message.online || state.owner?.handle!==message.owner?.handle);
+        const onlineChanged=state.online!==message.online || state.owner?.handle!==message.owner?.handle;
         Object.assign(state,message);
-        if(onlineChanged){selected='';if(!activePair())screen='home';}
+        if(onlineChanged){selected='';if(started && !activePair())screen='home';}
         started=state.ready;
         break;
       }
