@@ -460,7 +460,7 @@ bool Library::imageBytes(const Catalogue &c, size_t index, std::string *bytes) c
     if (path.empty()) return false;
     if (!bundled_) return read(path, bytes, 2 * 1024 * 1024);
     const auto file = path.filename();
-    const auto legacy = dataRoot_ / "assets/achievements" / wide(c.gameId) / "images" / file;
+    const auto legacy = dataRoot_ / "assets/achievements" / wide(achievementBadgeFamily(c.gameId)) / "images" / file;
     const auto cache = insider_artwork::directory(dataRoot_, insider_artwork::Kind::Badges);
     if (insider_artwork::readPng(legacy, bytes) || insider_artwork::readPng(cache / file, bytes))
         return true;
@@ -567,7 +567,7 @@ bool Library::provisionForGame(const std::wstring &profile, const fs::path &stat
         return ignored ? std::string("-") : std::to_string(changed.time_since_epoch().count());
     };
     const auto cache = insider_artwork::directory(dataRoot_, insider_artwork::Kind::Badges);
-    const auto legacy = dataRoot_ / "assets/achievements" / wide(family) / "images";
+    const auto legacy = dataRoot_ / "assets/achievements" / wide(achievementBadgeFamily(family)) / "images";
     const std::string fingerprint = catalogueFingerprint(catalogue) + kBadgeRevision +
         ":" + stamp(cache) + ":" + stamp(legacy) + "\n";
     std::string provisioned;

@@ -16,7 +16,7 @@ inline void layoutSetup(UINT dpi, const RECT &b, HWND cross, HWND body, HWND acc
 
 inline void frame(ui_style::Surface2D &s, const ui_style::surface_style::Colors &c,
                   float w, float h, std::wstring_view title, UINT icon, bool canClose,
-                  const SetupNotice *setup) {
+                  const SetupNotice *setup, bool introduction) {
     if (setup) {
         s.clear(c.bottom);
         ui_style::setup::header(s, w, c, setup->mark, title, setup->subtitle, canClose ? 68 : 24);
@@ -24,6 +24,13 @@ inline void frame(ui_style::Surface2D &s, const ui_style::surface_style::Colors 
         return;
     }
     s.background(w, h, c);
+    if (introduction) {
+        ui_style::setup::tile(s, ui_style::setup::Mark::Pinball, 41, 33, c, 38);
+        s.text(72, 33, title, ui_style::surface_style::launchpad::heading, c.text, true,
+               DWRITE_TEXT_ALIGNMENT_LEADING, w-132, 16);
+        s.box(22, 65, w-44, h-153, c.well, ui_style::card::corner, c.line);
+        return;
+    }
     const auto ink = icon == MB_ICONERROR ? c.red : icon == MB_ICONWARNING ? c.snooze : c.accent;
     s.box(24, 18, 30, 30, tool_theme::blendColor(c.top, ink, 14, 100), 10);
     if (icon == MB_ICONERROR) {

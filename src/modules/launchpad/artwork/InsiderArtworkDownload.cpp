@@ -1,6 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include "InsiderArtworkDownload.h"
+#include "insider/AchievementSeeds.h"
 #include "insider/InsiderBadgesIndex.h"
 #include "insider/InsiderAvatarsIndex.h"
 #include "modules/updates/download/WindowsHttpRequest.h"
@@ -146,9 +147,10 @@ std::vector<const Asset *> select(const Request &request) {
         static constexpr Asset sample{"WEBP_FIXTURE/sample.png", "sample.webp", "sample.png"};
         if (request.family == "WEBP_FIXTURE") return {&sample};
 #endif
+        const auto family = achievementBadgeFamily(request.family);
         std::set<std::string_view> seen;
         for (const auto &item : kBadges) {
-            if (item.key.substr(0, item.key.find('/')) != request.family) continue;
+            if (item.key.substr(0, item.key.find('/')) != family) continue;
             if (seen.insert(item.object).second) result.push_back(&item);
         }
     }

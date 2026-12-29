@@ -4,7 +4,9 @@
 #include "AchievementsView.h"
 #include "../artwork/InsiderArtworkButton.h"
 #include "../artwork/InsiderArtworkDownload.h"
+#include "../notes/NotificationPolicy.h"
 #include "modules/workspace/shell/ThemedListBox.h"
+#include "platform/windows/dialogs/OptionalNotice.h"
 #include "platform/windows/style/Style.h"
 #include "platform/windows/WindowRedrawBatch.h"
 #include "../../../core/AsyncSnapshot.h"
@@ -94,21 +96,30 @@ struct View::Impl {
     std::map<std::string, AwardProgress> awards;
     bool progressLoaded=false;
     int filter=0;
-    std::vector<size_t> visibleEntries;
+    enum class Marker { Earned, Available, Pending };
+    struct AchievementRow {
+        size_t entry;
+        Marker marker;
+        std::wstring title;
+    };
+    std::vector<AchievementRow> visibleEntries;
+    int earnedCount=0, availableCount=0;
+    static constexpr wchar_t pendingText[]=L"Not supported yet";
+    HWND markerTip=nullptr;
+    int tipRow=-1;
     std::wstring progressMessage;
     std::wstring refreshError;
     bool messageVisible=false;
     int spinnerFrame=0;
-    bool earned(const json::Value &entry) const {
-        auto found=awards.find(text(entry,"key"));
-        return found!=awards.end() && found->second.earned;
-    }
-    bool tracked(const json::Value &entry) const {
+    Marker markerFor(const json::Value &entry) const {
+        const auto found=awards.find(text(entry,"key"));
+        if(found!=awards.end() && found->second.earned)return Marker::Earned;
+        // An objective or a counter is required. Points and progress_max alone
+        // are present even on goals without an unlock rule.
         const auto *enabled=entry.find("enabled");
-        return progressLoaded && ((!enabled || enabled->boolean()) || awards.count(text(entry,"key")));
-    }
-    std::wstring awardStatus(const json::Value &entry) const {
-        return earned(entry)?L"Earned":tracked(entry)?L"Not earned yet":L"No recorded progress";
+        if((!enabled || enabled->boolean()) && (!text(entry,"objective").empty() || !text(entry,"property").empty()))
+            return Marker::Available;
+        return Marker::Pending;
     }
     void refreshPlayers() {
 
@@ -166,16 +177,22 @@ struct View::Impl {
     void fillList(int selected=0, int top=-1) {
         const WindowRedrawBatch redraw(control(IdList));
         loading=true;visibleEntries.clear();SendMessageW(control(IdList),LB_RESETCONTENT,0,0);
+        earnedCount=availableCount=0;
         int chosen=0;
         for(size_t i=0;i<entries().size();++i){
             const auto &entry=entries()[i];
-            if((filter==1 && !earned(entry)) || (filter==2 && earned(entry)))continue;
+            const auto marker=markerFor(entry);
+            if(marker==Marker::Earned)++earnedCount;
+            if(marker!=Marker::Pending)++availableCount;
+            if((filter==1 && marker!=Marker::Earned) || (filter==2 && marker!=Marker::Available))continue;
             if(static_cast<int>(i)==selected)chosen=static_cast<int>(visibleEntries.size());
-            visibleEntries.push_back(i);
-            const auto title=wide(achievementDisplayText(text(entry,"title")));
+            auto title=wide(achievementDisplayText(text(entry,"title")));
+            visibleEntries.push_back({i,marker,title});
+            // The list box exposes its native strings to assistive technology.
+            if(marker==Marker::Pending)title+=std::wstring(L" — ")+pendingText;
             SendMessageW(control(IdList),LB_ADDSTRING,0,reinterpret_cast<LPARAM>(title.c_str()));
         }
-        index=visibleEntries.empty()?-1:static_cast<int>(visibleEntries[chosen]);
+        index=visibleEntries.empty()?-1:static_cast<int>(visibleEntries[chosen].entry);
         SendMessageW(control(IdList),LB_SETCURSEL,index<0?-1:chosen,0);
         if(top>=0)SendMessageW(control(IdList),LB_SETTOPINDEX,top,0);
         loading=false;loadFields();status(progressMessage);
@@ -357,22 +374,18 @@ struct View::Impl {
         const auto settings = (std::filesystem::path(artworkRoot) / L"config" / L"ic-help.ini").wstring();
         const auto key = online ? L"KikiIC" : L"LocalPlayers";
         if (!requested && !artworkRoot.empty() && GetPrivateProfileIntW(L"Dismissed",key,0,settings.c_str())) return;
-        TASKDIALOGCONFIG dialog{sizeof(dialog)};
-        dialog.hwndParent = GetAncestor(window,GA_ROOT);
-        dialog.dwFlags = TDF_POSITION_RELATIVE_TO_WINDOW | TDF_ALLOW_DIALOG_CANCELLATION;
-        dialog.pszWindowTitle = L"Insider Connected";
-        dialog.pszMainInstruction = online ? L"Kiki IC" : L"Local players";
-        dialog.pszContent = online ?
-            L"Connect a cabinet to the profile you create at ic.kiki-pinball.com. Log in during normal table play to earn personal bests and achievements. Your account starts fresh. Local progress cannot be imported.\n\nRun ROM is for testing only. Friends can join with their own profiles or play locally." :
-            L"Local scores and achievements stay on this computer. Local Players mode pauses Kiki IC communication, even on a paired cabinet. You can play without logging in.\n\nSelect Kiki IC to connect a cabinet and track online results. These records always stay separate.";
-        dialog.pszVerificationText = L"Don't show this again";
-        const TASKDIALOG_BUTTON ok{IDOK,L"Got it"};
-        dialog.cButtons = 1;
-        dialog.pButtons = &ok;
-        BOOL dismiss = FALSE;
-        int choice = 0;
-        if (SUCCEEDED(TaskDialogIndirect(&dialog,&choice,nullptr,&dismiss)) && choice==IDOK && !artworkRoot.empty())
-            WritePrivateProfileStringW(L"Dismissed",key,dismiss ? L"1" : L"0",settings.c_str());
+        const auto message = online ?
+            L"This tab is for Kiki's Insider Connected service, located at ic.kiki-pinball.com. It's opt-in.\r\n\r\n"
+            L"If you want to participate, first create your profile on the website, then sync it with Gadget "
+            L"or within the plugin itself." :
+            L"Local scores and achievements stay on this computer. Local Players mode pauses Kiki IC communication, "
+            L"even on a paired cabinet. You can play without logging in.\r\n\r\n"
+            L"Select Kiki IC to connect a cabinet and track online results. These records always stay separate.";
+        const auto choice = notice::showOptional(GetAncestor(window, GA_ROOT), message,
+            online ? L"Kiki IC" : L"Local players", notifications::hideLabel, L"Got it");
+        if (choice != notice::OptionalChoice::Cancelled && !artworkRoot.empty())
+            WritePrivateProfileStringW(L"Dismissed", key, choice == notice::OptionalChoice::Checked ? L"1" : L"0",
+                                       settings.c_str());
     }
     void resetReports() {
         reportOwner.clear();
@@ -741,11 +754,71 @@ struct View::Impl {
         if(id==IdPlayer && notification==CBN_SELCHANGE){const auto selected=SendMessageW(control(IdPlayer),CB_GETCURSEL,0,0);if(selected>=0 && static_cast<size_t>(selected)<context.players.size()){playerResult.clear();playerUuid=context.players[selected].uuid;if(history){resetReports();refreshReports();}awards.clear();progressLoaded=false;progressMessage=L"Loading achievements...";fillList(index);if(context.selectPlayer)context.selectPlayer(playerUuid);reload(false, false);}return;}
         if(id==IdFilter && notification==CBN_SELCHANGE){filter=static_cast<int>(SendMessageW(control(IdFilter),CB_GETCURSEL,0,0));fillList();return;}
         if(id==IdProfile && notification==CBN_SELCHANGE){selectProfile(static_cast<int>(SendMessageW(control(IdProfile),CB_GETCURSEL,0,0)));return;}
-        if(id==IdList && notification==LBN_SELCHANGE){const auto selected=SendMessageW(control(IdList),LB_GETCURSEL,0,0);index=selected>=0 && static_cast<size_t>(selected)<visibleEntries.size()?static_cast<int>(visibleEntries[selected]):-1;loadFields();}
+        if(id==IdList && notification==LBN_SELCHANGE){const auto selected=SendMessageW(control(IdList),LB_GETCURSEL,0,0);index=selected>=0 && static_cast<size_t>(selected)<visibleEntries.size()?static_cast<int>(visibleEntries[selected].entry):-1;loadFields();}
     }
     HWND make(const wchar_t *kind,const wchar_t *caption,int id,DWORD style) {
         HWND c=tool_chrome::addChild(window,GetModuleHandleW(nullptr),kind,caption,style,id);
         SendMessageW(c,WM_SETFONT,reinterpret_cast<WPARAM>(font),TRUE);return c;
+    }
+    void showMarkerTip(HWND list,int row,POINT anchor={}) {
+        if(!markerTip || tipRow==row)return;
+        tipRow=row;
+        TOOLINFOW tool{};
+        tool.cbSize=sizeof(tool);
+        tool.hwnd=list;
+        tool.uId=IdList;
+        if(row>=0) {
+            TRACKMOUSEEVENT leave{sizeof(leave),TME_LEAVE,list,0};
+            TrackMouseEvent(&leave);
+            ClientToScreen(list,&anchor);
+            SendMessageW(markerTip,TTM_TRACKPOSITION,0,MAKELPARAM(anchor.x,anchor.y));
+        }
+        SendMessageW(markerTip,TTM_TRACKACTIVATE,row>=0,reinterpret_cast<LPARAM>(&tool));
+    }
+    static LRESULT CALLBACK markerHover(HWND list,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR data) {
+        auto &view=*reinterpret_cast<Impl*>(data);
+        switch(msg) {
+        case WM_MOUSEMOVE: {
+            const POINT point{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};
+            const auto hit=SendMessageW(list,LB_ITEMFROMPOINT,0,lp);
+            const size_t row=LOWORD(hit);
+            RECT bounds{};
+            if(!HIWORD(hit) && row<view.visibleEntries.size() && view.visibleEntries[row].marker==Marker::Pending &&
+               SendMessageW(list,LB_GETITEMRECT,row,reinterpret_cast<LPARAM>(&bounds))!=LB_ERR) {
+                bounds.right=bounds.left+scaled(list,38);
+                bounds.left+=scaled(list,6);
+                if(PtInRect(&bounds,point)) {
+                    view.showMarkerTip(list,static_cast<int>(row),{bounds.right,bounds.top});
+                    break;
+                }
+            }
+            view.showMarkerTip(list,-1);
+            break;
+        }
+        case WM_MOUSELEAVE: case WM_MOUSEWHEEL: case WM_VSCROLL: case WM_KEYDOWN: case WM_CHAR:
+        case WM_LBUTTONDOWN: case WM_SHOWWINDOW: case WM_SIZE: case LB_SETTOPINDEX: case LB_RESETCONTENT:
+            view.showMarkerTip(list,-1);
+            break;
+        case WM_NCDESTROY:
+            RemoveWindowSubclass(list,markerHover,id);
+            break;
+        }
+        return DefSubclassProc(list,msg,wp,lp);
+    }
+    void createMarkerTip() {
+        const auto list=control(IdList);
+        markerTip=CreateWindowExW(WS_EX_TOPMOST|WS_EX_NOACTIVATE,TOOLTIPS_CLASSW,nullptr,
+            WS_POPUP|TTS_ALWAYSTIP|TTS_NOPREFIX,CW_USEDEFAULT,CW_USEDEFAULT,CW_USEDEFAULT,CW_USEDEFAULT,
+            window,nullptr,GetModuleHandleW(nullptr),nullptr);
+        if(!markerTip)return;
+        TOOLINFOW tool{};
+        tool.cbSize=sizeof(tool);
+        tool.hwnd=list;
+        tool.uId=IdList;
+        tool.uFlags=TTF_TRACK|TTF_ABSOLUTE;
+        tool.lpszText=const_cast<wchar_t*>(pendingText);
+        if(SendMessageW(markerTip,TTM_ADDTOOLW,0,reinterpret_cast<LPARAM>(&tool)))
+            SetWindowSubclass(list,markerHover,IdList,reinterpret_cast<DWORD_PTR>(this));
     }
     void create() {
         font=ui_style::createPixelFont(-scaled(window,ui_style::font::bodyPixels), FW_NORMAL, ui_style::font::bodyFace);
@@ -782,6 +855,7 @@ struct View::Impl {
         SendMessageW(control(IdFilter),CB_SETCURSEL,0,0);
         dialog_chrome::watchButtons(window);
         refreshTheme();
+        createMarkerTip();
         refreshError=initialError;
         status(initialError.empty()?L"Loading achievements...":initialError);
     }
@@ -927,8 +1001,8 @@ struct View::Impl {
                 heading=L"No earned achievements yet";
                 information=L"No earned achievements are recorded for this player and game. Choose All achievements to browse, or refresh after playing.";
             } else if(filter==2) {
-                heading=L"No unearned achievements";
-                information=L"All achievements in this catalogue are recorded as earned. Choose All achievements to browse.";
+                heading=L"No remaining achievements";
+                information=L"Choose All achievements to browse the full catalogue.";
             } else {
                 heading=L"Choose an achievement";
                 information=L"Select an achievement from the list to see its details.";
@@ -994,14 +1068,24 @@ struct View::Impl {
         const auto rowColor=selected ? tool_theme::blendColor(palette.panel,palette.accent,1,6) : palette.panel;
         const auto fill=CreateSolidBrush(rowColor);
         FillRect(item->hDC,&item->rcItem,fill);DeleteObject(fill);
-        const auto &entry=entries()[visibleEntries[item->itemID]];
-        const bool completed=earned(entry);
+        const auto &row=visibleEntries[item->itemID];
+        const bool completed=row.marker==Marker::Earned;
         const int cx=item->rcItem.left+scaled(window,22),cy=(item->rcItem.top+item->rcItem.bottom)/2,radius=scaled(window,7);
         const auto indicatorPen=CreatePen(PS_SOLID,std::max(1,scaled(window,2)),completed?palette.accent:palette.muted);
         const auto previousPen=SelectObject(item->hDC,indicatorPen);
         const auto indicatorBrush=CreateSolidBrush(palette.accent);
         const auto previousBrush=SelectObject(item->hDC,completed?indicatorBrush:GetStockObject(HOLLOW_BRUSH));
-        if(completed || tracked(entry))Ellipse(item->hDC,cx-radius,cy-radius,cx+radius,cy+radius);
+        if(row.marker==Marker::Pending) {
+            const int half=scaled(window,5),cap=scaled(window,6),neck=scaled(window,4);
+            const POINT glass[]={{cx-half,cy-radius},{cx-half,cy-neck},{cx+half,cy+neck},{cx+half,cy+radius},
+                                 {cx-half,cy+radius},{cx-half,cy+neck},{cx+half,cy-neck},{cx+half,cy-radius}};
+            Polyline(item->hDC,glass,8);
+            for(int y:{cy-radius,cy+radius}) {
+                MoveToEx(item->hDC,cx-cap,y,nullptr);
+                LineTo(item->hDC,cx+cap,y);
+            }
+        }
+        else if(completed || progressLoaded)Ellipse(item->hDC,cx-radius,cy-radius,cx+radius,cy+radius);
         else {MoveToEx(item->hDC,cx-scaled(window,4),cy,nullptr);LineTo(item->hDC,cx+scaled(window,4),cy);}
         if(completed){
             const auto checkPen=CreatePen(PS_SOLID,std::max(1,scaled(window,2)),palette.background);
@@ -1013,14 +1097,8 @@ struct View::Impl {
         RECT textRect=item->rcItem;textRect.left+=scaled(window,42);textRect.right-=scaled(window,10)+themed_list_box::contentInset(item->hwndItem);
         SetBkMode(item->hDC,TRANSPARENT);SetTextColor(item->hDC,palette.text);
         auto old=SelectObject(item->hDC,font);
-        const auto length=SendMessageW(item->hwndItem,LB_GETTEXTLEN,item->itemID,0);
-        if(length!=LB_ERR) {
-            std::wstring title(static_cast<size_t>(length)+1,L'\0');
-            SendMessageW(item->hwndItem,LB_GETTEXT,item->itemID,reinterpret_cast<LPARAM>(title.data()));
-            ui_style::drawLabel(item->hDC, textRect, GetDpiForWindow(window), title.c_str(),
-                                rowColor, palette.text,
-                                ui_style::surface_style::secondary);
-        }
+        ui_style::drawLabel(item->hDC,textRect,GetDpiForWindow(window),row.title,
+                            rowColor,palette.text,ui_style::surface_style::secondary);
         if(selected) {
             RECT mark=item->rcItem;mark.right=mark.left+scaled(window,3);
             InflateRect(&mark,0,-scaled(window,5));
@@ -1072,19 +1150,19 @@ struct View::Impl {
                                 ui_style::surface_style::launchpad::heading,true);
             SelectObject(dc,font);
             if (!refreshWork.busy() && !entries().empty() && refreshError.empty()) {
-                const auto count=std::count_if(entries().begin(),entries().end(),[&](const auto &entry){return earned(entry);});
                 RECT summary = achievementTitle;
                 summary.left = title.right + px(8);
-                const auto total = std::to_wstring(entries().size());
-                const auto label = progressLoaded ? std::to_wstring(count) + L" of " + total + L" earned" : total + L" total";
+                const bool showProgress = progressLoaded && availableCount>0;
+                const auto label = showProgress ? std::to_wstring(earnedCount) + L" of " + std::to_wstring(availableCount) + L" earned"
+                                                : std::to_wstring(entries().size()) + L" total";
                 ui_style::drawLabel(dc,summary,dpi,label,palette.background,palette.muted,ui_style::surface_style::secondary);
-                if (progressLoaded && summary.right-summary.left >= px(260)) {
+                if (showProgress && summary.right-summary.left >= px(260)) {
                     RECT bar{summary.left+px(168),summary.top+px(16),
                              std::min(summary.right,summary.left+px(368)),summary.top+px(21)};
                     const auto previous = SetDCBrushColor(dc,palette.edge);
                     const auto brush = static_cast<HBRUSH>(GetStockObject(DC_BRUSH));
                     FillRect(dc,&bar,brush);
-                    bar.right = bar.left + MulDiv(bar.right-bar.left,static_cast<int>(count),static_cast<int>(entries().size()));
+                    bar.right = bar.left + MulDiv(bar.right-bar.left,earnedCount,availableCount);
                     SetDCBrushColor(dc,palette.accent);
                     FillRect(dc,&bar,brush);
                     SetDCBrushColor(dc,previous);
@@ -1102,12 +1180,15 @@ struct View::Impl {
                 const auto &entry=entries()[index];
                 const auto heading=wide(achievementDisplayText(text(entry,"title")));
                 const auto description=wide(achievementDisplayText(text(entry,"description")));
-                auto label=progressLoaded ? awardStatus(entry) : std::wstring();
+                const auto marker=markerFor(entry);
+                std::wstring label;
+                if(marker==Marker::Earned)label=L"Earned";
+                else if(progressLoaded && marker==Marker::Available)label=L"Not earned yet";
                 if(const auto *points=entry.find("points")){
                     if(!label.empty()) label+=L"  ·  ";
                     label+=wide(points->numberToken())+L" points";
                 }
-                const auto award=awards.find(text(entry,"achievement_key"));
+                const auto award=awards.find(text(entry,"key"));
                 if(award!=awards.end() && award->second.earned) {
                     const auto date=recordedTimeText(award->second.earnedUnix);
                     if(!date.empty())label+=L"\n"+date;
@@ -1141,7 +1222,7 @@ struct View::Impl {
                     DrawTextW(dc,value.c_str(),-1,&bounds,DT_CENTER|DT_WORDBREAK|DT_NOPREFIX);y+=height+gap;
                 };
                 draw(heading,headingFont,palette.text,headingHeight);
-                draw(label,font,earned(entry)?palette.accent:palette.muted,labelHeight);
+                draw(label,font,marker==Marker::Earned?palette.accent:palette.muted,labelHeight);
                 draw(description,font,palette.text,descriptionHeight);
                 RestoreDC(dc,saved);
             }

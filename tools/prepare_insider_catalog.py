@@ -9,6 +9,16 @@ import re
 from urllib.parse import unquote
 
 
+# These exports use the artwork code in place of the cabinet's profile
+# family. Only the bundled catalogue changes names. Keep the original badge
+# keys so explicit downloads and existing local images are still found.
+PROFILE_FAMILIES = {
+    "JPP": "JURASSIC_PARK_THE_PIN",
+    "MET": "METALLICA_REMASTERED",
+    "SWH": "STAR_WARS_ELG",
+}
+
+
 def checked(value, pattern, subject):
     if not isinstance(value, str) or not re.fullmatch(pattern, value):
         raise ValueError(f"Invalid {subject}")
@@ -70,6 +80,16 @@ def write(path, text):
 def prepare(catalog: Path, defaults: Path, out: Path):
     data = json.loads(catalog.read_text(encoding="utf-8"), object_pairs_hook=unique)
     validate(data)
+    aliases = {}
+    families = {game["game_id"] for game in data["games"]}
+    for game in data["games"]:
+        source = game["game_id"]
+        if source in PROFILE_FAMILIES:
+            family = PROFILE_FAMILIES[source]
+            if game["stern_game_code"] != source or family in families:
+                raise ValueError(f"Ambiguous achievement family for {source}")
+            aliases[family] = source
+            game["game_id"] = family
     out.mkdir(exist_ok=True, parents=True)
     seed_rows = []
     resources = ["#include <windows.h>"]
@@ -95,6 +115,11 @@ def prepare(catalog: Path, defaults: Path, out: Path):
     write(out / "AchievementSeeds.rc", "\n".join(resources) + "\n")
     write(out / "AchievementSeeds.h", "\n".join([
         "#pragma once",
+        "#include <string>",
+        "inline std::string achievementBadgeFamily(const std::string &family) {",
+        *(f'    if (family == "{family}") return "{code}";' for family, code in sorted(aliases.items())),
+        "    return family;",
+        "}",
         "struct AchievementSeedResource { const wchar_t *path; const wchar_t *id; };",
         "inline constexpr AchievementSeedResource kAchievementSeeds[] = {", *seed_rows, "};",
         "inline constexpr const wchar_t *kAchievementDefaultBadges[] = {", *badge_rows, "};",

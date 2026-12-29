@@ -22,7 +22,8 @@ struct Prompt {
     HWND window=nullptr;
     const SetupNotice *setup=nullptr;
     const wchar_t *checkbox=nullptr;
-    bool checked=false;
+    const wchar_t *accept=L"OK";
+    OptionalChoice choice=OptionalChoice::Cancelled;
     std::wstring title,message;
     std::array<Button,3> buttons{};
     int count=0,primary=0,cancel=0,result=0,hover=0;
@@ -32,13 +33,25 @@ struct Prompt {
     style::Colors colors=style::colors(theme);
     ui_style::DcRenderer renderer;
     HBRUSH well=nullptr;
-    ~Prompt(){if(well)DeleteObject(well);}
+    HFONT introFont=nullptr;
+    ~Prompt(){
+        if(introFont)DeleteObject(introFont);
+        if(well)DeleteObject(well);
+    }
+    void applyIntroFont() {
+        if(!checkbox)return;
+        const auto next=ui_style::createPointFont(dpi_scaling::forWindow(window),ui_style::font::bodyPoints);
+        if(!next)return;
+        SendMessageW(child(Body),WM_SETFONT,reinterpret_cast<WPARAM>(next),FALSE);
+        if(introFont)DeleteObject(introFont);
+        introFont=next;
+    }
     bool configure(UINT flags) {
         if(flags & ~(MB_TYPEMASK|MB_ICONMASK|MB_DEFMASK))return false;
         icon=flags&MB_ICONMASK;
         auto add=[&](int id,const wchar_t *label){buttons[count++]={id,label};};
         switch(flags&MB_TYPEMASK) {
-        case MB_OK:add(IDOK,L"OK");cancel=IDOK;break;
+        case MB_OK:add(IDOK,accept);cancel=IDOK;break;
         case MB_OKCANCEL:add(IDOK,L"OK");cancel=IDCANCEL;break;
         case MB_RETRYCANCEL:add(IDRETRY,L"&Retry");cancel=IDCANCEL;break;
         case MB_YESNO:case MB_YESNOCANCEL:
@@ -99,6 +112,7 @@ struct Prompt {
         };
         if(!well||!add(Body,message.c_str(),ES_MULTILINE|ES_READONLY|ES_AUTOVSCROLL|WS_TABSTOP))return false;
         if(checkbox) {
+            applyIntroFont();
             if(!add(Remember,checkbox,WS_TABSTOP|BS_AUTOCHECKBOX))return false;
             auto footer=theme;
             footer.background=colors.bottom;
@@ -130,7 +144,7 @@ struct Prompt {
         const float w=r.right/scale,h=r.bottom/scale;
         renderer.draw(dc,r,scale,scale,[&](auto &target, auto &write) {
             ui_style::Surface2D surface(target, write);
-            painting::frame(surface, colors, w, h, title, icon, cancel != 0, setup);
+            painting::frame(surface, colors, w, h, title, icon, cancel != 0, setup, checkbox != nullptr);
         });
     }
     void button(const DRAWITEMSTRUCT &item) {
@@ -157,7 +171,8 @@ struct Prompt {
         }
         if(!p)return DefWindowProcW(w,msg,wp,lp);
         LRESULT reply=0;
-        if(p->setup && msg==WM_NCHITTEST)return chrome::hitTest(w,lp,&Cross,1,{false,ui_style::setup::headerHeight});
+        if(msg==WM_NCHITTEST && (p->setup || p->checkbox))
+            return chrome::hitTest(w,lp,&Cross,1,{false,p->setup ? ui_style::setup::headerHeight : 62});
         if(owned_dialog::handleFrame(w,msg,wp,lp,chrome::scaled(w,62),&reply))return reply;
         switch(msg) {
         case WM_CREATE:if(!p->create())return -1;p->layout();return 0;
@@ -165,6 +180,7 @@ struct Prompt {
         case WM_DPICHANGED:{
             const auto &r=*reinterpret_cast<RECT*>(lp);
             chrome::refreshChildFonts(w);
+            p->applyIntroFont();
             SetWindowPos(w,nullptr,r.left,r.top,r.right-r.left,r.bottom-r.top,SWP_NOZORDER);
             return 0;
         }
@@ -175,9 +191,12 @@ struct Prompt {
             return MAKELRESULT(p->primary,DC_HASDEFID);
         }
         case WM_COMMAND:case WM_CLOSE:{
+            if(p->checkbox && msg==WM_COMMAND && HIWORD(wp)!=BN_CLICKED)return 0;
             int id=msg==WM_CLOSE?IDCANCEL:LOWORD(wp);
+            // Capture only explicit confirmation, before the OK-only close mapping.
             if(p->checkbox && id==IDOK)
-                p->checked=SendMessageW(p->child(Remember),BM_GETCHECK,0,0)==BST_CHECKED;
+                p->choice=SendMessageW(p->child(Remember),BM_GETCHECK,0,0)==BST_CHECKED
+                    ? OptionalChoice::Checked : OptionalChoice::Unchecked;
             if(id==IDCANCEL||id==Cross)id=p->cancel;
             for(int i=0;i<p->count;++i)if(id==p->buttons[i].id){
                 p->result=id;DestroyWindow(w);break;
@@ -211,7 +230,7 @@ struct Prompt {
         width=std::min(setup?640:message.size()>300?650:560,MulDiv(m.rcWork.right-m.rcWork.left-12,96,dpi));
         const int minimum=setup?256:220;
         if(maxH<minimum||width<(setup||checkbox?380:310))return nullptr;
-        if(setup)height=minimum;
+        if(setup || checkbox)height=minimum;
         HWND w=chrome::createOwnedWindow(cls.hInstance,owner,ClassName,title.c_str(),width,height,this,chrome::OwnedWindowKind::Dialog);
         if(!w)return nullptr;
         const auto body=child(Body);
@@ -231,26 +250,26 @@ struct Prompt {
     }
 };
 
-int present(HWND owner,const wchar_t *text,const wchar_t *title,UINT flags,const SetupNotice *setup,
-            const wchar_t *checkbox=nullptr,bool *checked=nullptr) {
-    Prompt prompt;
-    prompt.checkbox=checkbox;
-    if ((flags&MB_TYPEMASK)==MB_OK || (flags&MB_TYPEMASK)==MB_YESNO) prompt.setup=setup;
+bool presentThemed(Prompt &prompt,HWND owner,const wchar_t *text,const wchar_t *title,UINT flags) {
     HIGHCONTRASTW contrast{sizeof(contrast),0,nullptr};
     if(!prompt.configure(flags) ||
        (owner && GetWindowThreadProcessId(owner,nullptr)!=GetCurrentThreadId()) ||
        (SystemParametersInfoW(SPI_GETHIGHCONTRAST,sizeof(contrast),&contrast,0)&&(contrast.dwFlags&HCF_HIGHCONTRASTON)) ||
        !prompt.renderer.ready())
-        return MessageBoxW(owner,text,title,flags);
+        return false;
     prompt.title=title?title:L"Kiki Gadget";prompt.message=text?text:L"";
     const auto window=prompt.open(owner);
-    if(window) {
-        MessageBeep(prompt.icon);
-        owned_dialog::runLoop(owner,window,prompt.child(prompt.primary));
-        if(IsWindow(window))DestroyWindow(window);
-        if(checked)*checked=prompt.checked;
-    }
-    return window?prompt.result:MessageBoxW(owner,text,title,flags);
+    if(!window)return false;
+    if(!prompt.checkbox)MessageBeep(prompt.icon);
+    owned_dialog::runLoop(owner,window,prompt.child(prompt.primary));
+    if(IsWindow(window))DestroyWindow(window);
+    return true;
+}
+
+int present(HWND owner,const wchar_t *text,const wchar_t *title,UINT flags,const SetupNotice *setup) {
+    Prompt prompt;
+    if ((flags&MB_TYPEMASK)==MB_OK || (flags&MB_TYPEMASK)==MB_YESNO) prompt.setup=setup;
+    return presentThemed(prompt,owner,text,title,flags) ? prompt.result : MessageBoxW(owner,text,title,flags);
 }
 } // namespace
 
@@ -258,10 +277,30 @@ int show(HWND owner,const wchar_t *text,const wchar_t *title,UINT flags) {
     return present(owner,text,title,flags,nullptr);
 }
 
-bool showOptional(HWND owner,const wchar_t *text,const wchar_t *title,const wchar_t *checkbox) {
-    bool checked=false;
-    present(owner,text,title,MB_OK|MB_ICONINFORMATION,nullptr,checkbox,&checked);
-    return checked;
+OptionalChoice showOptional(HWND owner,const wchar_t *text,const wchar_t *title,
+                            const wchar_t *checkbox,const wchar_t *action) {
+    Prompt prompt;
+    prompt.checkbox=checkbox;
+    prompt.accept=action;
+    if(presentThemed(prompt,owner,text,title,MB_OK|MB_ICONINFORMATION))return prompt.choice;
+
+    // Retain the checkbox in high contrast and when the renderer is unavailable.
+    TASKDIALOGCONFIG dialog{};
+    dialog.cbSize=sizeof(dialog);
+    dialog.hwndParent=owner;
+    dialog.dwFlags=TDF_POSITION_RELATIVE_TO_WINDOW|TDF_ALLOW_DIALOG_CANCELLATION;
+    dialog.pszWindowTitle=L"Kiki Gadget";
+    dialog.pszMainInstruction=title;
+    dialog.pszContent=text;
+    dialog.pszVerificationText=checkbox;
+    const TASKDIALOG_BUTTON button{IDOK,action};
+    dialog.cButtons=1;
+    dialog.pButtons=&button;
+    BOOL checked=FALSE;
+    int clicked=0;
+    if(FAILED(TaskDialogIndirect(&dialog,&clicked,nullptr,&checked)) || clicked!=IDOK)
+        return OptionalChoice::Cancelled;
+    return checked ? OptionalChoice::Checked : OptionalChoice::Unchecked;
 }
 
 int showSetup(HWND owner,const wchar_t *text,const wchar_t *title,UINT flags,const SetupNotice &setup) {

@@ -81,10 +81,10 @@ void handleLaunchpadCommand(AppState *state, int id) {
         namespace notes = native::notifications;
         auto &preferences = state->workbench.notifications;
         if (targetPage == LaunchpadPage::Insider && !preferences.isHidden(notes::insiderKey)) {
-            const bool hide = native::notice::showOptional(window, notes::insiderMessage,
+            const auto choice = native::notice::showOptional(window, notes::insiderMessage,
                 notes::insiderTitle, notes::hideLabel);
             if (!IsWindow(window)) return;
-            if (hide) {
+            if (choice == native::notice::OptionalChoice::Checked) {
                 preferences.hide(notes::insiderKey);
                 std::wstring error;
                 if (!native::workbench::saveSettings(state->paths, state->workbench, &error)) {
