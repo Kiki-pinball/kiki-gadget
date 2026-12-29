@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>What's new in Kiki</title>
+<style>
+:root { color-scheme:dark; /*KIKI_THEME*/ }
+* { box-sizing:border-box }
+html { background:var(--panel); color:var(--text); scrollbar-color:var(--edge) transparent }
+body { margin:0; font:16px/1.5 "Segoe UI",sans-serif; overflow-wrap:anywhere }
+main { max-width:48rem; margin:0 auto; padding:20px 24px 24px; white-space:pre-wrap }
+main.ready { white-space:normal }
+h1,h2,h3,h4,h5,h6 { font-weight:650; letter-spacing:-.02em; margin:24px 0 10px; line-height:1.25 }
+h1 { font-size:1.5rem }
+h2 { font-size:1.25rem; border-inline-start:4px solid var(--accent); padding-inline-start:10px }
+h3,h4,h5,h6 { font-size:1.06rem }
+p,ul,ol,pre,blockquote { margin:0 0 12px }
+ul,ol { padding-inline-start:1.35em }
+li { padding-inline-start:4px; margin:0 0 10px }
+li::marker { color:var(--accent); font-weight:700 }
+li > p:only-child { margin:0 }
+strong { font-weight:650; color:var(--text) }
+em { color:var(--muted) }
+hr { border:0; border-top:1px solid var(--edge); margin:20px 0 }
+pre,code { font:.92em/1.45 Consolas,monospace; background:var(--well); border-radius:5px }
+code { padding:2px 5px }
+pre { padding:12px; white-space:pre-wrap }
+pre code { font-size:1em; padding:0 }
+blockquote { color:var(--muted); padding-inline-start:14px; border-inline-start:3px solid var(--edge) }
+table { border-collapse:collapse; width:100%; margin:12px 0; table-layout:fixed }
+td,th { padding:6px 10px; text-align:left; border:1px solid var(--edge) }
+th { background:var(--well) }
+main > :first-child { margin-top:0 }
+main > :last-child { margin-bottom:0 }
+@media (max-width:460px) { main { padding:14px 15px } }
+</style>
+</head>
+<body>
+<main id="notes"><!--KIKI_NOTES--></main>
+<script>@KIKI_NOTES_MARKED@</script>
+<script>@KIKI_NOTES_RENDERER@</script>
+</body>
+</html>

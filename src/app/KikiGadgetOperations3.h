@@ -81,7 +81,7 @@ bool readSmallUtf8File(const std::wstring &path, std::wstring *text);
 std::wstring installedReleaseNotesPath(const AppState &state);
 LRESULT CALLBACK releaseNotesProcedure(HWND window, UINT message,
                                        WPARAM wParam, LPARAM lParam);
-void showPendingReleaseNotes(AppState *state);
+void showReleaseNotes(AppState *state, bool requested = false);
 bool startPreparedUpdate(AppState *state);
 bool chooseUpdateChoice(HWND owner, UpdateChoice *choice);
 void beginUpdateWork(AppState *state, bool apply,

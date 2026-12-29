@@ -79,6 +79,7 @@ void restoreMainWindowFromTray(AppState *state) {
     ShowWindow(state->window, IsIconic(state->window) ? SW_RESTORE : SW_SHOW);
     const HWND popup = GetLastActivePopup(state->window);
     SetForegroundWindow(popup && IsWindowVisible(popup) ? popup : state->window);
+    PostMessageW(state->window, kShowReleaseNotesMessage, 0, 0);
 }
 
 void showMainWindowTrayMenu(AppState *state) {

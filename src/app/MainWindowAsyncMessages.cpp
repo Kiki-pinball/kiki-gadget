@@ -99,7 +99,7 @@ bool handleMainWindowAsyncMessage(AppState *state, UINT message,
         return true;
     }
     case kShowReleaseNotesMessage:
-        if (state) showPendingReleaseNotes(state);
+        if (state) showReleaseNotes(state);
         return true;
     case kiki::native::workspace::kRomWindowClosedMessage:
         if (state) stopRuntime(state);

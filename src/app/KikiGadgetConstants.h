@@ -9,6 +9,7 @@ enum class UpdateChoice {
     Gadget,
     VpxSupport,
     VisualPinball,
+    ReleaseNotes,
 };
 
 constexpr wchar_t kWindowClass[] = L"KikiGadgetWindow";

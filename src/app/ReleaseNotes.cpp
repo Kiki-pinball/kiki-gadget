@@ -1,5 +1,10 @@
 #include "KikiGadgetOperations.h"
 #include "EditionUpdate.h"
+#include "core/ProductEdition.h"
+#include "modules/updates/release_notes/ReleaseDescriptions.h"
+#include "modules/updates/release_notes/ReleaseNotesModel.h"
+#include "platform/windows/BrowserView.h"
+#include <cstdio>
 #include "UpdatePreviewWindow.h"
 #include "platform/windows/style/Style.h"
 #include "platform/windows/dialogs/DialogText.h"
@@ -53,10 +58,54 @@ namespace {
 namespace tool_chrome = kiki::native::tool_chrome;
 
 constexpr int kReleaseNotesBody = 7201;
-constexpr int kReleaseNotesWidth = 640;
-constexpr int kReleaseNotesHeight = 430;
+constexpr int kReleaseNotesWidth = 700;
+constexpr int kReleaseNotesHeight = 560;
 
-void layoutReleaseNotes(HWND window) {
+std::string noteResource(unsigned id) {
+    const HMODULE app = GetModuleHandleW(nullptr);
+    const auto resource = FindResourceW(app, MAKEINTRESOURCEW(id), MAKEINTRESOURCEW(10));
+    if (!resource) return {};
+    const auto loaded = LoadResource(app, resource);
+    const auto size = SizeofResource(app, resource);
+    const auto *bytes = loaded ? static_cast<const char *>(LockResource(loaded)) : nullptr;
+    return bytes && size ? std::string(bytes, size) : std::string{};
+}
+
+std::string notePalette(const native::tool_theme::Theme &theme) {
+    const auto color = [](COLORREF value) {
+        char out[8]{};
+        std::snprintf(out,sizeof(out),"#%02x%02x%02x",GetRValue(value),GetGValue(value),GetBValue(value));
+        return std::string(out);
+    };
+    return "--panel:" + color(theme.panel) + ";--well:" + color(theme.well) +
+        ";--text:" + color(theme.text) + ";--muted:" + color(theme.muted) +
+        ";--edge:" + color(theme.edge) + ";--accent:" + color(theme.accent) + ";";
+}
+
+struct ReleaseNotesContext {
+    AppState *app = nullptr;
+    std::wstring receiptPath, receipt, markerPath, heading;
+    bool acknowledged = false;
+    tool_chrome::ThemeBrushes brushes;
+    native::browser_view::View browser;
+
+    void remember() const {
+        // The path comes from the installed product and version, never
+        // from a feed or a receipt. Never replace an existing marker.
+        HANDLE file = CreateFileW(markerPath.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr,
+                                  CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
+        else if (GetLastError() != ERROR_FILE_EXISTS) {
+            app->log.write(L"[release-notes] Could not remember the acknowledgment.");
+            return;
+        }
+        std::wstring current;
+        if (!receipt.empty() && readSmallUtf8File(receiptPath, &current) && current == receipt)
+            DeleteFileW(receiptPath.c_str());
+    }
+};
+
+void layoutReleaseNotes(HWND window, ReleaseNotesContext *context) {
     RECT client{}; GetClientRect(window, &client);
     const auto px = [&](int value) { return tool_chrome::scaled(window, value); };
     constexpr int top = native::dialog_chrome::headerHeight + native::ui_style::space::medium;
@@ -64,19 +113,13 @@ void layoutReleaseNotes(HWND window) {
     const int pad = px(native::dialog_chrome::inset);
     const HWND body = GetDlgItem(window, kReleaseNotesBody);
     if (!body) return;
-    MoveWindow(body, pad, px(top), std::max(1L, client.right - 2*pad),
-               std::max(1L, client.bottom - px(top) - px(bottom)), TRUE);
+    const int width = std::max(1L, client.right - 2*pad);
+    const int height = std::max(1L, client.bottom - px(top) - px(bottom));
+    MoveWindow(body, pad, px(top), width, height, TRUE);
+    context->browser.resize({pad, px(top), pad+width, px(top)+height}, GetDpiForWindow(window));
     tool_chrome::roundChildWindow(body, 2 * native::ui_style::surface_style::actionCorner);
     native::dialog_chrome::layoutActions(window, {{IDOK, 130}});
 }
-
-struct ReleaseNotesContext {
-    HWND owner = nullptr;
-    std::wstring receiptPath;
-    bool acknowledged = false;
-    std::wstring heading;
-    tool_chrome::ThemeBrushes brushes;
-};
 
 }  // namespace
 
@@ -97,15 +140,18 @@ LRESULT CALLBACK releaseNotesProcedure(HWND window, UINT message,
     if (native::dialog_chrome::handleFrame(
             window, message, wParam, lParam, context->brushes,
             tool_chrome::HeaderButtons{0, 0, 0, IDOK}, &result)) {
-        if (message == WM_DPICHANGED) layoutReleaseNotes(window);
+        if (message == WM_DPICHANGED) layoutReleaseNotes(window, context);
         return result;
     }
     switch (message) {
         case WM_CREATE:
             tool_chrome::applyFrame(window, context->brushes.theme());
             return 0;
+        case WM_MOVE:
+            context->browser.moved();
+            break;
         case WM_SIZE:
-            layoutReleaseNotes(window);
+            layoutReleaseNotes(window, context);
             return 0;
         case WM_PAINT:
             tool_chrome::paintBuffered(
@@ -117,21 +163,22 @@ LRESULT CALLBACK releaseNotesProcedure(HWND window, UINT message,
                 });
             return 0;
         case WM_COMMAND:
-            if (LOWORD(wParam) == IDOK) {
+            if (LOWORD(wParam) == IDOK || LOWORD(wParam) == IDCANCEL) {
                 context->acknowledged = true;
                 DestroyWindow(window);
                 return 0;
             }
             break;
         case WM_CLOSE:
-            /* The notes are dismissed by acknowledging them. */
+            context->acknowledged = true;
+            DestroyWindow(window);
             return 0;
         case WM_DESTROY:
-            if (context->acknowledged)
-                DeleteFileW(context->receiptPath.c_str());
-            if (context->owner) {
-                EnableWindow(context->owner, TRUE);
-                SetForegroundWindow(context->owner);
+            context->browser.close();
+            if (context->acknowledged) context->remember();
+            if (IsWindow(context->app->window)) {
+                EnableWindow(context->app->window, TRUE);
+                SetForegroundWindow(context->app->window);
             }
             SetWindowLongPtrW(window, GWLP_USERDATA, 0);
             delete context;
@@ -142,44 +189,87 @@ LRESULT CALLBACK releaseNotesProcedure(HWND window, UINT message,
     return DefWindowProcW(window, message, wParam, lParam);
 }
 
-void showPendingReleaseNotes(AppState *state) {
-    const std::wstring path = installedReleaseNotesPath(*state);
+void showReleaseNotes(AppState *state, bool requested) {
+    if (!state || state->closeDeadline || state->startupLoading || state->mainWindowIsInTray ||
+        !IsWindowEnabled(state->window) || !IsWindowVisible(state->window) || IsIconic(state->window)) return;
+    const auto version = versionText();
+    const auto marker = native::joinPath(state->paths.updateDirectory,
+        native::release_notes::markerName(product::edition.wideApplication, version));
+    const bool starting = state->startupAutoStart || !state->startupReplayLog.empty() ||
+        state->guidedSetupActive || state->romStart.busy() || state->runtime->running() ||
+        state->managedVpxProcess || state->vpxLoading || state->vpxLaunchPreparation.busy() ||
+        state->pendingLaunchRecord;
+    if (!native::release_notes::shouldShow(requested, native::regularFile(marker),
+                                           state->setupReady(), starting)) return;
+
+    const auto path = installedReleaseNotesPath(*state);
     std::wstring receipt;
-    if (!readSmallUtf8File(path, &receipt)) return;
-    const size_t split = receipt.find(L'\n');
-    const std::wstring version = split == std::wstring::npos
-        ? versionText() : receipt.substr(0, split);
-    std::wstring notes = split == std::wstring::npos
-        ? receipt : receipt.substr(split + 1);
-    if (notes.empty()) notes = L"This release includes maintenance and compatibility improvements.";
-    notes = kiki::native::dialog_text::forMultilineEdit(notes);
+    readSmallUtf8File(path, &receipt);
+    native::release_descriptions::Description local;
+    std::wstring fallback = L"This release includes maintenance and compatibility improvements.";
+    if (native::release_descriptions::loadEmbedded(
+            native::release_descriptions::Component::Gadget, &local, nullptr))
+        fallback = native::release_descriptions::formatForPrompt(local, version);
+    const auto content = native::release_notes::select(version, native::wide(noteResource(9203)),
+        native::wide(noteResource(9204)), receipt, fallback);
+
     auto *context = new ReleaseNotesContext;
-    context->owner = state->window;
+    context->app = state;
+    context->markerPath = marker;
     context->receiptPath = path;
-    context->heading = L"Kiki " + version + L" is ready";
+    if (content.matchingReceipt) context->receipt = std::move(receipt);
+    context->heading = std::wstring(kProductName) + L" " + version + L" is ready";
     context->brushes.updateDialog(state->workbench.launchpadPalette);
     const HINSTANCE instance = GetModuleHandleW(nullptr);
+    int width = kReleaseNotesWidth, height = kReleaseNotesHeight;
+    MONITORINFO monitor{};
+    monitor.cbSize = sizeof(monitor);
+    if (GetMonitorInfoW(MonitorFromWindow(state->window, MONITOR_DEFAULTTONEAREST), &monitor)) {
+        const auto dpi = native::dpi_scaling::forWindow(state->window);
+        const RECT &area = monitor.rcWork;
+        width = std::min(width, native::dpi_scaling::logical(dpi, area.right-area.left));
+        height = std::min(height, native::dpi_scaling::logical(dpi, area.bottom-area.top));
+    }
     HWND notesWindow = tool_chrome::createOwnedWindow(
         instance, state->window, kReleaseNotesClass, L"What's new in Kiki",
-        kReleaseNotesWidth, kReleaseNotesHeight, context,
+        width, height, context,
         tool_chrome::OwnedWindowKind::Dialog);
     if (!notesWindow) {
         delete context;
         return;
     }
-    tool_chrome::addChild(
+    // Native text remains readable during startup and if WebView2 is absent.
+    const auto notes = native::dialog_text::forMultilineEdit(content.text);
+    HWND body = tool_chrome::addChild(
         notesWindow, instance, L"EDIT", notes.c_str(),
         WS_TABSTOP | WS_VSCROLL | ES_LEFT | ES_MULTILINE | ES_AUTOVSCROLL |
             ES_READONLY,
         kReleaseNotesBody);
     HWND thanks = tool_chrome::addChild(notesWindow, instance, L"BUTTON",
-                                        L"Got it",
-                                        BS_DEFPUSHBUTTON | WS_TABSTOP, IDOK);
+                                        L"Got it", BS_DEFPUSHBUTTON | WS_TABSTOP, IDOK);
+    if (!thanks || !body) {
+        DestroyWindow(notesWindow);
+        return;
+    }
     native::dialog_chrome::watchButtons(notesWindow);
-    layoutReleaseNotes(notesWindow);
+    layoutReleaseNotes(notesWindow, context);
     EnableWindow(state->window, FALSE);
     ShowWindow(notesWindow, SW_SHOW);
     SetFocus(thanks);
+    state->log.write(L"[release-notes] Showing " + version);
+    const auto page = native::release_notes::document(noteResource(9202), native::utf8(content.text),
+                                                       notePalette(context->brushes.theme()));
+    if (page.empty()) return;
+    context->browser.openDocument(notesWindow, state->paths.dataRoot, native::wide(page),
+        [context, body](const std::wstring &status) {
+            if (!status.empty()) context->browser.visible(false);
+            ShowWindow(body, status.empty() ? SW_HIDE : SW_SHOW);
+            if (status.empty()) {
+                context->browser.visible(true);
+                context->app->log.write(L"[release-notes] Markdown document ready.");
+            }
+        });
+    layoutReleaseNotes(notesWindow, context);
 }
 
 bool startPreparedUpdate(AppState *state) {
@@ -257,18 +347,20 @@ bool chooseUpdateChoice(HWND owner, UpdateChoice *choice) {
         {1001, L"kiki-gadget", L"Update Gadget, then continue with its matched plugin/runtime package"},
         {1002, L"Get latest plugin",
          L"Download and install the newest matched Kiki plugin, runtime, graphics sidecars, decoder, and controller files"},
+        {1005, L"What's new in " + std::wstring(kProductName) + L" " + versionText(), L"Read the release notes for this installed version"},
         {1004, L"Visual Pinball",
          L"Check the installed BGFX64 revision and install the newest offered build"},
     };
     const int selected = kiki::native::choice::show(
         owner, L"Check for updates", L"What would you like to update?",
-        L"Choose Get latest plugin to install the current matched plugin and runtime package.\n\nGadget updates separately.\n\nChoose Visual Pinball to check for its latest available build.",
+        L"Choose Get latest plugin to install the current matched plugin and runtime package.\n\nGadget updates separately.\n\nChoose Visual Pinball to check for its latest available build. Open What's new to read the installed notes.",
         choices, 1001,
         dialogTheme(state));
     if (selected == kiki::native::choice::kDismissed)
         return false;
     *choice = selected == 1001 ? UpdateChoice::Gadget :
               selected == 1002 ? UpdateChoice::VpxSupport :
+              selected == 1005 ? UpdateChoice::ReleaseNotes :
                                  UpdateChoice::VisualPinball;
     return true;
 }

@@ -57,12 +57,35 @@ if(NOT KIKI_GADGET_RELEASE_DESCRIPTIONS_GADGET_VERSION STREQUAL
   message(FATAL_ERROR
     "release-notes/latest.json gadget version must match VERSION")
 endif()
-configure_file(../../modules/updates/release_notes/ReleaseDescriptions.rc.in
+# Full carries the release text even when a previous updater supplied only a
+# one-line summary. Optional edition notes are supplied by the composing host.
+set(notes_dir "${KIKI_GADGET_SOURCE_DIR}/modules/updates/release_notes")
+set(notes_page "${CMAKE_CURRENT_BINARY_DIR}/ReleaseNotes.html")
+set(marked_js "${KIKI_GADGET_SOURCE_DIR}/third_party/workshop/marked.js")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  "${marked_js}" "${notes_dir}/ReleaseNotes.js")
+file(READ "${marked_js}" KIKI_NOTES_MARKED)
+file(READ "${notes_dir}/ReleaseNotes.js" KIKI_NOTES_RENDERER)
+configure_file("${notes_dir}/ReleaseNotes.html.in" "${notes_page}" @ONLY)
+
+set(notes_inputs "${KIKI_GADGET_RELEASE_DESCRIPTIONS_RESOURCE}" "${notes_page}")
+set(KIKI_NOTES_RESOURCES "")
+function(kiki_embed_notes id directory)
+  set(path "${directory}/v${KIKI_GADGET_VERSION}.md")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${path}")
+  if(EXISTS "${path}")
+    set(KIKI_NOTES_RESOURCES "${KIKI_NOTES_RESOURCES}${id} RCDATA \"${path}\"\n" PARENT_SCOPE)
+    set(notes_inputs "${notes_inputs};${path}" PARENT_SCOPE)
+  endif()
+endfunction()
+kiki_embed_notes(9203 "${KIKI_GADGET_ROOT}/release-notes")
+if(KIKI_GADGET_EDITION_NOTES_DIR)
+  kiki_embed_notes(9204 "${KIKI_GADGET_EDITION_NOTES_DIR}")
+endif()
+configure_file("${notes_dir}/ReleaseDescriptions.rc.in"
   "${CMAKE_CURRENT_BINARY_DIR}/ReleaseDescriptions.rc" @ONLY)
-set_property(SOURCE
-  "${CMAKE_CURRENT_BINARY_DIR}/ReleaseDescriptions.rc"
-  PROPERTY OBJECT_DEPENDS
-  "${KIKI_GADGET_ROOT}/release-notes/latest.json")
+set_property(SOURCE "${CMAKE_CURRENT_BINARY_DIR}/ReleaseDescriptions.rc"
+  PROPERTY OBJECT_DEPENDS "${notes_inputs}")
 
 # The score model can use the catalogue without optional logos.
 set(KIKI_SCORE_LOGO_DIR "${KIKI_GADGET_SOURCE_DIR}/app/resources/game_logos")

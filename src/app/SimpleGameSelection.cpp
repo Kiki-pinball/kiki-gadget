@@ -207,7 +207,7 @@ void finishStartupLibrary(AppState *state) {
     logStartupStage(state, L"library ready");
     if (!state->startupReplayLog.empty())
         state->workspaceWindows.showLedReplayLog(state->startupReplayLog);
-    PostMessageW(state->window, kShowReleaseNotesMessage, 0, 0);
+    if (!state->startupAutoStart) PostMessageW(state->window, kShowReleaseNotesMessage, 0, 0);
     redrawWindowAndChildren(state->window);
 }
 
@@ -444,6 +444,8 @@ void finishVpxStatusRefresh(AppState *state) {
         if (state->setupReady() && !wasSetupReady) refreshSimpleSelection(state);
         else showLaunchpad(state);
         if (autoStart && state->setupReady()) PostMessageW(state->window, kAutoStartMessage, 0, 0);
+        else if (!wasSetupReady && state->setupReady())
+            PostMessageW(state->window, kShowReleaseNotesMessage, 0, 0);
         InvalidateRect(guided, nullptr, TRUE);
         // A setup-state change also clears any aura around the primary button.
         InvalidateRect(state->window, nullptr, FALSE);

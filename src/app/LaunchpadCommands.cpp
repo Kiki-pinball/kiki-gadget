@@ -13,7 +13,9 @@ void showUpdateTools(AppState *state) {
     HWND window=state->window;
     UpdateChoice choice = UpdateChoice::Gadget;
     if (chooseUpdateChoice(window, &choice) && !state->closeDeadline) {
-        if (choice == UpdateChoice::Gadget) {
+        if (choice == UpdateChoice::ReleaseNotes) {
+            showReleaseNotes(state, true);
+        } else if (choice == UpdateChoice::Gadget) {
             if (state->updateUiState == UpdateUiState::Available) {
                 offerUpdateNow(state);
             } else if (native::pipeline::usePipelineUpdates(state->workbench.updateFeed)) {
@@ -44,6 +46,10 @@ void handleLaunchpadCommand(AppState *state, int id) {
             configureDisplayBinding(state, action);
         else runDisplayBinding(state, action);
     } else if (id == IdSimpleUpdate) {
+        if (GetKeyState(VK_SHIFT) & 0x8000) {
+            showUpdateTools(state);
+            return;
+        }
         // An edition's own update that waits only for its restart is finished
         // here; any other unfinished step goes through the checklist.
         if (edition_update::available()) {
@@ -53,11 +59,7 @@ void handleLaunchpadCommand(AppState *state, int id) {
             else showUpdateChecklist(state);
             return;
         }
-        if (!(GetKeyState(VK_SHIFT) & 0x8000)) {
-            showUpdateChecklist(state);
-            return;
-        }
-        showUpdateTools(state);
+        showUpdateChecklist(state);
     } else if (id == IdSimplePaletteToggle) {
         RECT button{};
         if (!GetWindowRect(GetDlgItem(window, id), &button)) return;

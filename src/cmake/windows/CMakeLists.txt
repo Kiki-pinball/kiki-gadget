@@ -153,6 +153,11 @@ if(BUILD_TESTING)
   target_compile_features(ic_game_reports_test PRIVATE cxx_std_17)
   target_link_options(ic_game_reports_test PRIVATE -static -static-libgcc -static-libstdc++)
   add_test(NAME ic_game_reports COMMAND ic_game_reports_test)
+  add_executable(release_notes_model_test
+    "${KIKI_GADGET_SOURCE_DIR}/modules/updates/release_notes/ReleaseNotesModelTest.cpp")
+  target_compile_features(release_notes_model_test PRIVATE cxx_std_17)
+  target_link_options(release_notes_model_test PRIVATE -static -static-libgcc -static-libstdc++)
+  add_test(NAME release_notes_model COMMAND release_notes_model_test)
   add_executable(playfield_store_test
     "${playfield_store}/PlayfieldBundleStoreTest.cpp"
     "${playfield_store}/PlayfieldBundleStore.cpp"

@@ -161,7 +161,7 @@ void createControls(AppState *state) {
     pageButton(L"Guided Setup", IdSimpleGuidedSetup);
     pageButton(L"Open Library", IdOpenLibrary);
     pageButton(L"⚙", IdSimpleTroubleshooting);
-    SetWindowTextW(iconButton(L"Check for updates. Right-click or Shift-click for more options.",
+    SetWindowTextW(iconButton(L"Check for updates. Right-click or Shift-click for release notes and more options.",
                               IdSimpleUpdate), L"Check for Updates");
     pageButton(L"Kiki Purple", IdSimplePaletteToggle);
     iconButton(L"Toggle display scaling; right-click to configure", IdSimpleDisplayScaling);
