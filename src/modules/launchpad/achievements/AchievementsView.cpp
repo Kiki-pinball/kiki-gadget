@@ -4,6 +4,7 @@
 #include "AchievementsView.h"
 #include "../artwork/InsiderArtworkButton.h"
 #include "../artwork/InsiderArtworkDownload.h"
+#include "../notes/InsiderNotice.h"
 #include "../notes/NotificationPolicy.h"
 #include "modules/workspace/shell/ThemedListBox.h"
 #include "platform/windows/dialogs/OptionalNotice.h"
@@ -371,20 +372,16 @@ struct View::Impl {
     void explain(bool requested = false) {
         if (!IsWindowVisible(window)) return;
         const auto settings = (std::filesystem::path(artworkRoot) / L"config" / L"ic-help.ini").wstring();
-        // The dashboard's About Kiki IC button always describes the service.
-        // Automatic introductions still belong to the active mode.
-        const bool aboutService = online || (requested && dashboardView.ready);
+        // About explains both ways to play, even when the cabinet is offline.
+        const bool aboutService = online || requested;
         const auto key = aboutService ? L"KikiIC" : L"LocalPlayers";
         if (!requested && !artworkRoot.empty() && GetPrivateProfileIntW(L"Dismissed",key,0,settings.c_str())) return;
-        const auto message = aboutService ?
-            L"This tab is for Kiki's Insider Connected service, located at ic.kiki-pinball.com. It's opt-in.\r\n\r\n"
-            L"If you want to participate, first create your profile on the website, then sync it with Gadget "
-            L"or within the plugin itself." :
+        const auto message = aboutService ? notifications::insiderMessage :
             L"Local scores and achievements stay on this computer. Local Players mode pauses Kiki IC communication, "
             L"even on a paired cabinet. You can play without logging in.\r\n\r\n"
             L"Connect a profile to track online results with Kiki IC. Local records always stay separate.";
         const auto choice = notice::showOptional(GetAncestor(window, GA_ROOT), message,
-            aboutService ? L"Kiki IC" : L"Local players", notifications::hideLabel, L"Got it");
+            aboutService ? notifications::insiderTitle : L"Local players", notifications::hideLabel, L"Got it");
         if (choice != notice::OptionalChoice::Cancelled && !artworkRoot.empty())
             WritePrivateProfileStringW(L"Dismissed", key, choice == notice::OptionalChoice::Checked ? L"1" : L"0",
                                        settings.c_str());
@@ -624,7 +621,8 @@ struct View::Impl {
                     // PROFILE is a local cached read. A paused cabinet never requests synced records.
                     else if (online || dashboardView.pane) requestPair(KIKI_IC_PROFILE,true);
                     else if (history) refreshReports();
-                    if (introducing || changed) explain();
+                    // The tab already handles its introduction and the saved dismissal.
+                    if (changed && !introducing) explain();
                 } else if (pairAction == KIKI_IC_RESULTS) {
                     showReports(*result);
 #ifdef KIKI_IC_ADD_PLAYER
