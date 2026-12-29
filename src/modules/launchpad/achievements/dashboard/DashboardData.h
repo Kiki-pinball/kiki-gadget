@@ -190,8 +190,12 @@ inline std::string resource(const wchar_t *id) {
     return bytes ? std::string(bytes,SizeofResource(instance,resource)) : std::string();
 }
 
-inline std::wstring document() {
+inline std::wstring document(const std::string &theme) {
     auto page = resource(L"KIKI_IC_PAGE");
+    constexpr std::string_view themeMarker = "/* KIKI_THEME */";
+    const auto start = page.find(themeMarker);
+    if (start == std::string::npos) return {};
+    page.replace(start,themeMarker.size(),theme);
     for (const auto &[marker,id] : {std::pair{"/* KIKI_STYLE */",L"KIKI_IC_STYLE"},
                                     std::pair{"/* KIKI_SCRIPT */",L"KIKI_IC_SCRIPT"}}) {
         const auto offset = page.find(marker);

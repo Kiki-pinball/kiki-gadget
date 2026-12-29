@@ -67,7 +67,7 @@ public:
     void refreshPlayers();
     void badgeStatus(const std::string &family, const std::wstring &message, bool running);
     void layout(int x, int y, int width, int height);
-    void setPalette(const Palette &palette);
+    void setPalette(const Palette &palette, COLORREF shellTop);
     HWND window() const;
     bool confirmClose();
     void setContextProvider(std::function<ViewerContext()> provider);

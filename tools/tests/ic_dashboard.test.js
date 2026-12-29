@@ -91,7 +91,7 @@ function panel() {
     querySelector(){return null;},querySelectorAll(){return [];},
     classList:{toggle(){}},showModal(){this.open=true;},close(){this.open=false;}
   });
-  for(const id of ['page','mast','foot','identity','sheet','feedback','approval','sheetError'])elements[id]=item(id);
+  for(const id of ['page','mast','foot','identity','sheet','feedback','approval','sheetError','theme'])elements[id]=item(id);
   const document={
     activeElement:null,querySelectorAll:()=>[],querySelector:()=>null,
     addEventListener:(key,callback)=>{listeners[key]=callback;},
@@ -116,6 +116,28 @@ function panel() {
   receive({type:'data',version:7,players:[player],images:[],...saved});
   return {click,receive,actions,elements,state,timers,listeners};
 }
+
+test('theme changes update the shell gradient without disturbing the current player or dialog',()=>{
+  const {elements,actions,receive,click}=panel();
+  const html=fs.readFileSync(path.join(source,'index.html'),'utf8');
+  const css=fs.readFileSync(path.join(source,'dashboard.css'),'utf8');
+  assert.match(html,/<style id="theme">\/\* KIKI_THEME \*\/<\/style>/);
+  assert.match(css,/linear-gradient\(var\(--start\),var\(--end\)\) fixed/);
+  assert.doesNotMatch(css,/body\s*\{[^}]*background:/);
+  click('achievements');
+  click('game:SAMPLE');
+  elements.sheet.showModal();
+  const page=elements.page.innerHTML, identity=elements.identity.innerHTML, sent=actions.length;
+  for(const color of ['rgb(32,13,23)','rgb(33,19,42)']){
+    const theme=':root{--paper:'+color+';}';
+    receive({type:'theme',css:theme});
+    assert.equal(elements.theme.textContent,theme);
+    assert.equal(elements.page.innerHTML,page);
+    assert.equal(elements.identity.innerHTML,identity);
+    assert.equal(elements.sheet.open,true);
+    assert.equal(actions.length,sent);
+  }
+});
 
 test('trusted bundle starts offline, uses no credentials and renders player names as text',()=>{
   const {elements,actions,receive,state}=panel();

@@ -14,7 +14,7 @@ inline native::ui_style::surface_style::Colors launchpadColors(const AppState *s
 
 inline void applyLibraryPalette(AppState *state) {
     const auto c = launchpadColors(state);
-    state->achievements.setPalette({c.bottom, c.group, c.line, c.accent, c.text, c.muted});
+    state->achievements.setPalette({c.bottom, c.group, c.line, c.accent, c.text, c.muted}, c.top);
     state->notifications.setPalette(state->workbench.launchpadPalette);
 }
 

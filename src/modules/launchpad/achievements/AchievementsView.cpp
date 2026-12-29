@@ -1583,6 +1583,7 @@ LRESULT CALLBACK procedure(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
             return 0;
         }
         break;
+    case WM_MOVE:c->dashboardView.updateTheme();break;
     case WM_SIZE:c->layout();return 0;
     case WM_DPICHANGED_AFTERPARENT:c->refreshDpi();return 0;
     case WM_COMMAND:c->command(LOWORD(wp),HIWORD(wp));return 0;
@@ -1710,7 +1711,11 @@ void View::badgeStatus(const std::string &family, const std::wstring &message, b
     if (impl_->window) impl_->updatePresentation();
 }
 void View::layout(int x,int y,int w,int h){if(impl_->window)MoveWindow(impl_->window,x,y,std::max(1,w),std::max(1,h),TRUE);}
-void View::setPalette(const Palette &p){impl_->palette=p;impl_->refreshTheme();}
+void View::setPalette(const Palette &p, COLORREF shellTop) {
+    impl_->palette=p;
+    impl_->dashboardView.setPalette(p,shellTop);
+    impl_->refreshTheme();
+}
 HWND View::window()const{return impl_->window;}
 bool View::confirmClose(){return true;}
 void View::followSelectedGame() {

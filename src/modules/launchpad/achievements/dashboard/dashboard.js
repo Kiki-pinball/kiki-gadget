@@ -665,6 +665,10 @@ function startDashboard(host) {
   function receive({data:message}) {
     if(!message)return;
     switch(message.type){
+      case 'theme':
+        // Keep the active dialog, selection, scroll position and key capture intact.
+        el('theme').textContent=message.css;
+        return;
       case 'catalog':catalog=message.games;break;
       case 'data':
         if(message.version!==state.version)return;

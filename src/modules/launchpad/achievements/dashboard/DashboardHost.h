@@ -1,5 +1,6 @@
 #pragma once
 #include "DashboardKeys.h"
+#include "DashboardTheme.h"
 #include "core/AsyncSnapshot.h"
 #include "platform/windows/BrowserView.h"
 #include <deque>
@@ -27,12 +28,34 @@ struct Panel {
     uint64_t sequence=0;
     uint32_t queuedPair=0, afterMode=0;
 
+    Palette palette;
+    COLORREF shellTop=palette.background;
+    std::string theme;
+
+    void setPalette(const Palette &colors,COLORREF top) {
+        palette=colors;
+        shellTop=top;
+        updateTheme();
+    }
+    void updateTheme(bool force=false) {
+        if (!window) return;
+        RECT area{},shell{};
+        const auto parent=GetParent(window);
+        GetClientRect(parent,&shell);
+        GetClientRect(window,&area);
+        MapWindowPoints(window,parent,reinterpret_cast<POINT *>(&area),2);
+        auto css=themeStyle(palette,shellTop,area.top,area.bottom,shell.bottom);
+        if (!force && css==theme) return;
+        theme=std::move(css);
+        if (ready) send({{"type",str("theme")},{"css",str(theme)}});
+    }
     void start(HWND parent,const std::wstring &dataRoot) {
         if (attempted) return;
         attempted=true;
-        auto page=document();
-        if (page.empty()) return;
         window=parent;
+        updateTheme();
+        auto page=document(theme);
+        if (page.empty()) return;
         pane=CreateWindowExW(WS_EX_CONTROLPARENT,L"STATIC",L"",WS_CHILD|WS_CLIPCHILDREN|WS_CLIPSIBLINGS,
                              0,0,1,1,parent,nullptr,GetModuleHandleW(nullptr),nullptr);
         if (!pane) return;
@@ -52,6 +75,7 @@ struct Panel {
     }
     void layout() {
         if (!pane) return;
+        updateTheme();
         RECT area{};
         GetClientRect(window,&area);
         SetWindowPos(pane,HWND_TOP,0,0,std::max<LONG>(1,area.right),std::max<LONG>(1,area.bottom),SWP_NOACTIVATE);
@@ -62,6 +86,7 @@ struct Panel {
         if (!pane) return;
         KillTimer(window,startTimer);
         ready=true;
+        updateTheme(true); // The host may have resized or changed theme during startup.
         lastState.clear();
         lastData.clear();
         layout();
