@@ -1,6 +1,5 @@
 #include "KikiGadgetOperations.h"
 #include "vps/VpsFeedbackDialog.h"
-#include "modules/vpx/setup/PinFusionSupport.h"
 
 #include "../modules/launchpad/backglass/BackglassWindow.h"
 #include "../modules/launchpad/backglass/TopperInstall.h"
@@ -17,12 +16,6 @@ void showSelectedGameTopper(AppState *state) {
     if (!state) return;
     const auto *table = selectedSimpleTable(state);
     if (!table) return;
-    if (table->integration == TableIntegration::PinFusion &&
-        !kiki::native::pinfusion::topperRendererAvailable(state->setupSelections.selectedVpxExecutable,
-            kiki::native::managed_vpx::existingTableSidecar(selectedTableFile(state, *table)), vpxSettingsIniPath(state)))
-        kiki::native::notice::show(state->window,
-            L"You can download topper media now. To display it, install and enable the Kiki VPX plugin in this VPX installation. Pin-Fusion still runs the game.",
-            L"Topper playback needs its renderer", MB_OK | MB_ICONINFORMATION);
     refreshSelectedTopperState(state);
     kiki::native::backglass::BackglassContext context;
     context.sharedAccess = state->sharedAccess;

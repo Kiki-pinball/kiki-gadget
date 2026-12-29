@@ -211,7 +211,6 @@ RomDetail romDetail(AppState *state, const kiki::native::TableEntry *table,
         if (root.empty()) return {L"Not selected", true};
         return {fullPath ? root : kiki::launchpad::dashboard::selectedPathName(root), false};
     }
-    if (table->integration == TableIntegration::PinFusion) return {L"Managed by Pin-Fusion Companion", false};
     switch (table->pinMameRom.requirement) {
     case RomRequirement::Required: {
         return {kiki::native::wide(table->pinMameRom.name) + L".zip", false};

@@ -94,7 +94,6 @@ set(KIKI_APPLICATION_SHELL_SOURCES
   ../../app/DisplayCommands.cpp
   ../../app/GameResources.cpp
   ../../app/BackglassCommands.cpp
-  ../../app/PinFusionCommands.cpp
   ../../app/TopperCommands.cpp
   ../../app/TopperWindowContext.cpp
   ../../app/DriveTablesCommands.cpp

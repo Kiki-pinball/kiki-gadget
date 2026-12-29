@@ -1,11 +1,18 @@
 #pragma once
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace kiki::native::table_script {
 
-enum class Integration { Unknown, Kiki, Vpx, PinFusion };
+enum class Integration { Unknown, Kiki, Vpx };
+
+// Ignore obsolete controller names so the next inspection can classify the
+// table normally. A recorded "unknown" is a valid inspection result.
+inline constexpr bool knownDetection(std::wstring_view name) {
+    return name == L"kiki" || name == L"vpx" || name == L"unknown";
+}
 
 // Inspect code without executing VBScript. A dynamic Kiki profile still uses
 // Kiki; unrelated strings, comments and files beside a table are not evidence.
@@ -27,7 +34,7 @@ const wchar_t *integrationLabel(Integration integration, RomRequirement requirem
 
 inline bool showIntegrationBadges(const std::vector<Integration> &integrations) {
     for (const auto integration : integrations)
-        if (integration == Integration::Vpx || integration == Integration::PinFusion) return true;
+        if (integration == Integration::Vpx) return true;
     return false;
 }
 

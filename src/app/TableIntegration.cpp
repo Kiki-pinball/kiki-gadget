@@ -25,8 +25,6 @@ const wchar_t *inspectionDetail(TableIntegration integration) {
     switch (integration) {
         case TableIntegration::Kiki:
             return L"The active table script loads Kiki.";
-        case TableIntegration::PinFusion:
-            return L"The active table script loads Pin-Fusion. Its installed plugin and Companion manage game files.";
         case TableIntegration::Vpx:
             return L"The active table script does not load Kiki. VPX manages this table's controllers and ROMs.";
         case TableIntegration::Unknown:
@@ -37,14 +35,12 @@ const wchar_t *inspectionDetail(TableIntegration integration) {
 
 std::wstring integrationName(TableIntegration integration) {
     return integration == TableIntegration::Kiki ? L"kiki"
-         : integration == TableIntegration::PinFusion ? L"pinfusion"
          : integration == TableIntegration::Vpx  ? L"vpx"
                                                  : L"unknown";
 }
 
 TableIntegration namedIntegration(const std::wstring &name) {
     return name == L"kiki" ? TableIntegration::Kiki
-         : name == L"pinfusion" ? TableIntegration::PinFusion
          : name == L"vpx"  ? TableIntegration::Vpx
                            : TableIntegration::Unknown;
 }
@@ -144,7 +140,7 @@ static TableIntegrationResults applyKnownIntegrations(AppState *state) {
             // is unresolved. This neither selects nor approves any table.
             const auto *saved = gameSelection(state, table, false);
             const bool hasRoot = (saved && !saved->romRoot.empty()) || table.extractedRomRoots.size() == 1;
-            const bool otherController = saved && !saved->integrationOverride.empty() &&
+            const bool otherController = saved && native::workbench::knownIntegrationOverride(saved->integrationOverride) &&
                 saved->integrationOverride != L"kiki";
             const bool standalone = hasRoot && !otherController;
             table.integration = spike1 ? TableIntegration::Vpx :
@@ -162,7 +158,8 @@ static TableIntegrationResults applyKnownIntegrations(AppState *state) {
             [&](const auto &directory) { return samePath(directory, table.directory); }) ||
             std::any_of(state->installedTablesAwaitingLayout.begin(), state->installedTablesAwaitingLayout.end(),
             [&](const auto &installed) { return samePath(installed, path); });
-        const bool detected = selection && !selection->detectedIntegration.empty() &&
+        const bool detected = selection &&
+            native::table_script::knownDetection(selection->detectedIntegration) &&
             (!requested || selection->detectedIntegrationRevision == L"2") &&
             samePath(selection->detectedFile, path);
         const kiki::native::table_script::PinMameRom detectedRom =
@@ -171,11 +168,7 @@ static TableIntegrationResults applyKnownIntegrations(AppState *state) {
                            kiki::native::utf8(selection->detectedRomName),
                            splitCandidates(selection->detectedRomCandidates)}
                      : kiki::native::table_script::PinMameRom{};
-        if (override == L"pinfusion") {
-            // An explicit controller choice takes precedence over catalog hints and scans.
-            applyDetection(&table, path, TableIntegration::PinFusion, {},
-                           L"Pin-Fusion was chosen manually. Use its Companion to manage game files.");
-        } else if (spike1) {
+        if (spike1) {
             const bool detectedVpx = detected && selection->detectedIntegration == L"vpx";
             applyDetection(&table, path, TableIntegration::Vpx,
                 detectedVpx ? detectedRom : kiki::native::table_script::PinMameRom{},
@@ -406,11 +399,10 @@ void chooseSelectedTableIntegration(AppState *state) {
          {2, L"Kiki table", L"Use Kiki game files and tools"},
          {3, L"Other table", L"Use its existing PinMAME controller or table script"},
          {4, L"PinMAME table", L"Name the VPinMAME ROM set when the script hides it"},
-         {5, L"Scripting", L"Run in VPX without an external ROM, even if the script contains ROM-like identifiers"},
-         {6, L"Pin-Fusion table", L"Use the installed Pin-Fusion plugin and game files"}},
+         {5, L"Scripting", L"Run in VPX without an external ROM, even if the script contains ROM-like identifiers"}},
         override == L"kiki" ? 2 : override == L"vpx" ? 3 : override == L"pinmame" ? 4
-            : override == L"scripted" ? 5 : override == L"pinfusion" ? 6 : 1, dialogTheme(state));
-    if (selected < 1 || selected > 6) return;
+            : override == L"scripted" ? 5 : 1, dialogTheme(state));
+    if (selected < 1 || selected > 5) return;
     std::wstring pinMameRomName;
     if (selected == 4 && !choosePinMameRomName(state, *table, selection, path, &pinMameRomName))
         return;
@@ -418,7 +410,7 @@ void chooseSelectedTableIntegration(AppState *state) {
     const auto previous = *saved;
     saved->integrationOverrideFile = path;
     saved->integrationOverride = selected == 2 ? L"kiki" : selected == 3 ? L"vpx"
-        : selected == 4 ? L"pinmame" : selected == 5 ? L"scripted" : selected == 6 ? L"pinfusion" : L"";
+        : selected == 4 ? L"pinmame" : selected == 5 ? L"scripted" : L"";
     saved->pinMameRomName = pinMameRomName;
     if (selected == 1) {
         // Detect automatically re-reads the script once and saves the result.

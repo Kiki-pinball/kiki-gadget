@@ -65,9 +65,7 @@ LRESULT CALLBACK addGameSourceProcedure(HWND window, UINT message,
             return 0;
         case WM_COMMAND: {
             const int id = LOWORD(wParam);
-            if (id == kAddArchive || id == kAddExtraction ||
-                id == kAddExistingTable || id == kAddGameDownload || id == kAddSearchVps ||
-                id == kAddTableSync || id == IDCANCEL) {
+            if (add_game_sources::isChoice(id)) {
                 if (context) context->result = id;
                 DestroyWindow(window);
                 return 0;

@@ -8,7 +8,6 @@
 
 namespace kiki::native::table_script {
 const wchar_t *integrationLabel(Integration integration, RomRequirement requirement) {
-    if (integration == Integration::PinFusion) return L"Pin-Fusion";
     if (integration == Integration::Kiki) return L"Kiki";
     if (integration == Integration::Unknown) return L"Unknown";
     if (requirement == RomRequirement::Required) return L"PinMAME";
@@ -67,8 +66,6 @@ Integration integrationFromScript(const std::string &script) {
             const auto &word = code[i].text;
             const bool declaration = i && (code[i - 1].text == "sub" || code[i - 1].text == "function");
             if (!declaration && (word == "loadvpm" || word == "loadvpinmame" || word == "loadem")) knownVpx = true;
-            if (!declaration && (word == "loadpinfusion" || word == "pfstartgame"))
-                return Integration::PinFusion;
             if (!declaration && (word == "loadkiki" || word == "kikistartgame" || word == "kikiinit"))
                 return Integration::Kiki;
             if (word == "createobject" || word == "getplugin" || word == "gettextfile") {
@@ -76,12 +73,6 @@ Integration integrationFromScript(const std::string &script) {
                 if (argument < code.size() && code[argument].text == "(") ++argument;
                 if (argument < code.size() && code[argument].literal) {
                     const auto &value = code[argument].text;
-                    const auto separator = value.find_last_of("/\\");
-                    const auto leaf = separator == std::string::npos ? value : value.substr(separator + 1);
-                    if ((word == "createobject" && value == "pinfusion.controller") ||
-                        (word == "getplugin" && value == "pinfusion") ||
-                        (word == "gettextfile" && leaf == "pinfusioncontroller.vbs"))
-                        return Integration::PinFusion;
                     if (word == "createobject" && (value == "vpinmame.controller" || value == "vpinspa.controller" || value == "b2s.server" || value == "vproc.controller")) knownVpx = true;
                     if ((word == "createobject" && value == "kiki.controller") ||
                         (word == "getplugin" && value == "kiki") ||

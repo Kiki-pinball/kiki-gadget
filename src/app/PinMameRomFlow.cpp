@@ -34,11 +34,6 @@ void refreshRomAction(AppState *state) {
         EnableWindow(button, state->runtime->running() || !loading);
         return;
     }
-    if (table->integration == TableIntegration::PinFusion) {
-        SetWindowTextW(button, L"");
-        EnableWindow(button, FALSE);
-        return;
-    }
     using kiki::native::table_script::RomRequirement;
     const bool none = table->pinMameRom.requirement == RomRequirement::None;
     SetWindowTextW(button, none ? L"No ROM needed" : L"Find ROM");

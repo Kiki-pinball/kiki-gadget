@@ -1,5 +1,4 @@
 #include "KikiGadgetOperations.h"
-#include "modules/vpx/setup/PinFusionSupport.h"
 
 #include "../modules/diagnostics/logs/LogLocations.h"
 #include "../modules/launchpad/backglass/BackglassWindow.h"
@@ -110,10 +109,6 @@ void refreshSelectedTopperState(AppState *state) {
              kiki::native::vpxsetup::topperWindowEnabled(ini) &&
              (hasDownload || kikiReady) &&
              (photosReady || (source != L"kiki" && source != L"led"));
-        if (table->integration == TableIntegration::PinFusion)
-            on = on && kiki::native::pinfusion::topperRendererAvailable(
-                state->setupSelections.selectedVpxExecutable,
-                kiki::native::managed_vpx::existingTableSidecar(tableFile), ini);
     }
     if (table && tableFile.empty()) {
         const auto profile = selectedTableProfileId(state, *table);

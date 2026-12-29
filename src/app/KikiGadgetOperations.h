@@ -5,7 +5,6 @@
 #include "KikiGadgetOperations3.h"
 
 namespace kiki::gadget_app {
-void showPinFusionDisplaySettings(AppState *state);
 void serviceAvailableUpdates(AppState *state);
 void setSharedAccess(AppState *state, bool verified);
 bool setUpdateNotifications(AppState *state, bool enabled);

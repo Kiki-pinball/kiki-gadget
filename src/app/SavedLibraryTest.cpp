@@ -1,10 +1,57 @@
 #include "SavedLibrary.h"
+#include "AddGameSourceChoices.h"
 #include "modules/launchpad/dashboard/VpxNextStep.h"
 #include <iostream>
 
 using namespace kiki;
 
+namespace {
+bool validSources() {
+    using namespace gadget_app;
+    using namespace add_game_sources;
+    constexpr int choices[]{kAddGameDownload, kAddArchive, kAddExistingTable,
+                            kAddExtraction, kAddSearchVps, kAddTableSync, IDCANCEL};
+    static_assert(std::size(buttons) == std::size(choices));
+    for (size_t i = 0; i < std::size(buttons); ++i) {
+        const auto &a = buttons[i];
+        if (a.id != choices[i] || !isChoice(a.id) || a.x < margin || a.x + a.width > width - margin ||
+            a.y < 0 || a.height <= 0 || a.width <= 0) return false;
+        for (size_t j = 0; j < i; ++j) {
+            const auto &b = buttons[j];
+            if (b.id == a.id || (a.x < b.x + b.width && b.x < a.x + a.width &&
+                                 a.y < b.y + b.height && b.y < a.y + a.height)) return false;
+        }
+    }
+    return !isChoice(-1) && primary == kAddGameDownload;
+}
+
+bool validTableRoutes() {
+    using namespace native::table_script;
+    using native::game_readiness::forIntegration;
+    using native::workbench::knownIntegrationOverride;
+    if (knownDetection(L"retired") || knownIntegrationOverride(L"retired") ||
+        !knownDetection(L"unknown") || !knownDetection(L"vpx") || !knownDetection(L"kiki") ||
+        !knownIntegrationOverride(L"scripted") || !knownIntegrationOverride(L"pinmame") ||
+        !knownIntegrationOverride(L"vpx") || !knownIntegrationOverride(L"kiki")) return false;
+    const std::string rom = "Const cGameName = \"demo_05\"\nLoadVPM 1, 2, 3";
+    const auto requirement = pinMameRomFromScript(rom);
+    return integrationFromScript("LoadKiki profile") == Integration::Kiki &&
+           integrationFromScript("GetPlugin(\"ThirdParty\")") == Integration::Vpx &&
+           integrationFromScript("ExecuteGlobal dynamicScript") == Integration::Unknown &&
+           integrationFromScript("LoadEM") == Integration::Vpx &&
+           integrationFromScript(rom) == Integration::Vpx &&
+           requirement.requirement == RomRequirement::Required && requirement.name == "demo_05" &&
+           !forIntegration(Integration::Unknown, true, true, true).ready() &&
+           !forIntegration(Integration::Vpx, true, true, true, false).ready() &&
+           forIntegration(Integration::Vpx, false, true, false, true).vpx &&
+           forIntegration(Integration::Kiki, true, true, false).missingSidecar &&
+           forIntegration(Integration::Kiki, true, false, false).rom;
+}
+} // namespace
+
 int main() {
+    if (!validSources()) return 14;
+    if (!validTableRoutes()) return 15;
     using gadget_app::savedLibraryEntry;
     native::workbench::Settings settings;
     const std::wstring folder = LR"(Z:\Offline\Example)";

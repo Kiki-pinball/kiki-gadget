@@ -12,7 +12,6 @@
 #include "VpxRuntimeChoice.h"
 #include "modules/vpx/saves/SaveSnapshots.h"
 #include "modules/vpx/setup/VpxLaunchCommand.h"
-#include "modules/vpx/setup/PinFusionSupport.h"
 #include "../../modules/game_library/paths/NearbyFolder.h"
 #include "../../modules/launchpad/backglass/TopperInstall.h"
 #include "../../modules/workspace/tooling/PlayfieldBundleResources.h"
@@ -723,35 +722,17 @@ void launchSelectedTable(AppState *state) {
         usePollTimerIntervalAppropriateForVisibleWork(state);
         return;
     }
-    constexpr bool installedSystem = false;
     beginTableIntegrationScan(state);
-    if (!installedSystem && table->integration == TableIntegration::Unknown) {
+    if (table->integration == TableIntegration::Unknown) {
         chooseSelectedTableIntegration(state);
         return;
     }
-    if (installedSystem || table->integration == TableIntegration::Vpx || table->integration == TableIntegration::PinFusion) {
-        // The installed provider owns its game files and controller. Only topper
-        // presentation may be leased; never attach or start a Kiki runtime.
+    if (table->integration == TableIntegration::Vpx) {
         const auto executable = findVpxExecutable(state);
         if (!kiki::native::regularFile(executable)) {
             kiki::native::notice::show(state->window, L"Choose your VPX 10.9.0 executable in Setup.",
                 L"Visual Pinball is unavailable", MB_OK | MB_ICONWARNING);
             return;
-        }
-        if (!installedSystem && table->integration == TableIntegration::PinFusion) {
-            const auto ini = kiki::native::managed_vpx::existingTableSidecar(tableFile);
-            const auto advisory = kiki::native::pinfusion::installationAdvisory(executable, ini, vpxSettingsIniPath(state));
-            if (!advisory.empty())
-                appendStatus(state, L"Pin-Fusion advisory (launch continues): " + advisory);
-            const auto *selection = gameSelection(state, *table, false);
-            const auto topper = topperHandoffForLaunch(state, selection, tableFile, L"", false);
-            const bool changesMedia = !topper.layoutPath.empty() || topper.suppressVideo || topper.suppressLayout || topper.suppressImage;
-            std::wstring error;
-            if (changesMedia && !ini.empty() && !kiki::native::managed_vpx::prepareSidecarLease(
-                    state->paths, ini, 0, &state->managedVpxLease, &error, topper)) {
-                kiki::native::notice::show(state->window, error.c_str(), L"Topper setup failed", MB_OK | MB_ICONERROR);
-                return;
-            }
         }
         const bool editorLaunch = state->workbench.vpxEditorLaunch;
         std::wstring command = kiki::native::vpxsetup::vpxLaunchCommandLine(

@@ -132,7 +132,9 @@ if(BUILD_TESTING)
   add_executable(runtime_startup_status_test "${KIKI_GADGET_SOURCE_DIR}/modules/runtime/host/RuntimeStartupStatusTest.cpp")
   target_compile_features(runtime_startup_status_test PRIVATE cxx_std_17)
   add_test(NAME runtime_startup_status COMMAND runtime_startup_status_test)
-  add_executable(saved_library_test "${KIKI_GADGET_SOURCE_DIR}/app/SavedLibraryTest.cpp")
+  add_executable(saved_library_test "${KIKI_GADGET_SOURCE_DIR}/app/SavedLibraryTest.cpp"
+    "${KIKI_GADGET_SOURCE_DIR}/modules/vpx/table_script/TableIntegration.cpp"
+    "${KIKI_GADGET_SOURCE_DIR}/modules/runtime/readiness/GameReadiness.cpp")
   target_compile_features(saved_library_test PRIVATE cxx_std_20)
   target_include_directories(saved_library_test PRIVATE "${KIKI_GADGET_SOURCE_DIR}" "${KIKI_RUNTIME_INCLUDE_DIR}")
   target_link_options(saved_library_test PRIVATE -static -static-libgcc -static-libstdc++)

@@ -49,7 +49,7 @@ void paintAddGameSourceWindow(HWND window, const AddGameSourceContext *context) 
     const auto colors = launchpadColors(context ? context->state : nullptr);
     const auto dpi = GetDpiForWindow(window);
     native::tool_chrome::paintBuffered(window, [&](HDC dc, const RECT &client) {
-        constexpr auto hint = L"Download a game, use an existing folder or install a ROM set.";
+        constexpr auto hint = L"Start a download, install a file or use games already on this computer.";
         if (style::drawControl(dc, client, dpi, colors.bottom, [&](auto &s, float w, float) {
             constexpr int pad = add_game_sources::margin;
             s.text(pad, 36, L"Add a game", style::surface_style::title, colors.text, true);

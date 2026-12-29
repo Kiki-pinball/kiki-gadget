@@ -210,7 +210,7 @@ void beginAddGame(AppState *state) {
     }
     if (sourceKind == kAddExtraction) {
         const std::wstring source = choosePath(
-            state->window, true, L"Choose an existing extracted game root",
+            state->window, true, L"Choose the extracted game folder",
             folderPicker(nearby::folder(
                 {state->setupSelections.selectedTablesDirectory,
                  state->workbench.libraryRoot})));
@@ -251,7 +251,7 @@ void beginAddGame(AppState *state) {
     if (sourceKind == kAddArchive) {
         const std::wstring source = choosePath(
             state->window, false,
-            L"Select a Stern SD card image, Kiki or VPMU SPIKE 2 ZIP or legacy package",
+            L"Choose a ROM set, SD card image or game package",
             gameImagePicker(importDownloadsFolder(state)));
         if (source.empty()) return;
         // The destination review confirms the installation before writing.

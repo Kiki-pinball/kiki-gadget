@@ -25,17 +25,6 @@ void refreshSelectedBackglassState(AppState *state) {
 void showSelectedGameBackglass(AppState *state) {
     const auto *table = state ? selectedSimpleTable(state) : nullptr;
     if (!table) return;
-    if (table->integration == TableIntegration::PinFusion) {
-        const auto action = kiki::native::choice::show(state->window, L"Pin-Fusion backglass",
-            L"Choose what to configure", L"Backglass artwork and the game's display are separate.",
-            {{1, L"Download or install a backglass", L"Choose directB2S artwork for this table"},
-             {2, L"Configure the game display", L"Choose a monitor, position, size and display mode"}},
-            1, dialogTheme(state));
-        if (action == 2) { showPinFusionDisplaySettings(state); return; }
-        if (action != 1) return;
-        table = selectedSimpleTable(state);
-        if (!table) return;
-    }
     refreshSelectedBackglassState(state);
     kiki::native::backglass::BackglassContext context;
     context.sharedAccess = state->sharedAccess;

@@ -87,9 +87,7 @@ void showLaunchpad(AppState *state) {
         return;
     }
     const bool gamesVisible = state->launchpadPage == LaunchpadPage::Games;
-    const auto *selectedTable = selectedSimpleTable(state);
     const bool usesKiki = selectedTableUsesKiki(state);
-    const bool pinFusion = selectedTable && selectedTable->integration == TableIntegration::PinFusion;
     for (const PageControl &control : state->pageControls) {
         const int id = GetDlgCtrlID(control.window);
         const bool tab = id == IdSimpleGamesTab ||
@@ -116,7 +114,6 @@ void showLaunchpad(AppState *state) {
             id == IdSimpleWindowMaximize || id == IdSimpleWindowClose;
         const bool visible = (tab || chrome || (launchpad && gamesVisible)) &&
             (id != kMaintainDriveTables || state->sharedAccess) &&
-            (id != IdSimpleRunRom || !pinFusion) &&
             (id != IdSimpleSecondScreen || state->secondScreenAvailable) &&
             (usesKiki || (id != IdSimplePalette && id != IdSimpleDebugLogs &&
                 id != kMaintainOpenManual));

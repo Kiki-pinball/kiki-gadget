@@ -51,7 +51,8 @@ bool matchesSavedRelease(const std::wstring &saved, const std::wstring &profile,
 
 std::wstring integrationOverrideForTable(const GameSelection *selection,
                                         const std::wstring &table) {
-    if (!selection || table.empty() || selection->integrationOverrideFile.empty()) return {};
+    if (!selection || table.empty() || selection->integrationOverrideFile.empty() ||
+        !knownIntegrationOverride(selection->integrationOverride)) return {};
     const auto saved = fs::path(selection->integrationOverrideFile).lexically_normal().wstring();
     const auto selected = fs::path(table).lexically_normal().wstring();
     return sameName(saved, selected) ? selection->integrationOverride : std::wstring();

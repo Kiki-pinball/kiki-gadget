@@ -21,15 +21,21 @@ inline constexpr int width = 620, margin = 24, gap = 16;
 inline constexpr int full = width - 2*margin, half = (full - gap)/2;
 inline constexpr int second = margin + half + gap;
 inline constexpr SourceButton buttons[] = {
-    {kAddGameDownload, L"Download a game or update...\nBrowse available games and updates.", margin, 148, full, 76},
-    {kAddExistingTable, L"Add existing table folder\nA VPX table folder you already have", margin, 238, half, 76},
-    {kAddExtraction, L"Add existing ROM folder\nA game folder you already extracted", second, 238, half, 76},
-    {kAddSearchVps, L"Search VPS\nFind and download a non-Kiki table", margin, 328, half, 76},
-    {kAddTableSync, L"Sync table folders once\nReconnect a moved Tables folder", second, 328, half, 76},
-    {kAddArchive, L"Install a ROM set or SD card image (Kiki / VPMU)\nVPMU SPIKE 2 ZIPs download 61 MiB if needed.", margin, 418, full, 76},
+    {kAddGameDownload, L"Download a game or update\nBrowse available downloads by game and version.", margin, 148, full, 76},
+    {kAddArchive, L"Install from a file\nROM sets, SD images and packages. Some need a 61 MiB download.", margin, 238, full, 76},
+    {kAddExistingTable, L"Add a VPX table\nUse a table you already have", margin, 328, half, 76},
+    {kAddExtraction, L"Add a game folder\nRun a game without a VPX table", second, 328, half, 76},
+    {kAddSearchVps, L"Search VPS\nFind and download a VPX table", margin, 418, half, 76},
+    {kAddTableSync, L"Sync table folders once\nReconnect a moved Tables folder", second, 418, half, 76},
     {IDCANCEL, L"\u00d7", width - margin - 42, 18, 42, 36},
 };
 inline constexpr int primary = buttons[0].id;
+inline constexpr bool isChoice(int id) {
+    for (const auto &button : buttons)
+        if (button.id == id) return true;
+    return false;
+}
+
 inline void layout(HWND window, UINT dpi) {
     for (const auto &button : buttons)
         native::dpi_scaling::place(GetDlgItem(window, button.id), dpi,
