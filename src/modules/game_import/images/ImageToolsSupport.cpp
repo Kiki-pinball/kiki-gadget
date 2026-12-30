@@ -5,13 +5,27 @@
 
 #include <algorithm>
 #include <cctype>
+#include <filesystem>
 #include <iomanip>
 #include <sstream>
+
+namespace fs = std::filesystem;
 
 namespace kiki::native::imagetools::detail {
 
 void setError(std::wstring *out, const std::wstring &message) {
     if (out) *out = message;
+}
+
+std::wstring makeAbsolute(const std::wstring &path) {
+    if (path.empty()) return path;
+    // UNC paths (\\server\share) are already absolute; don't try to make them absolute again
+    if (path.size() >= 2 && path[0] == L'\\' && path[1] == L'\\') {
+        return fs::path(path).lexically_normal().wstring();
+    }
+    std::error_code failure;
+    fs::path result = fs::absolute(path, failure).lexically_normal();
+    return failure ? path : result.wstring();
 }
 
 const image::Partition *partition(const image::Inventory &inventory,

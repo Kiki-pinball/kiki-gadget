@@ -49,6 +49,17 @@ std::string escape(std::string_view value) {
     return output;
 }
 
+std::wstring makeAbsolute(const std::wstring &path) {
+    if (path.empty()) return path;
+    // UNC paths (\\server\share) are already absolute; don't try to make them absolute again
+    if (path.size() >= 2 && path[0] == L'\\' && path[1] == L'\\') {
+        return fs::path(path).lexically_normal().wstring();
+    }
+    std::error_code failure;
+    fs::path result = fs::absolute(path, failure).lexically_normal();
+    return failure ? path : result.wstring();
+}
+
 bool readSmall(const std::wstring &path, std::string *text) {
     std::error_code failure;
     const auto size = fs::file_size(path, failure);
@@ -99,9 +110,30 @@ bool writeNew(const std::wstring &path, const std::string &text,
 }
 
 bool safeTemporary(const fs::path &path, const fs::path &parent) {
-    return fs::absolute(path).lexically_normal().parent_path() ==
-               fs::absolute(parent).lexically_normal() &&
-           path.filename().wstring().rfind(L"spike-extract-", 0) == 0;
+    // For UNC paths, use path directly without trying to make it absolute
+    if (!path.empty() && !parent.empty()) {
+        const std::wstring pathStr = path.wstring();
+        const std::wstring parentStr = parent.wstring();
+        
+        fs::path absPath, absParent;
+        
+        // Check if paths are UNC paths
+        if (pathStr.size() >= 2 && pathStr[0] == L'\\' && pathStr[1] == L'\\') {
+            absPath = fs::path(pathStr).lexically_normal();
+        } else {
+            absPath = fs::absolute(path).lexically_normal();
+        }
+        
+        if (parentStr.size() >= 2 && parentStr[0] == L'\\' && parentStr[1] == L'\\') {
+            absParent = fs::path(parentStr).lexically_normal();
+        } else {
+            absParent = fs::absolute(parent).lexically_normal();
+        }
+        
+        return absPath.parent_path() == absParent &&
+               path.filename().wstring().rfind(L"spike-extract-", 0) == 0;
+    }
+    return false;
 }
 
 }  // namespace
@@ -122,8 +154,12 @@ bool ImageInput::open(const std::wstring &source,
     temporaryDirectory_.clear();
     reusedCache_ = false;
     std::error_code failure;
-    const std::wstring sourcePath = fs::absolute(source, failure).lexically_normal().wstring();
-    if (failure || !fs::is_regular_file(sourcePath, failure)) {
+    const std::wstring sourcePath = makeAbsolute(source);
+    if (sourcePath == source && !fs::is_regular_file(sourcePath, failure)) {
+        setError(error, L"The selected image source is not a regular file.");
+        return false;
+    }
+    if (!fs::is_regular_file(sourcePath, failure)) {
         setError(error, L"The selected image source is not a regular file.");
         return false;
     }
@@ -156,7 +192,7 @@ bool ImageInput::open(const std::wstring &source,
     }
     const zip::ImageMember identity = selected.front();
     if (!rawCache.empty()) {
-        const std::wstring cache = fs::absolute(rawCache, failure).lexically_normal().wstring();
+        const std::wstring cache = makeAbsolute(rawCache);
         const std::wstring manifest = cache + L".spike-extract.json";
         const std::wstring partial = cache + L".partial";
         if (exists(partial)) {
@@ -207,7 +243,7 @@ bool ImageInput::open(const std::wstring &source,
         setError(error, L"The temporary raw-image directory is unavailable.");
         return false;
     }
-    temporaryDirectory_ = fs::absolute(temporaryDirectory).lexically_normal().wstring();
+    temporaryDirectory_ = makeAbsolute(temporaryDirectory);
     temporaryPath_ = (fs::path(temporaryDirectory_) /
         (L"spike-extract-" + std::to_wstring(GetCurrentProcessId()) + L"-" +
          std::to_wstring(GetTickCount64()) + L".raw")).wstring();

@@ -27,6 +27,11 @@ std::wstring stripPrefix(std::wstring value) {
 }
 
 std::wstring absolute(const std::wstring &value) {
+    if (value.empty()) return value;
+    // UNC paths (\\server\share) are already absolute; don't try to make them absolute again
+    if (value.size() >= 2 && value[0] == L'\\' && value[1] == L'\\') {
+        return stripPrefix(fs::path(value).lexically_normal().wstring());
+    }
     std::error_code failure;
     return stripPrefix(fs::absolute(value, failure).lexically_normal().wstring());
 }

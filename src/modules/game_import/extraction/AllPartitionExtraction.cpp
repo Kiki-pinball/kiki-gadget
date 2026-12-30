@@ -31,7 +31,7 @@ bool extractAllRaw(const std::wstring &imagePath,
                    std::wstring *error) {
     if (!result) return false;
     *result = {};
-    const fs::path target = fs::absolute(destination).lexically_normal();
+    const fs::path target = fs::path(makeAbsolute(destination)).lexically_normal();
     const fs::path parent = target.parent_path();
     std::error_code failure;
     if (target.empty() || fs::exists(target, failure) ||

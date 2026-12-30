@@ -243,8 +243,8 @@ bool moveExtractedEntry(const fs::path &source, const fs::path &destination,
 }
 
 bool safeTemporary(const fs::path &temporary, const fs::path &parent) {
-    const fs::path absoluteTemporary = fs::absolute(temporary).lexically_normal();
-    const fs::path absoluteParent = fs::absolute(parent).lexically_normal();
+    const fs::path absoluteTemporary = fs::path(detail::makeAbsolute(temporary.wstring())).lexically_normal();
+    const fs::path absoluteParent = fs::path(detail::makeAbsolute(parent.wstring())).lexically_normal();
     return absoluteTemporary.parent_path() == absoluteParent &&
         absoluteTemporary.filename().wstring().rfind(L".kiki-extract-", 0) == 0;
 }
@@ -352,7 +352,7 @@ bool finalizeLinks(
     const std::function<bool(const fs::path &)> &progress) {
     // The normalized root keeps the path algebra in markerTarget valid for
     // markers found anywhere in the tree, including past MAX_PATH.
-    const fs::path root = fs::absolute(stagedRoot).lexically_normal();
+    const fs::path root = fs::path(detail::makeAbsolute(stagedRoot.wstring())).lexically_normal();
     const fs::path scratch = root.parent_path() / L"link-copies";
     for (unsigned pass = 0; pass < 32; ++pass) {
         std::vector<fs::path> markers;

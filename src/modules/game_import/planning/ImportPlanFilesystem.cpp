@@ -35,12 +35,24 @@ bool readSmall(const std::wstring &path, std::string *bytes) {
 }  // namespace
 
 std::wstring absolutePath(const std::wstring &path) {
+    if (path.empty()) return path;
+    // UNC paths (\\server\share) are already absolute; don't try to make them absolute again
+    if (path.size() >= 2 && path[0] == L'\\' && path[1] == L'\\') {
+        return fs::path(path).lexically_normal().wstring();
+    }
     std::error_code failure;
     fs::path result = fs::absolute(path, failure).lexically_normal();
     return failure ? path : result.wstring();
 }
 
 std::wstring resolvedPath(const std::wstring &path) {
+    if (path.empty()) return path;
+    // UNC paths (\\server\share) are already absolute; handle them directly
+    if (path.size() >= 2 && path[0] == L'\\' && path[1] == L'\\') {
+        std::error_code failure;
+        fs::path result = fs::weakly_canonical(fs::path(path), failure);
+        return failure ? fs::path(path).lexically_normal().wstring() : result.wstring();
+    }
     std::error_code failure;
     fs::path result = fs::weakly_canonical(fs::absolute(path, failure), failure);
     return failure ? absolutePath(path) : result.wstring();
