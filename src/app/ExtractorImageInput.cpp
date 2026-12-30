@@ -31,9 +31,9 @@ int prepareExtractorInput(AppState *state,
         }
         fs::path temporaryDirectory = state->paths.cacheDirectory;
         if (filtered.size() >= 3 && filtered[1] == L"extractall")
-            temporaryDirectory = fs::absolute(filtered[2]).parent_path();
+            temporaryDirectory = fs::path(native::absoluteWindowsPath(filtered[2])).parent_path();
         if (filtered.size() >= 3 && filtered[1] == L"romset")
-            temporaryDirectory = fs::absolute(filtered[2]);
+            temporaryDirectory = native::absoluteWindowsPath(filtered[2]);
         std::wstring error;
         if (!imageInput->open(filtered[0], rawCache, imageMember,
                              temporaryDirectory.wstring(), &error)) {

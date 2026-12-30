@@ -31,13 +31,13 @@ inline void setError(std::wstring *error, const std::wstring &message) {
 }
 
 inline bool checkSpace(const std::wstring &directory, std::uint64_t bytes, std::wstring *error) {
-    std::error_code ec;
-    const auto space = fs::space(io::path(directory), ec);
-    if (ec || space.available < bytes) {
-        setError(error, ec ? L"Cannot check free space in " + directory
+    std::uintmax_t available = 0;
+    const bool known = io::availableBytes(io::path(directory), available);
+    if (!known || available < bytes) {
+        setError(error, !known ? L"Cannot check free space in " + directory
             : L"Not enough free space for this conversion step. Required: " +
               std::to_wstring((bytes + 1048575) / 1048576) + L" MiB; available: " +
-              std::to_wstring(space.available / 1048576) + L" MiB. The old installation and saves are unchanged.");
+              std::to_wstring(available / 1048576) + L" MiB. The old installation and saves are unchanged.");
         return false;
     }
     return true;

@@ -23,16 +23,6 @@ bool moveExtractedEntry(const std::filesystem::path &source,
 inline void setError(std::wstring *out, const std::wstring &message) {
     if (out) *out = message;
 }
-inline std::wstring makeAbsolute(const std::wstring &path) {
-    if (path.empty()) return path;
-    // UNC paths (\\server\share) are already absolute; don't try to make them absolute again
-    if (path.size() >= 2 && path[0] == L'\\' && path[1] == L'\\') {
-        return std::filesystem::path(path).lexically_normal().wstring();
-    }
-    std::error_code failure;
-    std::filesystem::path result = std::filesystem::absolute(path, failure).lexically_normal();
-    return failure ? path : result.wstring();
-}
 bool safeTemporary(const std::filesystem::path &temporary,
                    const std::filesystem::path &parent);
 void removeTemporary(const std::filesystem::path &temporary,

@@ -103,18 +103,33 @@ std::wstring wide(const std::string &text) {
     return result;
 }
 
+std::wstring absoluteWindowsPath(const std::wstring &path) {
+    if (path.empty() || path.find(L'\0') != std::wstring::npos) return {};
+    // On MinGW, fs::absolute adds a drive to UNC names and lexically_normal
+    // collapses the two leading separators. Let Windows resolve dot segments.
+    const DWORD capacity = GetFullPathNameW(path.c_str(), 0, nullptr, nullptr);
+    if (!capacity) return {};
+    std::wstring full(capacity, L'\0');
+    const DWORD length = GetFullPathNameW(path.c_str(), capacity, full.data(), nullptr);
+    if (!length || length >= capacity) return {};
+    full.resize(length);
+    return full;
+}
+
+std::wstring resolvedWindowsPath(const std::wstring &path) {
+    const auto full = absoluteWindowsPath(path);
+    // weakly_canonical also drops the UNC prefix, even on existing shares.
+    if (full.empty() || full.rfind(L"\\\\", 0) == 0) return full;
+    std::error_code failure;
+    const auto physical = std::filesystem::weakly_canonical(full, failure);
+    return failure ? full : physical.wstring();
+}
+
 std::wstring extendedLengthPath(const std::wstring &path) {
     if (path.rfind(L"\\\\?\\", 0) == 0 || path.rfind(L"\\??\\", 0) == 0)
         return path;
-    // The prefix disables Windows' own "." and ".." resolution, so the path
-    // is made absolute and normalized before it is added.
-    std::error_code failure;
-    std::wstring value =
-        std::filesystem::absolute(std::filesystem::path(path), failure)
-            .lexically_normal()
-            .wstring();
-    if (failure || value.empty()) value = path;
-    std::replace(value.begin(), value.end(), L'/', L'\\');
+    const auto value = absoluteWindowsPath(path);
+    if (value.empty()) return {};
     if (value.rfind(L"\\\\", 0) == 0)
         return L"\\\\?\\UNC\\" + value.substr(2);
     return L"\\\\?\\" + value;

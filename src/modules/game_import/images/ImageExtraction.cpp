@@ -61,7 +61,7 @@ bool dump(const std::wstring &imagePath, unsigned number,
         setError(error, L"No such partition: " + std::to_wstring(number));
         return false;
     }
-    const fs::path target = fs::path(detail::makeAbsolute(destination)).lexically_normal();
+    const fs::path target(absoluteWindowsPath(destination));
     const fs::path parent = target.parent_path();
     std::error_code failure;
     if (!fs::is_directory(parent, failure)) {

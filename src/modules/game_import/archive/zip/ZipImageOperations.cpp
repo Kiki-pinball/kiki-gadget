@@ -72,8 +72,8 @@ bool extractImageMember(const std::wstring &archivePath,
                  L"The selected ZIP member data is outside the archive.");
         return false;
     }
-    const auto space = std::filesystem::space(outputFile.parent_path(), ec);
-    if (!ec && member.uncompressed > space.available) {
+    std::uintmax_t available = 0;
+    if (io::availableBytes(outputFile.parent_path(), available) && member.uncompressed > available) {
         setError(error,
                  L"There is not enough free space to expand the raw image.");
         return false;

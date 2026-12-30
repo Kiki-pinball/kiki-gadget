@@ -70,6 +70,17 @@ if(BUILD_TESTING)
     bcrypt crypt32 winhttp shell32 ole32 uuid version)
   add_test(NAME prepared_set_installation COMMAND prepared_set_installation_test)
 
+  add_executable(import_paths_test
+    "${KIKI_GADGET_SOURCE_DIR}/modules/game_import/planning/ImportPathsTest.cpp"
+    ${KIKI_IMPORT_PLAN_OBJECTS} ${KIKI_IMAGE_INPUT_OBJECTS} ${KIKI_IMAGE_TOOLS_OBJECTS})
+  target_include_directories(import_paths_test PRIVATE
+    "${KIKI_GADGET_SOURCE_DIR}" "${KIKI_RUNTIME_INCLUDE_DIR}")
+  target_compile_features(import_paths_test PRIVATE cxx_std_17)
+  target_link_options(import_paths_test PRIVATE -static -static-libgcc -static-libstdc++)
+  target_link_libraries(import_paths_test PRIVATE prepared_set_test_support
+    bcrypt crypt32 winhttp shell32 ole32 uuid version)
+  add_test(NAME import_paths COMMAND import_paths_test)
+
   add_executable(remote_diagnostics_test
     "${KIKI_GADGET_SOURCE_DIR}/modules/runtime/sessions/remote/RemoteDiagnosticsTest.cpp"
     "${KIKI_GADGET_EDITION_SOURCE}"

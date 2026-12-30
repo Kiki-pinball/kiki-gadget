@@ -78,6 +78,23 @@ inline std::wstring lastError() {
 #endif
 }
 
+// MinGW's filesystem::space resolves UNC names against the current drive.
+inline bool availableBytes(const fs::path &directory, std::uintmax_t &bytes) {
+#ifdef _WIN32
+    auto folder = extendedLengthPath(directory.native());
+    if (folder.empty()) return false;
+    if (folder.back() != L'\\') folder += L'\\';
+    ULARGE_INTEGER available{};
+    if (!GetDiskFreeSpaceExW(folder.c_str(), &available, nullptr, nullptr)) return false;
+    bytes = available.QuadPart;
+    return true;
+#else
+    std::error_code ec;
+    bytes = fs::space(directory, ec).available;
+    return !ec;
+#endif
+}
+
 // Publish staged files and whole table directories without ever replacing a
 // destination created by a concurrent installer, including an empty folder.
 inline bool publishNew(const fs::path &from, const fs::path &to) {

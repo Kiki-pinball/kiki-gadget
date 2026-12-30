@@ -54,6 +54,11 @@ bool directoryExists(const std::wstring &path);
 std::string utf8(const std::wstring &text);
 std::wstring wide(const std::string &text);
 
+// GetFullPathNameW preserves the server and share on MinGW. An empty result
+// means the input could not be made absolute.
+std::wstring absoluteWindowsPath(const std::wstring &path);
+std::wstring resolvedWindowsPath(const std::wstring &path);
+
 // Absolute, extended-length ("\\?\") spelling of a Windows path. Win32 file
 // APIs accept it past MAX_PATH even when the process or the machine has
 // long-path support disabled, which is the Windows default. An already

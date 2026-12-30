@@ -2,6 +2,7 @@
 #include <windows.h>
 
 #include "RelinkDetail.h"
+#include "platform/windows/PortableEnvironment.h"
 
 namespace fs = std::filesystem;
 
@@ -27,21 +28,13 @@ std::wstring stripPrefix(std::wstring value) {
 }
 
 std::wstring absolute(const std::wstring &value) {
-    if (value.empty()) return value;
-    // UNC paths (\\server\share) are already absolute; don't try to make them absolute again
-    if (value.size() >= 2 && value[0] == L'\\' && value[1] == L'\\') {
-        return stripPrefix(fs::path(value).lexically_normal().wstring());
-    }
-    std::error_code failure;
-    return stripPrefix(fs::absolute(value, failure).lexically_normal().wstring());
+    return absoluteWindowsPath(stripPrefix(value));
 }
 
 std::wstring physicalOldSpelling(const std::wstring &oldRoot) {
     const fs::path old(absolute(oldRoot));
-    std::error_code failure;
-    const fs::path parent = fs::weakly_canonical(old.parent_path(), failure);
-    return failure ? old.wstring()
-                   : stripPrefix((parent / old.filename()).wstring());
+    const fs::path parent(resolvedWindowsPath(old.parent_path().native()));
+    return parent.empty() ? old.wstring() : stripPrefix((parent / old.filename()).wstring());
 }
 
 bool prefixMatch(const std::wstring &target, const std::wstring &prefix,

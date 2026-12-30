@@ -105,11 +105,8 @@ bool extractArchiveWithPathPolicy(
         total += member.uncompressed;
         files.emplace_back(member, output);
     }
-    ULARGE_INTEGER available{};
-    const std::wstring parent = directoryOf(destination);
-    const std::wstring nativeParent = nativePath(parent);
-    if (GetDiskFreeSpaceExW(nativeParent.c_str(), &available, nullptr,
-                            nullptr) && total > available.QuadPart) {
+    std::uintmax_t available = 0;
+    if (io::availableBytes(directoryOf(destination), available) && total > available) {
         setError(error,
                  L"There is not enough free space to extract this ZIP.");
         return false;

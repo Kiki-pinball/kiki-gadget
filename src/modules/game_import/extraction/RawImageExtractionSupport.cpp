@@ -243,10 +243,11 @@ bool moveExtractedEntry(const fs::path &source, const fs::path &destination,
 }
 
 bool safeTemporary(const fs::path &temporary, const fs::path &parent) {
-    const fs::path absoluteTemporary = fs::path(detail::makeAbsolute(temporary.wstring())).lexically_normal();
-    const fs::path absoluteParent = fs::path(detail::makeAbsolute(parent.wstring())).lexically_normal();
-    return absoluteTemporary.parent_path() == absoluteParent &&
-        absoluteTemporary.filename().wstring().rfind(L".kiki-extract-", 0) == 0;
+    const fs::path absoluteTemporary(absoluteWindowsPath(temporary.native()));
+    const fs::path absoluteParent(absoluteWindowsPath(parent.native()));
+    return !absoluteParent.empty() &&
+        (absoluteParent / absoluteTemporary.filename()).native() == absoluteTemporary.native() &&
+        absoluteTemporary.filename().native().rfind(L".kiki-extract-", 0) == 0;
 }
 
 void removeTemporary(const fs::path &temporary, const fs::path &parent) {
@@ -335,9 +336,9 @@ bool markerTarget(const fs::path &root, const fs::path &marker,
     *intended = intended->parent_path() / name;
     if (!target.empty() && target.front() == L'\\') {
         while (!target.empty() && target.front() == L'\\') target.erase(0, 1);
-        *source = (root / target).lexically_normal();
+        *source = absoluteWindowsPath((root / target).native());
     } else {
-        *source = (intended->parent_path() / target).lexically_normal();
+        *source = absoluteWindowsPath((intended->parent_path() / target).native());
     }
     const fs::path relative = source->lexically_relative(root);
     if (relative.empty() || *relative.begin() == L"..") {
@@ -352,7 +353,11 @@ bool finalizeLinks(
     const std::function<bool(const fs::path &)> &progress) {
     // The normalized root keeps the path algebra in markerTarget valid for
     // markers found anywhere in the tree, including past MAX_PATH.
-    const fs::path root = fs::path(detail::makeAbsolute(stagedRoot.wstring())).lexically_normal();
+    const fs::path root(absoluteWindowsPath(displayPath(stagedRoot.native())));
+    if (root.empty()) {
+        setError(error, L"Cannot resolve the extraction staging directory.");
+        return false;
+    }
     const fs::path scratch = root.parent_path() / L"link-copies";
     for (unsigned pass = 0; pass < 32; ++pass) {
         std::vector<fs::path> markers;

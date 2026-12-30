@@ -62,17 +62,6 @@ std::wstring stagingPath(const std::wstring &destination) {
     return destination + suffix;
 }
 
-std::wstring nativePath(const std::wstring &path) {
-    if (path.rfind(L"\\\\?\\", 0) == 0) return path;
-    std::error_code failure;
-    std::wstring value = fs::absolute(fs::path(path), failure).wstring();
-    if (failure) value = path;
-    std::replace(value.begin(), value.end(), L'/', L'\\');
-    if (value.rfind(L"\\\\", 0) == 0)
-        return L"\\\\?\\UNC\\" + value.substr(2);
-    return L"\\\\?\\" + value;
-}
-
 bool inventoryDirectory(const std::wstring &path, unsigned depth,
                         std::uint64_t *files, std::uint64_t *directories,
                         std::uint64_t *bytes, std::wstring *error) {
@@ -80,7 +69,11 @@ bool inventoryDirectory(const std::wstring &path, unsigned depth,
         setError(error, L"The Kiki ROM package directory tree is too deep.");
         return false;
     }
-    std::wstring pattern = nativePath(path);
+    std::wstring pattern = extendedLengthPath(path);
+    if (pattern.empty()) {
+        setError(error, L"Cannot resolve the ROM package directory.");
+        return false;
+    }
     if (pattern.back() != L'\\') pattern += L'\\';
     pattern += L'*';
     WIN32_FIND_DATAW found{};

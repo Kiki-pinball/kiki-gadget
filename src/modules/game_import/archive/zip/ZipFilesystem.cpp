@@ -1,7 +1,7 @@
 #include "ZipDetail.h"
 
-#include <algorithm>
 #include <filesystem>
+#include <vector>
 
 namespace fs = std::filesystem;
 
@@ -13,26 +13,37 @@ void setError(std::wstring *out, const std::wstring &message) {
 
 #ifdef _WIN32
 std::wstring nativePath(const std::wstring &path) {
-    if (path.rfind(L"\\\\?\\", 0) == 0) return path;
-    std::error_code failure;
-    std::wstring value = fs::absolute(fs::path(path), failure).wstring();
-    if (failure) value = path;
-    std::replace(value.begin(), value.end(), L'/', L'\\');
-    if (value.rfind(L"\\\\", 0) == 0)
-        return L"\\\\?\\UNC\\" + value.substr(2);
-    return L"\\\\?\\" + value;
+    return extendedLengthPath(path);
 }
 
 bool createDirectoryTree(const std::wstring &path, std::wstring *error) {
-    std::error_code failure;
-    const fs::path absolute = fs::absolute(fs::path(path), failure);
-    if (failure || absolute.root_path().empty()) {
+    // Walk up to an existing parent. Iterating from root_path() would lose
+    // the server and try to create the server and share as local folders.
+    fs::path current(absoluteWindowsPath(path));
+    std::vector<fs::path> missing;
+    while (!current.empty()) {
+        const auto native = nativePath(current.native());
+        const DWORD attributes = GetFileAttributesW(native.c_str());
+        if (attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY)) break;
+        const DWORD code = attributes == INVALID_FILE_ATTRIBUTES ? GetLastError() : ERROR_DIRECTORY;
+        if (code != ERROR_FILE_NOT_FOUND && code != ERROR_PATH_NOT_FOUND) {
+            setError(error, L"Cannot access ZIP directory " + current.wstring() + L": " + windowsError(code));
+            return false;
+        }
+        missing.push_back(current);
+        const auto parent = current.parent_path();
+        if (parent == current) {
+            setError(error, L"Cannot access ZIP directory " + path + L".");
+            return false;
+        }
+        current = parent;
+    }
+    if (current.empty()) {
         setError(error, L"Cannot resolve ZIP directory " + path + L".");
         return false;
     }
-    fs::path current = absolute.root_path();
-    for (const fs::path &part : absolute.relative_path()) {
-        current /= part;
+    for (auto it = missing.rbegin(); it != missing.rend(); ++it) {
+        current = *it;
         const std::wstring native = nativePath(current.wstring());
         if (CreateDirectoryW(native.c_str(), nullptr)) continue;
         const DWORD code = GetLastError();

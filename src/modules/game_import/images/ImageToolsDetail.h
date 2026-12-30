@@ -27,7 +27,6 @@ struct ExtPartitionAccess {
 };
 
 void setError(std::wstring *out, const std::wstring &message);
-std::wstring makeAbsolute(const std::wstring &path);
 const image::Partition *partition(const image::Inventory &inventory,
                                   unsigned number);
 std::uint64_t offset(const image::Partition &value);

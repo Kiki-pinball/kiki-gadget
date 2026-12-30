@@ -19,10 +19,14 @@ std::wstring importProblem(const RootReport &report) {
 namespace detail {
 
 std::wstring absolute(const std::wstring &path) {
+#ifdef _WIN32
+    return resolvedWindowsPath(path);
+#else
     std::error_code failure;
     fs::path result = fs::weakly_canonical(fs::absolute(io::path(path), failure), failure);
     if (failure) result = fs::absolute(io::path(path), failure).lexically_normal();
     return io::name(result);
+#endif
 }
 
 std::wstring lower(std::wstring value) {
