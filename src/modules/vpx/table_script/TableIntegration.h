@@ -6,12 +6,16 @@
 
 namespace kiki::native::table_script {
 
-enum class Integration { Unknown, Kiki, Vpx };
+enum class Integration { Unknown, Kiki, Vpx, Vpmu };
+
+inline constexpr bool runsInVpx(Integration integration) {
+    return integration == Integration::Vpx || integration == Integration::Vpmu;
+}
 
 // Ignore obsolete controller names so the next inspection can classify the
 // table normally. A recorded "unknown" is a valid inspection result.
 inline constexpr bool knownDetection(std::wstring_view name) {
-    return name == L"kiki" || name == L"vpx" || name == L"unknown";
+    return name == L"kiki" || name == L"vpx" || name == L"vpmu" || name == L"unknown";
 }
 
 // Inspect code without executing VBScript. A dynamic Kiki profile still uses
@@ -34,7 +38,7 @@ const wchar_t *integrationLabel(Integration integration, RomRequirement requirem
 
 inline bool showIntegrationBadges(const std::vector<Integration> &integrations) {
     for (const auto integration : integrations)
-        if (integration == Integration::Vpx) return true;
+        if (runsInVpx(integration)) return true;
     return false;
 }
 

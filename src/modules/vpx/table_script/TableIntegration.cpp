@@ -9,6 +9,7 @@
 namespace kiki::native::table_script {
 const wchar_t *integrationLabel(Integration integration, RomRequirement requirement) {
     if (integration == Integration::Kiki) return L"Kiki";
+    if (integration == Integration::Vpmu) return L"VPMU";
     if (integration == Integration::Unknown) return L"Unknown";
     if (requirement == RomRequirement::Required) return L"PinMAME";
     if (requirement == RomRequirement::None) return L"Scripted";
@@ -56,6 +57,7 @@ Integration integrationFromScript(const std::string &script) {
         return Integration::Unknown;
     bool dynamicLoader = false;
     bool knownVpx = false;
+    bool vpmu = false;
     std::istringstream input(script);
     std::string line;
     while (std::getline(input, line)) {
@@ -66,6 +68,16 @@ Integration integrationFromScript(const std::string &script) {
             const auto &word = code[i].text;
             const bool declaration = i && (code[i - 1].text == "sub" || code[i - 1].text == "function");
             if (!declaration && (word == "loadvpm" || word == "loadvpinmame" || word == "loadem")) knownVpx = true;
+            // The older VPMU stubs use VPX's ordinary dual-controller
+            // loader. Only its system-script argument identifies VPMU.
+            if (!declaration && word == "loadvpmalt") {
+                knownVpx = true;
+                size_t arg = i + 1;
+                if (arg < code.size() && code[arg].text == "(") ++arg;
+                if (arg + 2 < code.size() && code[arg + 1].text == "," && code[arg + 2].literal &&
+                    (code[arg + 2].text == "spike2.vbs" || code[arg + 2].text == "cgc.vbs"))
+                    vpmu = true;
+            }
             if (!declaration && (word == "loadkiki" || word == "kikistartgame" || word == "kikiinit"))
                 return Integration::Kiki;
             if (word == "createobject" || word == "getplugin" || word == "gettextfile") {
@@ -73,6 +85,10 @@ Integration integrationFromScript(const std::string &script) {
                 if (argument < code.size() && code[argument].text == "(") ++argument;
                 if (argument < code.size() && code[argument].literal) {
                     const auto &value = code[argument].text;
+                    // Keep scanning. Conversions may retain the old loader
+                    // alongside the active Kiki controller.
+                    if ((word == "createobject" && value == "vpmu.controller") ||
+                        (word == "getplugin" && value == "vpmu")) vpmu = true;
                     if (word == "createobject" && (value == "vpinmame.controller" || value == "vpinspa.controller" || value == "b2s.server" || value == "vproc.controller")) knownVpx = true;
                     if ((word == "createobject" && value == "kiki.controller") ||
                         (word == "getplugin" && value == "kiki") ||
@@ -86,6 +102,7 @@ Integration integrationFromScript(const std::string &script) {
                 dynamicLoader = true;
         }
     }
+    if (vpmu) return Integration::Vpmu;
     return dynamicLoader && !knownVpx ? Integration::Unknown : Integration::Vpx;
 }
 
@@ -103,8 +120,9 @@ bool validRomName(const std::string &name) {
 }
 
 PinMameRom pinMameRomFromScript(const std::string &script) {
-    if (integrationFromScript(script) != Integration::Vpx) return {};
-    bool pinMame = false, ambiguous = false;
+    const auto integration = integrationFromScript(script);
+    if (!runsInVpx(integration)) return {};
+    bool pinMame = integration == Integration::Vpmu, ambiguous = false;
     std::map<std::string, Token> values;
     std::vector<Token> names;
     std::vector<std::string> candidates;
@@ -126,7 +144,7 @@ PinMameRom pinMameRomFromScript(const std::string &script) {
             if (code[i].literal) continue;
             const auto &word = code[i].text;
             const bool declaration = i && (code[i - 1].text == "sub" || code[i - 1].text == "function");
-            if (!declaration && (word == "loadvpm" || word == "loadvpinmame")) pinMame = true;
+            if (!declaration && (word == "loadvpm" || word == "loadvpmalt" || word == "loadvpinmame")) pinMame = true;
             if (word == "createobject") {
                 auto argument = i + 1;
                 if (argument < code.size() && code[argument].text == "(") ++argument;

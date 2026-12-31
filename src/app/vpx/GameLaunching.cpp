@@ -12,6 +12,7 @@
 #include "VpxRuntimeChoice.h"
 #include "modules/vpx/saves/SaveSnapshots.h"
 #include "modules/vpx/setup/VpxLaunchCommand.h"
+#include "modules/vpx/setup/VpmuSetup.h"
 #include "../../modules/game_library/paths/NearbyFolder.h"
 #include "../../modules/launchpad/backglass/TopperInstall.h"
 #include "../../modules/workspace/tooling/PlayfieldBundleResources.h"
@@ -727,7 +728,7 @@ void launchSelectedTable(AppState *state) {
         chooseSelectedTableIntegration(state);
         return;
     }
-    if (table->integration == TableIntegration::Vpx) {
+    if (native::table_script::runsInVpx(table->integration)) {
         const auto executable = findVpxExecutable(state);
         if (!kiki::native::regularFile(executable)) {
             kiki::native::notice::show(state->window, L"Choose your VPX 10.9.0 executable in Setup.",
@@ -735,6 +736,11 @@ void launchSelectedTable(AppState *state) {
             return;
         }
         const bool editorLaunch = state->workbench.vpxEditorLaunch;
+        if (!editorLaunch && table->integration == TableIntegration::Vpmu) {
+            const auto advice = native::vpmu_setup::pluginAdvice(executable, vpxSettingsIniPath(state),
+                native::managed_vpx::existingTableSidecar(tableFile));
+            if (!advice.empty()) appendStatus(state, L"VPMU setup: " + advice);
+        }
         std::wstring command = kiki::native::vpxsetup::vpxLaunchCommandLine(
             executable, tableFile, editorLaunch);
         STARTUPINFOW startup{};

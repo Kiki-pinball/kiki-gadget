@@ -8,6 +8,8 @@
 
 namespace kiki::gadget_app {
 namespace {
+constexpr auto detectorRevision = L"3";
+
 std::wstring fingerprint(const std::wstring &table) {
     auto source = kiki::native::table_script::localOverride(table);
     if (source.empty()) source = table;
@@ -25,6 +27,8 @@ const wchar_t *inspectionDetail(TableIntegration integration) {
     switch (integration) {
         case TableIntegration::Kiki:
             return L"The active table script loads Kiki.";
+        case TableIntegration::Vpmu:
+            return L"The active table script uses the VPMU plugin in Visual Pinball.";
         case TableIntegration::Vpx:
             return L"The active table script does not load Kiki. VPX manages this table's controllers and ROMs.";
         case TableIntegration::Unknown:
@@ -35,12 +39,14 @@ const wchar_t *inspectionDetail(TableIntegration integration) {
 
 std::wstring integrationName(TableIntegration integration) {
     return integration == TableIntegration::Kiki ? L"kiki"
+         : integration == TableIntegration::Vpmu ? L"vpmu"
          : integration == TableIntegration::Vpx  ? L"vpx"
                                                  : L"unknown";
 }
 
 TableIntegration namedIntegration(const std::wstring &name) {
     return name == L"kiki" ? TableIntegration::Kiki
+         : name == L"vpmu" ? TableIntegration::Vpmu
          : name == L"vpx"  ? TableIntegration::Vpx
                            : TableIntegration::Unknown;
 }
@@ -160,7 +166,7 @@ static TableIntegrationResults applyKnownIntegrations(AppState *state) {
             [&](const auto &installed) { return samePath(installed, path); });
         const bool detected = selection &&
             native::table_script::knownDetection(selection->detectedIntegration) &&
-            (!requested || selection->detectedIntegrationRevision == L"2") &&
+            (!requested || selection->detectedIntegrationRevision == detectorRevision) &&
             samePath(selection->detectedFile, path);
         const kiki::native::table_script::PinMameRom detectedRom =
             detected ? kiki::native::table_script::PinMameRom{
@@ -168,7 +174,12 @@ static TableIntegrationResults applyKnownIntegrations(AppState *state) {
                            kiki::native::utf8(selection->detectedRomName),
                            splitCandidates(selection->detectedRomCandidates)}
                      : kiki::native::table_script::PinMameRom{};
-        if (spike1) {
+        if (override == L"vpmu") {
+            applyDetection(&table, path, TableIntegration::Vpmu,
+                detected ? detectedRom : cached ? found->second.pinMameRom : native::table_script::PinMameRom{},
+                L"VPMU was chosen manually. Visual Pinball loads the VPMU plugin.");
+            if (requested && !detected && !cached) checks.push_back({table.directory, path});
+        } else if (spike1) {
             const bool detectedVpx = detected && selection->detectedIntegration == L"vpx";
             applyDetection(&table, path, TableIntegration::Vpx,
                 detectedVpx ? detectedRom : kiki::native::table_script::PinMameRom{},
@@ -217,16 +228,35 @@ static TableIntegrationResults applyKnownIntegrations(AppState *state) {
     return checks;
 }
 
+static void rememberDetection(native::workbench::GameSelection &selection, const std::wstring &file,
+                              TableIntegration integration, const native::table_script::PinMameRom &rom) {
+    selection.detectedFile = file;
+    selection.detectedIntegration = integrationName(integration);
+    selection.detectedIntegrationRevision = detectorRevision;
+    selection.detectedRomRequirement = romRequirementName(rom.requirement);
+    selection.detectedRomName = native::wide(rom.name);
+    selection.detectedRomCandidates = joinedCandidates(rom.candidates);
+}
+
 // Older libraries can have a saved file with no recorded controller.
 // Resolve just that file when Play is requested, before choosing a launch route.
 void identifyTableForLaunch(AppState *state) {
     const int index = selectedSimpleTableIndex(state);
     if (index < 0) return;
     auto &table = state->tables[index];
-    if (table.integration != TableIntegration::Unknown || cardLink(state, table)) return;
+    if (cardLink(state, table)) return;
     const auto file = selectedTableFile(state, table);
+    const auto *saved = gameSelection(state, table, false);
+    // Keep cached badges while browsing offline. An older detector could
+    // classify VPMU as PinMAME, so inspect that file once on Play.
+    const bool stale = saved && table.integration == TableIntegration::Vpx &&
+        !native::stern::isSpike1Profile(table.profileId) &&
+        saved->detectedIntegrationRevision != detectorRevision &&
+        samePath(saved->detectedFile, file) &&
+        native::workbench::integrationOverrideForTable(saved, file).empty();
+    if (table.integration != TableIntegration::Unknown && !stale) return;
     if (file.empty() || !kiki::native::regularFile(file)) return;
-    if (!kiki::native::managed_vpx::resolvedTableProfileId(file, {}).empty()) {
+    if (!stale && !kiki::native::managed_vpx::resolvedTableProfileId(file, {}).empty()) {
         applyDetection(&table, file, TableIntegration::Kiki, {}, L"Configured Kiki table.");
     } else {
         namespace scripts = kiki::native::table_script;
@@ -235,6 +265,10 @@ void identifyTableForLaunch(AppState *state) {
         if (!scripts::read(state->paths.applicationDirectory, state->paths.dataRoot, file, &script, &error)) return;
         const auto integration = scripts::integrationFromScript(script);
         applyDetection(&table, file, integration, scripts::pinMameRomFromScript(script), inspectionDetail(integration));
+        if (stale || integration == TableIntegration::Vpmu) {
+            rememberDetection(*gameSelection(state, table, true), file, integration, table.pinMameRom);
+            native::workbench::saveSettings(state->paths, state->workbench, nullptr);
+        }
     }
     refreshSelectedTableReadiness(state);
 }
@@ -289,13 +323,7 @@ void finishTableIntegrationScan(AppState *state) {
                 for (auto &table : state->tables) {
                     if (!samePath(table.directory, check.directory)) continue;
                     auto *selection = gameSelection(state, table, true);
-                    selection->detectedFile = check.table;
-                    selection->detectedIntegration = integrationName(check.integration);
-                    selection->detectedIntegrationRevision = L"2";
-                    selection->detectedRomRequirement =
-                        romRequirementName(check.pinMameRom.requirement);
-                    selection->detectedRomName = kiki::native::wide(check.pinMameRom.name);
-                    selection->detectedRomCandidates = joinedCandidates(check.pinMameRom.candidates);
+                    rememberDetection(*selection, check.table, check.integration, check.pinMameRom);
                     saved = true;
                     break;
                 }
@@ -399,10 +427,11 @@ void chooseSelectedTableIntegration(AppState *state) {
          {2, L"Kiki table", L"Use Kiki game files and tools"},
          {3, L"Other table", L"Use its existing PinMAME controller or table script"},
          {4, L"PinMAME table", L"Name the VPinMAME ROM set when the script hides it"},
-         {5, L"Scripting", L"Run in VPX without an external ROM, even if the script contains ROM-like identifiers"}},
+         {5, L"Scripting", L"Run in VPX without an external ROM, even if the script contains ROM-like identifiers"},
+         {6, L"VPMU table", L"Use the VPMU plugin and its ROM sets in Visual Pinball"}},
         override == L"kiki" ? 2 : override == L"vpx" ? 3 : override == L"pinmame" ? 4
-            : override == L"scripted" ? 5 : 1, dialogTheme(state));
-    if (selected < 1 || selected > 5) return;
+            : override == L"scripted" ? 5 : override == L"vpmu" ? 6 : 1, dialogTheme(state));
+    if (selected < 1 || selected > 6) return;
     std::wstring pinMameRomName;
     if (selected == 4 && !choosePinMameRomName(state, *table, selection, path, &pinMameRomName))
         return;
@@ -410,7 +439,7 @@ void chooseSelectedTableIntegration(AppState *state) {
     const auto previous = *saved;
     saved->integrationOverrideFile = path;
     saved->integrationOverride = selected == 2 ? L"kiki" : selected == 3 ? L"vpx"
-        : selected == 4 ? L"pinmame" : selected == 5 ? L"scripted" : L"";
+        : selected == 4 ? L"pinmame" : selected == 5 ? L"scripted" : selected == 6 ? L"vpmu" : L"";
     saved->pinMameRomName = pinMameRomName;
     if (selected == 1) {
         // Detect automatically re-reads the script once and saves the result.

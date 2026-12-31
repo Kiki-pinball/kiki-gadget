@@ -52,14 +52,14 @@ struct GameSelection {
     std::wstring topperSource;
     /* A manual integration choice binds to one table file and outranks every
      * automatic detection: "kiki", "vpx" (detect ROM needs), "pinmame"
-     * (a manually named VPinMAME set), "scripted" (no ROM), or ""
+     * (a manually named VPinMAME set), "vpmu" (VPX with VPMU), "scripted" (no ROM), or ""
      * (automatic). integrationOverrideFile records which table file was
      * selected when the choice was made. */
     std::wstring integrationOverrideFile, integrationOverride;
     /* The last automatic script inspection of detectedFile, kept so the
      * table type is set at logical points (adding a game, choosing a table
      * file, Detect automatically) instead of re-reading table scripts on
-     * every refresh and every start. detectedIntegration is "kiki", "vpx"
+     * every refresh and every start. detectedIntegration is "kiki", "vpmu", "vpx"
      * or "unknown"; detectedRomRequirement is "none", "required" or
      * "unknown"; detectedRomName is the parsed PinMAME set;
      * detectedRomCandidates is the comma-joined literal game names the
@@ -293,7 +293,7 @@ struct DiscoveredGamePaths {
 // A manual controller choice belongs to one table file, not every version
 // grouped under the same game. Does not mutate the saved choice.
 inline constexpr bool knownIntegrationOverride(std::wstring_view value) {
-    return value == L"kiki" || value == L"vpx" || value == L"pinmame" || value == L"scripted";
+    return value == L"kiki" || value == L"vpx" || value == L"pinmame" || value == L"vpmu" || value == L"scripted";
 }
 
 std::wstring integrationOverrideForTable(const GameSelection *selection,

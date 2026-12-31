@@ -25,6 +25,32 @@ bool validSources() {
     return !isChoice(-1) && primary == kAddGameDownload;
 }
 
+bool validVpmuRoutes() {
+    using namespace native::table_script;
+    const std::string game = "Const cGameName = \"stle_113h\"\n";
+    const std::string modern = game +
+        "Set Controller = CreateObject(\"VPMU.Controller\") : Controller.GameName = cGameName";
+    const std::string legacy = game + "LoadVPMALT \"\", \"spike2.vbs\", 3.61\n.GameName = cGameName";
+    for (const auto &script : {modern, legacy}) {
+        const auto rom = pinMameRomFromScript(script);
+        if (integrationFromScript(script) != Integration::Vpmu ||
+            rom.requirement != RomRequirement::Required || rom.name != "stle_113h") return false;
+    }
+    using native::game_readiness::forIntegration;
+    return knownDetection(L"vpmu") && native::workbench::knownIntegrationOverride(L"vpmu") &&
+        std::wstring_view(integrationLabel(Integration::Vpmu, RomRequirement::Required)) == L"VPMU" &&
+        showIntegrationBadges({Integration::Vpmu}) &&
+        integrationFromScript(modern + "\nLoadKiki profile") == Integration::Kiki &&
+        integrationFromScript("Rem CreateObject(\"VPMU.Controller\")\nLoadEM") == Integration::Vpx &&
+        integrationFromScript("LoadVPMAlt \"\", \"wpc.vbs\", 3.61") == Integration::Vpx &&
+        integrationFromScript("LoadVPMALT \"\", \"CGC.vbs\", 3.61") == Integration::Vpmu &&
+        integrationFromScript("GetPlugin(\"VPMU\")") == Integration::Vpmu &&
+        pinMameRomFromScript("CreateObject(\"VPMU.Controller\")\n.GameName = prefix & suffix")
+            .requirement == RomRequirement::Unknown &&
+        forIntegration(Integration::Vpmu, false, true, false).vpx &&
+        !forIntegration(Integration::Vpmu, true, false, true).ready();
+}
+
 bool validTableRoutes() {
     using namespace native::table_script;
     using native::game_readiness::forIntegration;
@@ -52,6 +78,7 @@ bool validTableRoutes() {
 int main() {
     if (!validSources()) return 14;
     if (!validTableRoutes()) return 15;
+    if (!validVpmuRoutes()) return 16;
     using gadget_app::savedLibraryEntry;
     native::workbench::Settings settings;
     const std::wstring folder = LR"(Z:\Offline\Example)";
