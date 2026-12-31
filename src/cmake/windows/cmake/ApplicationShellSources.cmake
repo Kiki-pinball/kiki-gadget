@@ -67,6 +67,7 @@ set(KIKI_APPLICATION_SHELL_SOURCES
   ../../app/TableCompanionCommands.cpp
   ../../modules/launchpad/table_companions/TableCompanions.cpp
   ../../app/GamePaths.cpp
+  ../../app/DifPatchCommand.cpp
   ../../app/GameRuntimeChoices.cpp
   ../../app/GameRuntimeOptionsWindow.cpp
   ../../app/Notifications.cpp

@@ -16,6 +16,9 @@ std::filesystem::path localOverride(const std::filesystem::path &table);
 bool readLocalOverride(const std::filesystem::path &table, std::string *script,
                        std::wstring *error);
 std::string profileFromLocalOverride(const std::filesystem::path &table);
+std::wstring applyDif(const std::filesystem::path &application, const std::filesystem::path &data,
+                      const std::filesystem::path &base, const std::filesystem::path &patch,
+                      const std::filesystem::path &target, const std::atomic<bool> &cancel);
 bool read(const std::filesystem::path &application, const std::filesystem::path &data,
            const std::filesystem::path &table, std::string *script, std::wstring *error,
            const std::atomic<bool> *cancelled = nullptr);

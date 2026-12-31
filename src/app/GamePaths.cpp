@@ -4,6 +4,7 @@
 #include "modules/vpx/table_script/PinMameRoms.h"
 #include "modules/launchpad/dashboard/GamePresentation.h"
 #include "TableFileAcceptance.h"
+#include "DifPatchCommand.h"
 #include "modules/game_library/workbench/NewerTable.h"
 #include "modules/game_library/workbench/TableFilename.h"
 #include "GamePreparationMutex.h"
@@ -617,10 +618,12 @@ void refreshSelectedGameTables(AppState *state) {
         chosenTable.title.empty() ? L"Choose what to refresh." : chosenTable.title,
         L"Current table    " + filename + L"\r\nAutomatic naming    " + filenameRule,
         {fileAction(1, Mark::Search, L"Check for a newer table", L"Look for newer VPX files in this game's folder."),
+         fileAction(5, Mark::Folder, L"Apply DIF patch", L"Create and select a verified copy of the table."),
          fileAction(2, Mark::Folder, L"Match filename to folder", L"Review the new name and backups before renaming."),
          fileAction(3, Mark::Settings, L"Automatic filename settings", L"Choose how to name tables you select or download."),
          fileAction(4, Mark::Save, L"Review saved progress", L"Compare earlier saves and carry over compatible progress.")},
         1, dialogTheme(state));
+    if (action == 5) return applyTableDif(state);
     if (action == 4) {
         synchronizeSelectedGameState(state, GameStateUse::ReviewSaves);
         return;

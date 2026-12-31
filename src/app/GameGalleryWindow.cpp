@@ -1,4 +1,5 @@
 #include "TableActions.h"
+#include "DifPatchCommand.h"
 #include "LaunchpadStyle.h"
 #include "modules/runtime/host/LinkedPlatforms.h"
 #include "platform/windows/style/ControlSurface.h"
@@ -532,6 +533,10 @@ LRESULT CALLBACK gameGalleryProcedure(HWND window, UINT message,
                     !state->managedVpxProcess && !state->vpxLaunchPreparation.busy() &&
                     !selectedTableFile(state, table).empty())
                     AppendMenuW(menu, MF_STRING, prepareGame, prepareLabel);
+                constexpr UINT patchTable = 48294;
+                if (!table.standaloneExtractedRoot && !state->runtime->running() && !state->romStart.busy() &&
+                    !state->managedVpxProcess && !state->remoteSession.running())
+                    AppendMenuW(menu, MF_STRING, patchTable, L"Apply DIF patch...");
                 RunningMenuTooltip tooltip(window);
                 using Popup = kiki::native::PopupMenu;
                 const auto icon = [](UINT id) {
@@ -557,6 +562,10 @@ LRESULT CALLBACK gameGalleryProcedure(HWND window, UINT message,
                     if (!chooseTableAction(state, window, findVpxExecutable(state), selectedTableFile(state, table)))
                         MessageBoxW(window, L"Another game is being prepared. Try again when it finishes.",
                                     L"Game preparation", MB_ICONINFORMATION);
+                    return 0;
+                }
+                if (command == patchTable) {
+                    applyTableDif(state);
                     return 0;
                 }
                 if (command)

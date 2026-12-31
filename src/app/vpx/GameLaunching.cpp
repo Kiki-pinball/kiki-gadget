@@ -737,9 +737,21 @@ void launchSelectedTable(AppState *state) {
         }
         const bool editorLaunch = state->workbench.vpxEditorLaunch;
         if (!editorLaunch && table->integration == TableIntegration::Vpmu) {
+            const auto sidecar = native::managed_vpx::existingTableSidecar(tableFile);
+            bool disabled = false;
             const auto advice = native::vpmu_setup::pluginAdvice(executable, vpxSettingsIniPath(state),
-                native::managed_vpx::existingTableSidecar(tableFile));
-            if (!advice.empty()) appendStatus(state, L"VPMU setup: " + advice);
+                                                                 sidecar, &disabled);
+            if (disabled) {
+                if (native::notice::show(state->window,
+                        L"Enable the installed VPMU plugin for this table and play?\r\n\r\n"
+                        L"Gadget will save the setting in the table's INI. Global VPX settings stay unchanged.",
+                        L"Enable VPMU", MB_YESNO | MB_ICONQUESTION) != IDYES) return;
+                std::wstring error;
+                if (!native::vpmu_setup::enableForTable(tableFile, sidecar, &error)) {
+                    native::notice::show(state->window, error.c_str(), L"VPMU setup", MB_OK | MB_ICONWARNING);
+                    return;
+                }
+            } else if (!advice.empty()) appendStatus(state, L"VPMU setup: " + advice);
         }
         std::wstring command = kiki::native::vpxsetup::vpxLaunchCommandLine(
             executable, tableFile, editorLaunch);

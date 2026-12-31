@@ -1,4 +1,5 @@
 #include "TableScript.h"
+#include "DifPatch.h"
 #include "platform/windows/PortableEnvironment.h"
 #include "core/SignedUpdateContract.h"
 #include "modules/game_import/archive/zip/Zip.h"
@@ -53,6 +54,16 @@ bool tool(const fs::path &application, const fs::path &data, fs::path *executabl
     if (!fs::exists(license)) writeResource(L"KIKI_VPXTOOL_LICENSE", license);
     return true;
 }
+}
+
+std::wstring applyDif(const fs::path &application, const fs::path &data, const fs::path &base,
+                      const fs::path &patch, const fs::path &target, const std::atomic<bool> &cancel) {
+    fs::path executable;
+    std::wstring error;
+    if (data.empty() || !data.is_absolute() || !tool(application, data, &executable, &error) ||
+        !correctTool(executable))
+        return error.empty() ? L"The bundled table tool could not be verified." : error;
+    return dif_patch::apply(executable, base, patch, target, cancel);
 }
 
 bool read(const fs::path &application, const fs::path &data, const fs::path &table,

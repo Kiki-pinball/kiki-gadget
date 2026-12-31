@@ -208,7 +208,15 @@ static TableIntegrationResults applyKnownIntegrations(AppState *state) {
             if (detected) table.pinMameRom = detectedRom;
             else if (cached) table.pinMameRom = found->second.pinMameRom;
             else if (requested) checks.push_back({table.directory, path});
+        } else if (detected && selection->detectedIntegration == L"vpmu") {
+            applyDetection(&table, path, TableIntegration::Vpmu, detectedRom, inspectionDetail(TableIntegration::Vpmu));
         } else if (builtFromKikiGameFiles(table, selection)) {
+            // An explicitly chosen conversion can use VPMU even in a folder with Kiki ROMs.
+            if (requested && selection && selection->manualTableSelection && !detected && !cached) {
+                applyDetection(&table, path, TableIntegration::Unknown, {}, L"Checking the table script...");
+                checks.push_back({table.directory, path});
+                continue;
+            }
             applyDetection(&table, path, TableIntegration::Kiki,
                 {kiki::native::table_script::RomRequirement::None, {}},
                 L"This game was added from Kiki game files, so it runs as a Kiki table.");

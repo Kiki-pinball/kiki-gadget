@@ -172,6 +172,17 @@ if(BUILD_TESTING)
   target_compile_features(ic_paired_login_test PRIVATE cxx_std_17)
   target_link_options(ic_paired_login_test PRIVATE -static -static-libgcc -static-libstdc++)
   add_test(NAME ic_paired_login COMMAND ic_paired_login_test)
+  add_executable(dif_patch_test
+    "${KIKI_GADGET_SOURCE_DIR}/modules/vpx/table_script/DifPatchTest.cpp"
+    "${KIKI_GADGET_SOURCE_DIR}/modules/updates/installation/IniValue.cpp"
+    "${KIKI_GADGET_SOURCE_DIR}/platform/windows/WindowsUtilities.cpp"
+    ${KIKI_JSON_OBJECTS})
+  target_include_directories(dif_patch_test PRIVATE "${KIKI_GADGET_SOURCE_DIR}")
+  target_compile_features(dif_patch_test PRIVATE cxx_std_17)
+  target_link_options(dif_patch_test PRIVATE -municode -static -static-libgcc -static-libstdc++)
+  add_test(NAME dif_patch COMMAND "${Python3_EXECUTABLE}" -B
+    "${KIKI_GADGET_SOURCE_DIR}/modules/vpx/table_script/DifPatchTest.py"
+    "$<TARGET_FILE:dif_patch_test>" "${KIKI_TOOL_ARCHIVE}")
   add_executable(release_notes_model_test
     "${KIKI_GADGET_SOURCE_DIR}/modules/updates/release_notes/ReleaseNotesModelTest.cpp")
   target_compile_features(release_notes_model_test PRIVATE cxx_std_17)

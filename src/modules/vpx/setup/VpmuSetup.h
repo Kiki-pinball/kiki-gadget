@@ -18,7 +18,8 @@ inline std::wstring unquote(std::wstring value) {
 // VPX prefers its program plugin over the per-user installation. Inspect
 // configuration only, without loading any DLL or changing VPX settings.
 inline std::wstring pluginAdvice(const fs::path &player, const std::wstring &global,
-                                 const std::wstring &sidecar) {
+                                 const std::wstring &sidecar, bool *disabled = nullptr) {
+    if (disabled) *disabled = false;
     if (player.empty()) return L"Select the Visual Pinball executable in Setup.";
     for (const auto &root : {player.parent_path(), fs::path(global).parent_path()}) {
         if (root.empty()) continue;
@@ -30,11 +31,37 @@ inline std::wstring pluginAdvice(const fs::path &player, const std::wstring &glo
             !regularFile((plugin / L"vpmu64.dll").wstring()))
             return L"Check the VPMU installation in " + plugin.wstring();
         if (!maintenance::readIniBoolean(sidecar, "Plugin.VPMU", "Enable",
-                maintenance::readIniBoolean(global, "Plugin.VPMU", "Enable")))
+                maintenance::readIniBoolean(global, "Plugin.VPMU", "Enable"))) {
+            if (disabled) *disabled = true;
             return L"Enable VPMU in VPX plugin settings and check for a table override.";
+        }
         return {};
     }
     return L"Gadget could not find the VPMU plugin. Install it for this copy of VPX.";
+}
+
+
+// A shared INI can cover several versions. Keep it intact and carry its
+// settings forward when enabling the plugin for just this table.
+inline bool enableForTable(fs::path table, const fs::path &active, std::wstring *error) {
+    if (_wcsicmp(table.extension().c_str(), L".vpx")) return false;
+    const auto ini = table.replace_extension(L".ini");
+    if (!_wcsicmp(ini.filename().c_str(), (ini.parent_path().filename().wstring() + L".ini").c_str())) {
+        *error = L"This INI is shared by the game folder. Enable VPMU in VPX settings instead.";
+        return false;
+    }
+    if (active.empty() || !_wcsicmp(active.c_str(), ini.c_str()))
+        return maintenance::setIniValue(ini.wstring(), L"Plugin.VPMU", L"Enable", L"1", error);
+    const fs::path stage = ini.wstring() + L".vpmu-" + std::to_wstring(GetCurrentProcessId());
+    if (!CopyFileW(active.c_str(), stage.c_str(), TRUE)) {
+        *error = L"Could not copy shared settings for this table.";
+        return false;
+    }
+    if (maintenance::setIniValue(stage.wstring(), L"Plugin.VPMU", L"Enable", L"1", error) &&
+        MoveFileExW(stage.c_str(), ini.c_str(), MOVEFILE_WRITE_THROUGH)) return true;
+    DeleteFileW(stage.c_str());
+    if (error->empty()) *error = L"Could not save settings for this table.";
+    return false;
 }
 
 inline std::wstring romAdvice(const fs::path &table, const std::string &set,
