@@ -164,6 +164,14 @@ if(BUILD_TESTING)
   target_compile_features(ic_game_reports_test PRIVATE cxx_std_17)
   target_link_options(ic_game_reports_test PRIVATE -static -static-libgcc -static-libstdc++)
   add_test(NAME ic_game_reports COMMAND ic_game_reports_test)
+  add_executable(ic_paired_login_test
+    "${KIKI_GADGET_SOURCE_DIR}/modules/launchpad/achievements/PairedPlayerLoginTest.cpp"
+    "${KIKI_GADGET_SOURCE_DIR}/modules/updates/installation/IniValue.cpp"
+    "${KIKI_GADGET_SOURCE_DIR}/platform/windows/WindowsUtilities.cpp")
+  target_include_directories(ic_paired_login_test PRIVATE "${KIKI_GADGET_SOURCE_DIR}")
+  target_compile_features(ic_paired_login_test PRIVATE cxx_std_17)
+  target_link_options(ic_paired_login_test PRIVATE -static -static-libgcc -static-libstdc++)
+  add_test(NAME ic_paired_login COMMAND ic_paired_login_test)
   add_executable(release_notes_model_test
     "${KIKI_GADGET_SOURCE_DIR}/modules/updates/release_notes/ReleaseNotesModelTest.cpp")
   target_compile_features(release_notes_model_test PRIVATE cxx_std_17)

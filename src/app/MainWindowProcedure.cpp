@@ -43,6 +43,7 @@ LRESULT CALLBACK windowProcedure(HWND window, UINT message, WPARAM wParam,
             if (state && state->setupReady() && handleMainWindowLogoClick(state, lParam)) return 0;
             break;
         case WM_CREATE:
+            syncVpxPlayers(state);
             createMainWindow(state);
             native::tool_chrome::rememberTheme(window,native::tool_theme::forPalette(state->workbench.launchpadPalette));
             update_preview::advanceReminders(state->paths.configDirectory);
@@ -189,6 +190,7 @@ LRESULT CALLBACK windowProcedure(HWND window, UINT message, WPARAM wParam,
                     reinterpret_cast<HWND>(lParam));
             break;
         case WM_ACTIVATEAPP:
+            if (wParam && state && !state->storageMove.busy()) syncVpxPlayers(state);
             if (wParam && state && !state->startupLoading && state->setupSelections.vpxWasSelected() &&
                 !state->vpxSetupRunning.load()) {
                 HWND button = GetDlgItem(window, IdSimpleGuidedSetup);

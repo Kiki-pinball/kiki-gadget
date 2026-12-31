@@ -63,7 +63,7 @@ public:
     void invitePlayers();
     using CabinetPath = std::function<std::wstring()>;
     using CabinetLogin = std::function<std::wstring(const std::string&)>;
-    void setCabinetHost(CabinetPath path, CabinetLogin login);
+    void setCabinetHost(CabinetPath path, CabinetLogin login, CabinetPath vpxSettings);
     void refreshPlayers();
     void badgeStatus(const std::string &family, const std::wstring &message, bool running);
     void layout(int x, int y, int width, int height);

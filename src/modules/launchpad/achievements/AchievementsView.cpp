@@ -2,6 +2,7 @@
 #define NOMINMAX
 #include "platform/windows/style/ControlSurface.h"
 #include "AchievementsView.h"
+#include "PairedPlayerLogin.h"
 #include "../artwork/InsiderArtworkButton.h"
 #include "../artwork/InsiderArtworkDownload.h"
 #include "../notes/InsiderNotice.h"
@@ -93,6 +94,8 @@ struct View::Impl {
     kiki::AsyncSnapshot<kiki_host_ic_pair_state> pairing;
     CabinetPath cabinetPath;
     CabinetLogin cabinetLogin;
+    CabinetPath vpxSettings;
+    std::wstring pairingIni;
     std::string ticket, connectedId, connectedName;
     uint32_t pairState = 0, pairAction = 0, failedChecks = 0;
 
@@ -565,7 +568,13 @@ struct View::Impl {
 #ifdef KIKI_IC_DISCONNECT
             if (action == KIKI_IC_DISCONNECT) argument = connectedId;
 #endif
-            pairing.request([action, path=cabinetPath(), id=argument](const std::atomic<bool>&) {
+            // Keep the same VPX installation through all polls and approval.
+            if (action == KIKI_IC_BEGIN
+#ifdef KIKI_IC_CONNECT
+                || action == KIKI_IC_CONNECT
+#endif
+            ) pairingIni = vpxSettings();
+            pairing.request([action, path=cabinetPath(), id=argument, ini=pairingIni](const std::atomic<bool>&) {
                 auto result = engine::record<kiki_host_ic_pair_state>();
                 engine::Engine host;
                 std::string error;
@@ -580,6 +589,7 @@ struct View::Impl {
                     }
 #endif
                     if (status) result.state=0;
+                    else enableLoginAfterPairing(action, result, ini);
                 }
                 return result;
             });
@@ -1698,9 +1708,10 @@ void View::invitePlayers() {
         impl_->requestPair(KIKI_IC_INVITE);
 #endif
 }
-void View::setCabinetHost(CabinetPath path, CabinetLogin login) {
+void View::setCabinetHost(CabinetPath path, CabinetLogin login, CabinetPath vpxSettings) {
     impl_->cabinetPath=std::move(path);
     impl_->cabinetLogin=std::move(login);
+    impl_->vpxSettings=std::move(vpxSettings);
 }
 void View::setPlayerAction(PlayerAction action) { impl_->playerAction=std::move(action); }
 void View::setPlayerKeys(ReadKeys read, SaveKey save) {

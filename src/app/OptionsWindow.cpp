@@ -183,7 +183,13 @@ void changeKey(Context *c, int command) {
     } else
         return;
     std::wstring error;
-    if (!kiki::native::workbench::saveSettings(c->state->paths, s, &error)) {
+    if (row < 4) {
+        auto binding = s.inputBindings[row];
+        binding.keyboard = keyboard(c, row);
+        s = previous;
+        error = savePlayerKey(c->state, row, binding);
+        status(c, error.empty() ? L"Player shortcut saved." : error);
+    } else if (!kiki::native::workbench::saveSettings(c->state->paths, s, &error)) {
         s = previous;
         status(c, error);
     } else
@@ -261,6 +267,10 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wParam, LPARAM lPar
     }
     if (!c)
         return DefWindowProcW(window, message, wParam, lParam);
+    if (message == WM_ACTIVATE && LOWORD(wParam) != WA_INACTIVE && c->category == 4 && c->rows) {
+        syncVpxPlayers(c->state);
+        refillKeys(c);
+    }
     if (message == WM_NCCALCSIZE)
         return 0;
     if (message == WM_NCHITTEST) {

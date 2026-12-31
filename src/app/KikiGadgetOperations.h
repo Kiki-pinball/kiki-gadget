@@ -5,6 +5,8 @@
 #include "KikiGadgetOperations3.h"
 
 namespace kiki::gadget_app {
+void syncVpxPlayers(AppState *state);
+std::wstring savePlayerKey(AppState *state, size_t slot, const native::bindings::Assignment &binding);
 void serviceAvailableUpdates(AppState *state);
 void setSharedAccess(AppState *state, bool verified);
 bool setUpdateNotifications(AppState *state, bool enabled);

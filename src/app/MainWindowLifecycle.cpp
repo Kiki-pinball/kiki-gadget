@@ -37,19 +37,7 @@ void ensureLibraryViewsInitialized(AppState *state) {
             keys[0].keyboard = state->workbench.loginHotkey;
             return keys;
         }, [state](size_t slot, const native::bindings::Assignment &binding) -> std::wstring {
-            if (slot >= 4) return L"Choose a player key from 1 to 4.";
-            auto next = state->workbench;
-            auto &target = next.inputBindings[slot];
-            target.playerId = binding.playerId;
-            target.gamepad = binding.gamepad;
-            if (!slot) next.loginHotkey = binding.keyboard;
-            else target.keyboard = binding.keyboard;
-            std::wstring error;
-            if (!native::workbench::saveSettings(state->paths, next, &error))
-                return error.empty() ? L"Could not save the player key." : error;
-            state->workbench.inputBindings[slot] = target;
-            if (!slot) state->workbench.loginHotkey = next.loginHotkey;
-            return {};
+            return savePlayerKey(state, slot, binding);
         });
         state->achievements.setCabinetHost([state] {
             return state->probe.ready ? state->probe.path : state->setupSelections.selectedRuntimeLibrary;
@@ -59,7 +47,7 @@ void ensureLibraryViewsInitialized(AppState *state) {
             if (!session.queueQrScan(uuid, &error))
                 return error.empty() ? L"Start a game with local IC enabled." : error;
             return L"Scan sent. Check the game for login.";
-        });
+        }, [state] { return vpxSettingsIniPath(state); });
         state->achievements.setPlayerAction([state](auto action, const std::string &uuid) {
             using Action = native::ic_player_window::PlayerAction;
             const bool editor = action == Action::Add || action == Action::Edit;
