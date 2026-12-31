@@ -1,7 +1,7 @@
 #include "platform/ImportFile.h"
 #include "../../game_import/images/CardSupport.h"
 #include "RootInspectionDetail.h"
-#include "VpmuReleases.h"
+#include "CompactRomIdentity.h"
 
 #include "modules/game_import/archive/rom_set/RomSet.h"
 #include "modules/game_import/package/Package.h"
@@ -16,8 +16,8 @@ constexpr std::size_t kElfHeadBytes = 64 * 1024;
 
 }  // namespace
 
-// Read the internal game metadata directly, even when the ZIP has been renamed.
-RootReport inspectRomSetRoot(const std::wstring &path, InspectionDepth depth) {
+RootReport inspectRomSetRoot(const std::wstring &path, InspectionDepth depth,
+                             const std::string &compactSet) {
     RootReport report;
     report.path = path;
     report.kind = "rom_set";
@@ -61,18 +61,13 @@ RootReport inspectRomSetRoot(const std::wstring &path, InspectionDepth depth) {
     bool validManifest = false;
     std::string indexName, reason;
     if (compact) {
-        const auto game = std::find_if(members.begin(), members.end(),
-            [](const auto &m) { return m.name == "game"; });
-        for (const auto &release : vpmuReleases) {
-            if (game == members.end() || game->bytes != release.bytes || game->crc != release.crc) continue;
-            report.vpmu = true;
-            report.identity.gameId = release.profileGame;
-            report.identity.titleDirectory = release.directory;
-            report.identity.version = release.version;
-            break;
+        report.vpmu = true;
+        rom_set::SetName name;
+        if (compactIdentity(path, compactSet, &name)) {
+            report.identity.gameId = name.profileGame;
+            report.identity.titleDirectory = name.gameDirectory;
+            report.identity.version = name.version;
         }
-        if (!report.vpmu)
-            issue(&report, "unknown_vpmu", "Unrecognized SPIKE 2 game. Select a supported VPMU ZIP or the original Stern image.");
         for (const auto *file : {"image.bin", "boot/zImage", "root/lib/ld-linux.so.3",
                                  "root/lib/libc.so.6", "root/usr/local/spike/VERSION.txt"}) {
             if (std::none_of(members.begin(), members.end(), [&](const auto &m) {
@@ -140,6 +135,9 @@ RootReport inspectRomSetRoot(const std::wstring &path, InspectionDepth depth) {
             }
         }
     }
+    if (compact && report.issues.empty() && report.identity.gameId.empty())
+        issue(&report, "missing_rom_profile",
+              "Choose the base SPIKE 2 game and version or use a PinMAME set name.");
     if (depth == InspectionDepth::Full && report.issues.empty()) {
         package::FileDigests digests;
         std::wstring hashError;

@@ -37,6 +37,90 @@ void writeFixture(const std::wstring &path, bool includeLibraries) {
     require(writer.finish(&error), "finish staged set");
 }
 
+// Only the ELF header and interpreter are real structure. None of these
+// executable bytes or checksums belong to a commercial release.
+void writeGame(const std::wstring &path, bool indexed, bool missingBoot = false) {
+    rom_set::Writer writer;
+    std::wstring error;
+    require(writer.create(path, &error), "create ROM fixture");
+    const auto add = [&](const std::string &name, const std::string &data) {
+        require(writer.addFile(name, data.size(), 0755, 0, [&](const auto &sink, std::wstring *) {
+            return sink(reinterpret_cast<const std::uint8_t *>(data.data()), data.size());
+        }, &error), "write ROM member");
+    };
+    std::string game(84, '\0');
+    game.replace(0, 6, "\x7f" "ELF\x01\x01");
+    game[18] = 40;
+    game[28] = 52;
+    game[42] = 32;
+    game[44] = 1;
+    game[52] = 3;
+    game[56] = 84;
+    const char interpreter[] = "/lib/ld-linux.so.3";
+    game[68] = sizeof(interpreter);
+    game.append(interpreter, sizeof(interpreter));
+    add("game", game + "modified");
+    add("image.bin", "alternative artwork");
+    if (indexed) {
+        for (const auto *name : rom_set::kMutableNamespaces)
+            require(writer.addDirectory(std::string("root/") + name, 0755, 0, &error), "add namespace");
+        std::string index(56, '\0');
+        index.replace(0, 4, "SIDX");
+        index[4] = 48;
+        index.replace(8, 11, "deadpool_le");
+        index[40] = 1;
+        index[41] = 16;
+        index[43] = 2;
+        add("root/games/spk/index/deadpool_le-1_16_0.sidx", index);
+    } else {
+        if (!missingBoot) add("boot/zImage", "kernel");
+        add("root/lib/ld-linux.so.3", "loader");
+        add("root/lib/libc.so.6", "libc");
+        add("root/usr/local/spike/VERSION.txt", "SPIKE v2.7.0");
+        for (const auto &lib : rom_set::vpmuLibraries)
+            add(std::string("root/usr/lib/") + lib.name, "library");
+    }
+    require(writer.finish(&error), "finish ROM fixture");
+}
+
+void recognition(const fs::path &folder) {
+    rom_set::SetName parsed;
+    require(rom_set::recognizeSetPath(L"KKONG_103H_custom_music.ZIP", &parsed) &&
+            parsed.gameDirectory == "king_kong_le" && parsed.version == "1.03.0", "new release");
+    require(rom_set::recognizeSetPath(L"tmnt_159h.zip", &parsed) &&
+            parsed.profileGame == "tmnt_le" && parsed.gameDirectory == "turtles_le", "alias");
+    require(!rom_set::setNameForPath(L"stle_113h_mod.zip", &parsed) &&
+            !rom_set::recognizeSetPath(L"stle_113h_.zip", &parsed) &&
+            !rom_set::recognizeSetPath(L"stle_113hmod.zip", &parsed) &&
+            !rom_set::recognizeSetPath(L"stle_113h.raw", &parsed), "ambiguous filename");
+    std::wstring error;
+    stage::VerificationDirectory output;
+    require(output.reserve(folder, &error), "reserve import folder");
+    for (const auto *name : {"stle_113h.zip", "stle_113h_mod.zip", "My Edition.zip",
+                             "dpool_116h_music.zip", "broken.zip"}) {
+        const std::string filename(name);
+        const bool indexed = filename == "dpool_116h_music.zip";
+        const bool manual = filename == "My Edition.zip";
+        const bool broken = filename == "broken.zip";
+        stage::TemporaryImage input{io::name(folder / name)};
+        writeGame(input.path, indexed, broken);
+        rom_set_install::Result game;
+        const bool known = stage::identifySet(input.path, &game, &error);
+        require(known == (!manual && !broken) && game.needsProfile == manual, "recognition");
+        if (broken) continue;
+        rom_set_install::AutomaticSupport support;
+        if (manual) support.selectedSet = "stle_113h";
+        require(rom_set_install::installPreparedSet(input.path, io::name(output.path), &game,
+            &error, {}, {}, L"unused", &support), "install modified set");
+        stage::TemporaryImage primary{game.setPath}, system{game.setPath + rom_set::vpmuSuffix};
+        require(io::path(game.setPath).filename() == name, "preserve edition name");
+        rom_set_install::Result reopened;
+        require(stage::identifySet(game.setPath, &reopened, &error) && reopened.vpmu != indexed &&
+                reopened.gameId == (indexed ? "deadpool_le" : "stranger_things_le") &&
+                reopened.version == (indexed ? "1.16.0" : "1.13.0"), "reopen installed edition");
+    }
+}
+
 enum class Case { CancelEarly, CancelPair, CancelPlain, MissingLibraries, BlockSystem, BlockMain, Complete };
 
 void exercise(const fs::path &folder, Case scenario) {
@@ -103,6 +187,7 @@ int main() {
         stage::VerificationDirectory folder;
         std::wstring error;
         require(folder.reserve(fs::temp_directory_path(), &error, L".kiki-publish-test"), "reserve fixture folder");
+        recognition(folder.path);
         for (auto scenario : {Case::CancelEarly, Case::CancelPair, Case::CancelPlain, Case::MissingLibraries,
                               Case::BlockSystem, Case::BlockMain, Case::Complete}) {
             exercise(folder.path, scenario);

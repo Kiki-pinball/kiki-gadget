@@ -27,8 +27,8 @@ std::wstring relocatedPath(const std::wstring &stale,
     return candidates.size() == 1 ? candidates.front() : std::wstring();
 }
 
-// A folder title cannot identify which release the player chose. Compare the
-// old installation name with the new root's contents, never its filename.
+// A folder title cannot identify which release or edition the player chose.
+// Require a recognized root and keep distinct editions separate.
 bool matchesSavedRelease(const std::wstring &saved, const std::wstring &profile,
                          const inspect::RootReport &root) {
     const auto &id = root.identity;
@@ -40,6 +40,13 @@ bool matchesSavedRelease(const std::wstring &saved, const std::wstring &profile,
     const std::wstring version(id.version.begin(), id.version.end());
     if (!profile.empty() && !sameName(profile, game + L"/" + version)) return false;
     const auto leaf = fs::path(saved).filename().wstring();
+    // A stock release and its mods share a machine profile. A moved mod
+    // may follow its exact filename, but must never replace a missing stock set.
+    rom_set::SetName candidate;
+    if (root.kind == "rom_set" &&
+        !rom_set::setNameForPath(root.path, &candidate) &&
+        (root.vpmu || rom_set::recognizeSetPath(root.path, &candidate)))
+        return sameName(leaf, fs::path(root.path).filename().wstring());
     const auto release = game + L"-" + version;
     if (sameName(leaf, release) || sameName(leaf, release + L".zip")) return true;
     rom_set::SetName set;

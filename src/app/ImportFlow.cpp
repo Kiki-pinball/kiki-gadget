@@ -283,6 +283,31 @@ void previewImport(AppState *state) {
                 MB_OK | (report.ready ? MB_ICONINFORMATION : MB_ICONWARNING));
 }
 
+// Only offer a profile after the ZIP layout and ARM executable have passed
+// inspection. Never turn a damaged set, a table or a card into a manual match.
+static std::string chooseCompactProfile(AppState *state, const std::wstring &source) {
+    const auto profiles = native::runtimeMachineProfiles(state->probe.path);
+    std::vector<native::choice::Item> items;
+    std::vector<std::string> names;
+    for (const auto &profile : *profiles) {
+        std::string set;
+        if (profile.platform != L"spike2" ||
+            !native::rom_set::setNameForGame(native::utf8(profile.gameDirectory),
+                                             native::utf8(profile.gameVersion), &set)) continue;
+        names.push_back(set);
+        items.push_back({static_cast<int>(names.size()), profile.profileId, native::wide(set)});
+    }
+    if (items.empty()) {
+        native::notice::show(state->window, L"No SPIKE 2 profiles are available in the selected runtime.",
+                             L"ROM profile", MB_OK | MB_ICONWARNING);
+        return {};
+    }
+    const int picked = native::choice::showFileChoices(state->window, L"ROM profile",
+        L"Which game and version is this ROM based on?", fs::path(source).filename().wstring(),
+        L"", items, 0, dialogTheme(state));
+    return picked > 0 && static_cast<size_t>(picked) <= names.size() ? names[picked - 1] : std::string{};
+}
+
 void applyImport(AppState *state, bool skipConfirmation) {
     applyImportWithCard(state, skipConfirmation, {});
 }
@@ -293,7 +318,14 @@ static void applyImportWithCard(AppState *state, bool skipConfirmation, std::sha
     const std::wstring destination = state->pendingImportDestination;
     std::wstring key = state->pendingImportKey;
     kiki::native::rom_set_install::Result identity;
-    const bool archive = !card && kiki::native::rom_set_install::archiveSource(source, &identity, nullptr);
+    native::rom_set_install::AutomaticSupport support;
+    bool archive = !card && native::rom_set_install::archiveSource(source, &identity, nullptr);
+    if (!archive && identity.needsProfile) {
+        support.selectedSet = chooseCompactProfile(state, source);
+        if (support.selectedSet.empty()) return;
+        archive = native::rom_set_install::stage::identifySet(
+            source, &identity, nullptr, support.selectedSet);
+    }
     bool nativePackage = false;
     if (!archive && kiki::native::rom_bundle::isPackagePath(source) &&
         (!kiki::native::rom_bundle::inspectPackage(source, nullptr, &nativePackage) || !nativePackage ||
@@ -305,7 +337,6 @@ static void applyImportWithCard(AppState *state, bool skipConfirmation, std::sha
         previewImport(state);
         return;
     }
-    native::rom_set_install::AutomaticSupport support;
     if (archive && identity.vpmu && librarySource.empty()) {
         for (const auto &table : state->tables)
             for (const auto &root : table.extractedRomRoots)

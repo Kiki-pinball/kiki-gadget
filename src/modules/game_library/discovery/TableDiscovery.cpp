@@ -1,5 +1,6 @@
 #include "../../runtime/packages/SystemDefinitions.h"
 #include "GameDiscovery.h"
+#include "modules/game_import/archive/rom_set/RomSet.h"
 #include "modules/vpx/companion_files/CompanionFiles.h"
 
 #include "GameDiscoveryFilesystem.h"
@@ -103,6 +104,8 @@ bool romSetFileName(std::wstring name) {
                    [](wchar_t c) { return static_cast<wchar_t>(std::towlower(c)); });
     if (name.size() < 9 || name.compare(name.size() - 4, 4, L".zip") != 0) return false;
     std::wstring stem = name.substr(0, name.size() - 4);
+    rom_set::SetName edition;
+    if (rom_set::recognizeSetPath(name, &edition)) return true;
     // Canonical <profile>-M.mm.p.zip also covers developer releases.
     const auto dash = stem.rfind(L'-');
     if (dash != std::wstring::npos) {
@@ -133,7 +136,10 @@ void populateExtractedRomRoots(TableEntry *entry) {
          item.increment(failure)) {
         std::error_code kind;
         if ((item->is_directory(kind) && containsGameExecutable(item->path().wstring())) ||
-            (item->is_regular_file(kind) && romSetFileName(item->path().filename().wstring())))
+            (item->is_regular_file(kind) &&
+             (romSetFileName(item->path().filename().wstring()) ||
+              (_wcsicmp(item->path().extension().c_str(), L".zip") == 0 &&
+               regularFile(item->path().wstring() + rom_set::vpmuSuffix)))))
             entry->extractedRomRoots.push_back(item->path().wstring());
     }
     std::sort(entry->extractedRomRoots.begin(),

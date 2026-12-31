@@ -1,7 +1,6 @@
 #include "RomSet.h"
 
 #include <cwctype>
-#include <filesystem>
 
 namespace kiki::native::rom_set {
 namespace {
@@ -10,17 +9,17 @@ struct TitleStem {
     const char *gameDirectory;
     const char *stem;
     const char *modelSuffix;
+    const char *profileGame = nullptr;
 };
 
-// Taken from the 69 Spike 2 sets of the PinMAME ROM builder; RomSetTest
-// reproduces every one of them.
+// PinMAME stems are independent of release numbers and executable contents.
 constexpr TitleStem kTitleStems[] = {
     {"aerosmith", "aero", ""},
     {"aerosmith_le", "aero", "h"},
     {"avengers_infinity_le", "aiq", "h"},
     {"avengers_infinity_pro", "aiq", ""},
-    {"batman", "bm66", "h"},
-    {"beatles", "beatles", "h"},
+    {"batman", "bm66", "h", "batman_66"},
+    {"beatles", "beatles", "h", "beatles_diamond"},
     {"deadpool_le", "dpool", "h"},
     {"deadpool_pro", "dpool", ""},
     {"dungeons_and_dragons_le", "dnd", "h"},
@@ -48,9 +47,9 @@ constexpr TitleStem kTitleStems[] = {
     {"king_kong_pro", "kkong", ""},
     {"led_zeppelin_le", "lz", "h"},
     {"led_zeppelin_pro", "lz", ""},
-    {"mando_le", "mando", "h"},
+    {"mando_le", "mando", "h", "mandalorian_le"},
     {"mando_pro", "mando", ""},
-    {"metallica_spike", "mtlr", "h"},
+    {"metallica_spike", "mtlr", "h", "metallica_remastered_le"},
     {"munsters_le", "munsters", "h"},
     {"munsters_pro", "munsters", ""},
     {"rush_le", "rush", "h"},
@@ -62,8 +61,8 @@ constexpr TitleStem kTitleStems[] = {
     {"stranger_things_le", "stle", "h"},
     {"sword_of_rage_le", "bksor", "h"},
     {"sword_of_rage_pro", "bksor", ""},
-    {"turtles_le", "tmnt", "h"},
-    {"turtles_pro", "tmnt", ""},
+    {"turtles_le", "tmnt", "h", "tmnt_le"},
+    {"turtles_pro", "tmnt", "", "tmnt_pro"},
     {"uncanny_xmen_le", "uxm", "h"},
     {"uncanny_xmen_pro", "uxm", ""},
     {"venom_le", "venom", "h"},
@@ -153,24 +152,38 @@ bool parseSetName(const std::string &set, SetName *name) {
             if (!setNameForGame(title.gameDirectory, version, &canonical) ||
                 canonical != set)
                 return false;
-            *name = {set, title.gameDirectory, version};
+            *name = {set, title.gameDirectory, version,
+                     title.profileGame ? title.profileGame : title.gameDirectory};
             return true;
         }
     return false;
 }
 
-bool setNameForPath(const std::wstring &path, SetName *name) {
-    const std::filesystem::path file(path);
-    std::wstring extension = file.extension().wstring();
+static bool parsePath(const std::wstring &path, SetName *name, bool editions) {
+    // Avoid a locale-dependent wide filesystem conversion on POSIX.
+    const auto slash = path.find_last_of(L"/\\");
+    const auto start = slash == std::wstring::npos ? 0 : slash + 1;
+    const auto dot = path.find_last_of(L'.');
+    if (dot == std::wstring::npos || dot <= start) return false;
+    auto extension = path.substr(dot);
     for (auto &c : extension) c = static_cast<wchar_t>(towlower(c));
     if (extension != L".zip") return false;
-    const std::wstring stem = file.stem().wstring();
-    std::string narrow;
-    for (const wchar_t c : stem) {
+    std::string base;
+    for (auto i = start; i < dot; ++i) {
+        const auto c = path[i];
+        if (editions && c == L'_' && i + 1 < dot && parseSetName(base, name)) return true;
         if (c > 0x7f) return false;
-        narrow.push_back(static_cast<char>(c));
+        base.push_back(static_cast<char>(c >= L'A' && c <= L'Z' ? c + 32 : c));
     }
-    return parseSetName(narrow, name);
+    return parseSetName(base, name);
+}
+
+bool setNameForPath(const std::wstring &path, SetName *name) {
+    return parsePath(path, name, false);
+}
+
+bool recognizeSetPath(const std::wstring &path, SetName *name) {
+    return parsePath(path, name, true);
 }
 
 }  // namespace kiki::native::rom_set

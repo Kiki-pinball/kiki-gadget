@@ -41,6 +41,7 @@ bool emptyRuntime(const Runtime &value);
 RootReport inspectExtractedRoot(const std::wstring &path, InspectionDepth depth);
 // A self-contained Spike 2 ROM set file (kind "rom_set"); see
 // RootRomSetInspection.cpp.
-RootReport inspectRomSetRoot(const std::wstring &path, InspectionDepth depth);
+RootReport inspectRomSetRoot(const std::wstring &path, InspectionDepth depth,
+                             const std::string &compactSet = {});
 
 }  // namespace kiki::native::inspect::detail

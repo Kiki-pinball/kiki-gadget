@@ -10,7 +10,8 @@
 namespace kiki::native::rom_set_install::stage {
 namespace fs = std::filesystem;
 
-bool identifySet(const std::wstring &path, Result *identity, std::wstring *error);
+bool identifySet(const std::wstring &path, Result *identity, std::wstring *error,
+                 const std::string &selectedSet = {});
 bool chooseName(Result *game, const std::wstring &directory,
                 const SetNameResolver &resolver, std::wstring *error);
 

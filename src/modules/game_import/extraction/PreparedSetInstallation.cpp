@@ -48,8 +48,12 @@ std::wstring vpmuLibrarySource(const std::wstring &candidate) {
 }
 
 namespace stage {
-bool identifySet(const std::wstring &path, Result *identity, std::wstring *error) {
-    const auto report = inspect::detail::inspectRomSetRoot(path, inspect::InspectionDepth::Identity);
+bool identifySet(const std::wstring &path, Result *identity, std::wstring *error,
+                 const std::string &selectedSet) {
+    *identity = {};
+    const auto report = inspect::detail::inspectRomSetRoot(
+        path, inspect::InspectionDepth::Identity, selectedSet);
+    identity->needsProfile = report.issues.size() == 1 && report.issues.front().code == "missing_rom_profile";
     if (report.kind != "rom_set" || report.layoutStatus != "complete") {
         setError(error, inspect::importProblem(report));
         return false;
@@ -59,6 +63,13 @@ bool identifySet(const std::wstring &path, Result *identity, std::wstring *error
     identity->gameDirectory = report.identity.titleDirectory;
     identity->version = report.identity.version;
     identity->platform = report.runtime.platform;
+    // Keep distinct edition names. The package index remains authoritative
+    // for a full Kiki ZIP, even if somebody renamed it for another machine.
+    rom_set::SetName named;
+    if (report.vpmu || (report.runtime.platform == "spike2" &&
+        rom_set::recognizeSetPath(path, &named) &&
+        named.gameDirectory == identity->gameDirectory && named.version == identity->version))
+        identity->setName = utf8(io::name(io::path(path).stem()));
     return true;
 }
 
@@ -66,18 +77,19 @@ bool chooseName(Result *game, const std::wstring &directory,
                 const SetNameResolver &resolver, std::wstring *error) {
     if (resolver) {
         if (!resolver(*game, &game->setName, error)) return false;
-    } else if (!rom_set::installationName(game->gameDirectory, game->gameId, game->version, &game->setName)) {
+    } else if (game->setName.empty() && !rom_set::installationName(
+                   game->gameDirectory, game->gameId, game->version, &game->setName)) {
         setError(error, L"No ROM set name is known for " + wide(game->gameDirectory) +
                         L" " + wide(game->version) + L".");
         return false;
     }
     if (game->setName.empty() || game->setName.front() == '.' ||
-        game->setName.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.") !=
-            std::string::npos) {
+        game->setName.find_first_of("/\\:*?\"<>|") != std::string::npos ||
+        game->setName.find('\0') != std::string::npos || wide(game->setName).empty()) {
         setError(error, L"Invalid ROM set name.");
         return false;
     }
-    const auto target = io::path(directory) / (game->setName + ".zip");
+    const auto target = io::path(directory) / io::path(wide(game->setName) + L".zip");
     game->setPath = io::name(target);
     std::error_code ec;
     if (fs::exists(target, ec) || ec) {
@@ -90,7 +102,8 @@ bool chooseName(Result *game, const std::wstring &directory,
 // VPMU stores the kernel outside root/ and omits writable directories.
 // Keep the large game archive intact. Only the system projection is new.
 static bool writeVpmuSystem(const std::wstring &source, const std::wstring &target,
-                            const std::wstring &librarySource, std::wstring *error) {
+                            const std::wstring &librarySource, const std::string &selectedSet,
+                            std::wstring *error) {
     zip::detail::Reader reader;
     std::vector<zip::detail::Member> members;
     rom_set::Writer writer;
@@ -98,8 +111,12 @@ static bool writeVpmuSystem(const std::wstring &source, const std::wstring &targ
         !writer.create(target, error)) return false;
     for (const auto *name : rom_set::kMutableNamespaces)
         if (!writer.addDirectory(std::string("root/") + name, 0755, 0, error)) return false;
-    // The game size was already checked against the catalog (up to 183 MiB).
-    // Bound the additional system files independently and stream both.
+    if (!selectedSet.empty() &&
+        !writer.addFile(rom_set::kProfileMember, selectedSet.size(), 0644, 0,
+            [&](const auto &sink, std::wstring *) {
+                return sink(reinterpret_cast<const std::uint8_t *>(selectedSet.data()), selectedSet.size());
+            }, error)) return false;
+    // Bound the additional system files independently of the streamed executable.
     std::uint64_t remaining = 128u << 20;
     for (const auto &file : members) {
         const auto &name = file.name;
@@ -135,9 +152,17 @@ bool verifyAndPublish(const std::wstring &staged, Result &game,
                       const extract::ProgressCallback &progress,
                       std::wstring *error, const SetChecks &checks, const std::wstring &librarySource) {
     const auto fail = [&](const std::wstring &why) { setError(error, why); return false; };
+    std::string base;
     if (checks.full) {
-        const auto checked = inspect::detail::inspectRomSetRoot(staged, inspect::InspectionDepth::Full);
-        if (checked.layoutStatus != "complete" || !checked.digested)
+        // The verification path has no meaningful filename. Recheck the format
+        // with the source identity. Local mods can differ from Stern's original
+        // game digest. Keep full checks for transfers, conversion and other ABIs.
+        if (game.vpmu && !rom_set::setNameForGame(game.gameDirectory, game.version, &base))
+            return fail(L"Cannot resolve the compact ROM's base game.");
+        const bool local = game.platform == "spike2" && !checks.member && !checks.legacy;
+        const auto checked = inspect::detail::inspectRomSetRoot(staged,
+            local ? inspect::InspectionDepth::Identity : inspect::InspectionDepth::Full, base);
+        if (checked.layoutStatus != "complete" || (!local && !checked.digested))
             return fail(inspect::importProblem(checked));
         const bool legacy = checks.legacy;
         if (legacy) game.platform = checked.runtime.platform;
@@ -166,7 +191,13 @@ bool verifyAndPublish(const std::wstring &staged, Result &game,
         if (progress && !progress({98, L"Preparing VPMU system files", wide(game.setName)}))
             return fail(L"ROM set installation was cancelled.");
         auto path = staged + rom_set::vpmuSuffix;
-        if (!writeVpmuSystem(staged, path, librarySource, error)) return false;
+        rom_set::SetName named;
+        if (rom_set::recognizeSetPath(game.setPath, &named)) {
+            if (!base.empty() && named.set != base)
+                return fail(L"The destination names a different SPIKE 2 game or version.");
+            base.clear();
+        }
+        if (!writeVpmuSystem(staged, path, librarySource, base, error)) return false;
         system.path.swap(path);
         if (!rom_set::verifyRomSet(system.path, error)) return false;
         destination = game.setPath + rom_set::vpmuSuffix;
@@ -204,7 +235,8 @@ bool installPreparedSet(const std::wstring &source, const std::wstring &imagesDi
     };
     if (!report(0, L"Checking the ROM set")) return false;
     Result game;
-    if (!identifySet(source, &game, error) || !chooseName(&game, imagesDirectory, resolveName, error))
+    if (!identifySet(source, &game, error, support ? support->selectedSet : std::string{}) ||
+        !chooseName(&game, imagesDirectory, resolveName, error))
         return false;
     auto libraries = librarySource;
     if (support) support->unavailable = false;

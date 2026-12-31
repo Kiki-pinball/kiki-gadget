@@ -24,6 +24,7 @@ struct Result {
     std::uint64_t links = 0;
     std::uint64_t bytes = 0;
     bool vpmu = false;
+    bool needsProfile = false; // An otherwise valid compact set with no known base name.
 };
 
 // Hosts may resolve profile aliases after reading the card identity.
@@ -37,6 +38,7 @@ std::wstring vpmuLibrarySource(const std::wstring &candidate);
 struct AutomaticSupport {
     std::vector<std::wstring> candidates;
     bool unavailable = false;
+    std::string selectedSet{}; // User's base set for an unlabelled compact ZIP.
 };
 
 // Reuse a local set intact and verify its CRCs and identity.

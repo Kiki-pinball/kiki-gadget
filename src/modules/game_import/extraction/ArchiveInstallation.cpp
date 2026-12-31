@@ -30,7 +30,7 @@ bool fail(std::wstring *error, const std::wstring &message) {
 constexpr auto unsupportedArchive = L"This package needs a card format unavailable in this build.";
 
 bool nameFor(Result *identity, std::wstring *error) {
-    return rom_set::installationName(identity->gameDirectory, identity->gameId, identity->version, &identity->setName) ||
+    return !identity->setName.empty() || rom_set::installationName(identity->gameDirectory, identity->gameId, identity->version, &identity->setName) ||
         fail(error, L"No ROM set name is registered for this game and version.");
 }
 

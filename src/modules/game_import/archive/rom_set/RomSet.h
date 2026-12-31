@@ -22,6 +22,7 @@ struct SetName {
     std::string set;            // dpool_116h
     std::string gameDirectory;  // deadpool_le
     std::string version;        // 1.16.0
+    std::string profileGame;    // Kiki's existing installation ID for this directory
 };
 
 // PinMAME's Spike 2 naming (owner 2026-11-27): LE <stem>_<ver>h, Pro
@@ -36,6 +37,9 @@ bool installationName(const std::string &gameDirectory, const std::string &profi
 bool parseSetName(const std::string &set, SetName *name);
 // A file named <set>.zip whose set name parses.
 bool setNameForPath(const std::wstring &path, SetName *name);
+// Also recognize <set>_<edition>.zip. Keep exact parsing for saved-path repair.
+bool recognizeSetPath(const std::wstring &path, SetName *name);
+inline constexpr char kProfileMember[] = "kiki-set.txt";
 
 inline constexpr char kRootDirectory[] = "root";
 inline constexpr char kBootDirectory[] = "boot";
