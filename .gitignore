@@ -71,5 +71,6 @@ Thumbs.db
 /.claude/
 /.codex/
 AGENTS.md
+!/AGENTS.md
 CLAUDE.md
 /tools/knowledge/
