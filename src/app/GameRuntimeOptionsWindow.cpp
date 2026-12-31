@@ -199,9 +199,9 @@ bool saveGameRuntimeOptions(HWND window, GameRuntimeOptionsContext *context) {
         !kiki::native::backglass::topperInstalled(tableFile) &&
         kiki::native::backglass::staticTopperImageInstalled(tableFile))
         context->topperSource = L"image";
-    selection->runtimeOverrides = context->overrides;
-    selection->topperSource = context->topperSource;
-    selection->showStartupMessages = SendMessageW(
+    selection->runtime().runtimeOverrides = context->overrides;
+    selection->runtime().topperSource = context->topperSource;
+    selection->runtime().showStartupMessages = SendMessageW(
         GetDlgItem(window, kGameRuntimeStartupMessagesId), BM_GETCHECK, 0, 0) == BST_CHECKED;
     std::wstring error;
     if (!kiki::native::workbench::saveSettings(state->paths, state->workbench,
@@ -337,8 +337,8 @@ void showGameRuntimeOptionsWindow(AppState *state) {
     const auto *selection = gameSelection(state, *table, false);
     context->showStartupMessages = kiki::native::workbench::gameShowsStartupMessages(selection, platform);
     if (selection) {
-        context->overrides = selection->runtimeOverrides;
-        context->topperSource = selection->topperSource;
+        context->overrides = selection->runtime().runtimeOverrides;
+        context->topperSource = selection->runtime().topperSource;
     }
     const std::wstring tableFile = selectedTableFile(state, *table);
     context->topperVideoAvailable =

@@ -1,6 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include "WorkbenchDetail.h"
+#include "modules/game_import/archive/rom_set/RomEdition.h"
 #include "ToolkitPlacement.h"
 #include "LegacySettings.h"
 
@@ -176,9 +177,6 @@ bool loadSettings(const PortablePaths &paths, Settings *settings,
         selection.manualTableSelection = field(prefix + L"manual_table_selection") == L"1";
         selection.romRoot = field(prefix + L"rom_root");
         selection.legacyCpuBackend = field(prefix + L"cpu_backend");
-        const auto startupMessages = field(prefix + L"show_startup_messages");
-        if (startupMessages == L"0" || startupMessages == L"1")
-            selection.showStartupMessages = startupMessages == L"1";
         selection.integrationOverrideFile = field(prefix + L"integration_file");
         selection.integrationOverride = field(prefix + L"integration");
         selection.pinMameRomName = field(prefix + L"pinmame_rom_name");
@@ -188,13 +186,26 @@ bool loadSettings(const PortablePaths &paths, Settings *settings,
         selection.detectedRomRequirement = field(prefix + L"detected_rom_requirement");
         selection.detectedRomName = field(prefix + L"detected_rom_name");
         selection.detectedRomCandidates = field(prefix + L"detected_rom_candidates");
-        selection.runtimeOverrides.factoryConfigInvalid = overrideValue(prefix + L"factory_config_invalid");
-        selection.runtimeOverrides.qrReaderDisconnected = overrideValue(prefix + L"qr_reader_disconnected");
-        selection.runtimeOverrides.insiderConnected = overrideValue(prefix + L"insider_connected");
-        selection.runtimeOverrides.topper = overrideValue(prefix + L"topper");
-        selection.runtimeOverrides.spike2Serialized = overrideValue(prefix + L"spike2_serialized");
-        selection.runtimeOverrides.spike2DirectVideo = overrideValue(prefix + L"spike2_direct_video");
-        selection.topperSource = field(prefix + L"topper_source");
+        const auto readPreferences = [&](const std::wstring &key, RomPreferences &prefs) {
+            const auto startupMessages = field(key + L"show_startup_messages");
+            if (startupMessages == L"0" || startupMessages == L"1")
+                prefs.showStartupMessages = startupMessages == L"1";
+            prefs.runtimeOverrides.factoryConfigInvalid = overrideValue(key + L"factory_config_invalid");
+            prefs.runtimeOverrides.qrReaderDisconnected = overrideValue(key + L"qr_reader_disconnected");
+            prefs.runtimeOverrides.insiderConnected = overrideValue(key + L"insider_connected");
+            prefs.runtimeOverrides.topper = overrideValue(key + L"topper");
+            prefs.runtimeOverrides.spike2Serialized = overrideValue(key + L"spike2_serialized");
+            prefs.runtimeOverrides.spike2DirectVideo = overrideValue(key + L"spike2_direct_video");
+            prefs.topperSource = field(key + L"topper_source");
+        };
+        readPreferences(prefix, selection.stock);
+        selection.activeEdition = rom_set::editionName(selection.romRoot);
+        const auto count = field(prefix + L"edition_count");
+        for (int n = 0, size = std::clamp(_wtoi(count.c_str()), 0, maximumLibraryEntries); n < size; ++n) {
+            const auto key = prefix + L"edition_" + std::to_wstring(n) + L"_";
+            const auto name = field(key + L"name");
+            if (!name.empty()) readPreferences(key, selection.editions[name]);
+        }
         if (!selection.identity.empty())
             settings->gameSelections.push_back(std::move(selection));
     }
@@ -478,13 +489,47 @@ bool saveSettings(const PortablePaths &paths, const Settings &settings,
             if (value.empty() && iniValue(paths, key.c_str()).empty()) return true;
             return writeIni(paths, key.c_str(), value, error);
         };
+        const auto writePreferences = [&](const std::wstring &key, const RomPreferences &prefs) {
+            return writeIni(paths, (key + L"show_startup_messages").c_str(),
+                      prefs.showStartupMessages.has_value() ?
+                          (*prefs.showStartupMessages ? L"1" : L"0") : L"", error) &&
+            writeIni(paths, (key + L"factory_config_invalid").c_str(),
+                      std::to_wstring(
+                          prefs.runtimeOverrides.factoryConfigInvalid),
+                      error) &&
+            writeIni(paths, (key + L"qr_reader_disconnected").c_str(),
+                      std::to_wstring(
+                          prefs.runtimeOverrides.qrReaderDisconnected),
+                      error) &&
+            writeIni(paths, (key + L"insider_connected").c_str(),
+                      std::to_wstring(
+                          prefs.runtimeOverrides.insiderConnected),
+                      error) &&
+            writeIni(paths, (key + L"topper").c_str(),
+                      std::to_wstring(prefs.runtimeOverrides.topper),
+                      error) &&
+            writeIni(paths, (key + L"topper_source").c_str(),
+                      prefs.topperSource, error) &&
+            writeIni(paths, (key + L"spike2_direct_video").c_str(),
+                      std::to_wstring(prefs.runtimeOverrides.spike2DirectVideo),
+                      error) &&
+            writeIni(paths, (key + L"spike2_serialized").c_str(),
+                      std::to_wstring(prefs.runtimeOverrides.spike2Serialized),
+                      error);
+        };
+        if (!writePreferences(prefix, selection.stock) ||
+            !preserveLegacy(L"edition_count", selection.editions.empty() ? L"" :
+                            std::to_wstring(selection.editions.size()))) return false;
+        size_t edition = 0;
+        for (const auto &[name, prefs] : selection.editions) {
+            const auto key = prefix + L"edition_" + std::to_wstring(edition++) + L"_";
+            if (!writeIni(paths, (key + L"name").c_str(), name, error) ||
+                !writePreferences(key, prefs)) return false;
+        }
         if (!writeIni(paths, (prefix + L"identity").c_str(),
                       selection.identity, error) ||
             !preserveLegacy(L"library_directory", selection.libraryDirectory) ||
             !preserveLegacy(L"cpu_backend", selection.legacyCpuBackend) ||
-            !writeIni(paths, (prefix + L"show_startup_messages").c_str(),
-                      selection.showStartupMessages.has_value() ?
-                          (*selection.showStartupMessages ? L"1" : L"0") : L"", error) ||
             !writeIni(paths, (prefix + L"table_file").c_str(),
                       selection.tableFile, error) ||
             !writeIni(paths, (prefix + L"manual_table_selection").c_str(),
@@ -499,29 +544,6 @@ bool saveSettings(const PortablePaths &paths, const Settings &settings,
                       selection.pinMameRomName, error) ||
             !writeIni(paths, (prefix + L"rom_root").c_str(),
                       selection.romRoot, error) ||
-            !writeIni(paths, (prefix + L"factory_config_invalid").c_str(),
-                      std::to_wstring(
-                          selection.runtimeOverrides.factoryConfigInvalid),
-                      error) ||
-            !writeIni(paths, (prefix + L"qr_reader_disconnected").c_str(),
-                      std::to_wstring(
-                          selection.runtimeOverrides.qrReaderDisconnected),
-                      error) ||
-            !writeIni(paths, (prefix + L"insider_connected").c_str(),
-                      std::to_wstring(
-                          selection.runtimeOverrides.insiderConnected),
-                      error) ||
-            !writeIni(paths, (prefix + L"topper").c_str(),
-                      std::to_wstring(selection.runtimeOverrides.topper),
-                      error) ||
-            !writeIni(paths, (prefix + L"topper_source").c_str(),
-                      selection.topperSource, error) ||
-            !writeIni(paths, (prefix + L"spike2_direct_video").c_str(),
-                      std::to_wstring(selection.runtimeOverrides.spike2DirectVideo),
-                      error) ||
-            !writeIni(paths, (prefix + L"spike2_serialized").c_str(),
-                      std::to_wstring(selection.runtimeOverrides.spike2Serialized),
-                      error) ||
             !writeIni(paths, (prefix + L"detected_file").c_str(),
                       selection.detectedFile, error) ||
             !writeIni(paths, (prefix + L"detected_integration").c_str(),

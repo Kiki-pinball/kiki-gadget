@@ -1,3 +1,4 @@
+#include "modules/game_import/archive/rom_set/RomEdition.h"
 #include "TableActions.h"
 #include "KikiGadgetOperations.h"
 
@@ -166,15 +167,18 @@ native::workbench::GameSelectionIdentity gameSelectionIdentity(const native::Tab
 kiki::native::workbench::GameSelection *gameSelection(
     AppState *state, const kiki::native::TableEntry &table, bool create) {
     const auto identity = gameSelectionIdentity(table);
-    if (auto *saved = native::workbench::findGameSelection(state->workbench, identity)) {
-        if (create) saved->libraryDirectory = table.directory;
-        return saved;
+    auto *saved = native::workbench::findGameSelection(state->workbench, identity);
+    if (!saved) {
+        if (!create) return nullptr;
+        saved = &state->workbench.gameSelections.emplace_back();
+        saved->identity = identity.name;
     }
-    if (!create) return nullptr;
-    auto &selection = state->workbench.gameSelections.emplace_back();
-    selection.identity = identity.name;
-    selection.libraryDirectory = table.directory;
-    return &selection;
+    if (create) saved->libraryDirectory = table.directory;
+    const auto &root = saved->romRoot.empty() && table.extractedRomRoots.size() == 1
+        ? table.extractedRomRoots.front() : saved->romRoot;
+    saved->activeEdition = table.integration == TableIntegration::Kiki
+        ? native::rom_set::editionName(root) : std::wstring();
+    return saved;
 }
 
 static kiki::native::rom_association::Compatibility romCompatibility(

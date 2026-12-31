@@ -27,7 +27,7 @@ void downloadEnabledTopperArtwork(AppState *state, const kiki::native::TableEntr
         if (!artwork::needsDndTopperPhotos(profile)) return false;
         const auto *selection = gameSelection(state, table, false);
         const auto file = selectedTableFile(state, table);
-        return artwork::restoreDndPhotos(profile, selection ? selection->topperSource : L"",
+        return artwork::restoreDndPhotos(profile, selection ? selection->runtime().topperSource : L"",
             rom_launch::effectiveRuntimeOption(state->workbench, selection, rom_launch::RuntimeOption::Topper),
             backglass::topperInstalled(file), backglass::staticTopperImageInstalled(file));
     };
@@ -78,7 +78,7 @@ void refreshSelectedTopperState(AppState *state) {
         const auto *selection = table ? gameSelection(state, *table, false)
                                       : nullptr;
         const std::wstring source =
-            selection ? selection->topperSource : std::wstring();
+            selection ? selection->runtime().topperSource : std::wstring();
         bool hasDownload =
             kiki::native::backglass::topperInstalled(tableFile) ||
             kiki::native::backglass::topperImageInstalled(tableFile);
@@ -150,9 +150,9 @@ void activateSelectedKikiTopper(AppState *state) {
     const auto *table = selectedSimpleTable(state);
     if (!table) return;
     auto *selection = gameSelection(state, *table, true);
-    selection->topperSource = L"kiki";
+    selection->runtime().topperSource = L"kiki";
     kiki::native::workbench::setRuntimeOverride(
-        &selection->runtimeOverrides,
+        &selection->runtime().runtimeOverrides,
         kiki::native::workbench::RuntimeToggle::Topper, 1);
     std::wstring error;
     if (!kiki::native::workbench::saveSettings(state->paths, state->workbench,
@@ -177,7 +177,7 @@ std::wstring selectedTopperSourceForMenu(AppState *state) {
     const auto *selection =
         table ? gameSelection(state, *table, false) : nullptr;
     const std::wstring source =
-        selection ? selection->topperSource : std::wstring();
+        selection ? selection->runtime().topperSource : std::wstring();
     return source == L"led" ? L"kiki" : source;
 }
 
@@ -191,9 +191,9 @@ void setSelectedTopperSource(AppState *state, const std::wstring &source) {
     if (!table) return;
     auto *selection = gameSelection(state, *table, true);
     const auto file = selectedTableFile(state, *table);
-    selection->topperSource = source == L"video" &&
+    selection->runtime().topperSource = source == L"video" &&
         kiki::native::backglass::staticTopperImageInstalled(file) &&
-        (selection->topperSource == L"image" ||
+        (selection->runtime().topperSource == L"image" ||
          !kiki::native::backglass::topperInstalled(file)) ? L"image" : source;
     std::wstring error;
     if (!kiki::native::workbench::saveSettings(state->paths, state->workbench,

@@ -82,7 +82,7 @@ SelectedGamePreparationResult prepareSelectedGame(
     preparationPaths.useMatchingTableState(rootSettings);
     result.profileId = preparationPaths.profile;
     result.statePath = preparationPaths.state;
-    const auto image = preparationPaths.forTable
+    const auto image = preparationPaths.forTable && preparationPaths.editionImage.empty()
         ? kiki::native::managed_vpx::resolvedTableImagePath(tableFile, result.profileId, *profiles)
         : request.romRoot;
     result.toolSettings = rootSettings;
@@ -100,7 +100,7 @@ SelectedGamePreparationResult prepareSelectedGame(
     const std::lock_guard<std::mutex> preparing(gamePreparationMutex());
     if (cancel.load()) return result;
     std::wstring error;
-    if (preparationPaths.forTable) {
+    if (preparationPaths.forTable && preparationPaths.editionImage.empty()) {
         const auto existing = kiki::native::managed_vpx::existingTableStatePaths(
             tableFile, result.profileId, &error);
         if (!error.empty()) result.messages.push_back(error);
@@ -265,11 +265,31 @@ std::wstring selectedTableProfileId(
         ? selected.profileId : std::wstring();
 }
 
+namespace {
+
 std::wstring selectedVpxStatePath(
     AppState *state, const kiki::native::TableEntry &table) {
     const std::wstring tableFile = selectedTableFile(state, table);
     return kiki::native::managed_vpx::resolvedTableStatePath(
         tableFile, selectedTableProfileId(state, table));
+}
+
+} // namespace
+
+LaunchSettings selectedVpxLaunchPaths(AppState *state, const native::TableEntry &table) {
+    LaunchSettings launch;
+    launch.statePath = selectedVpxStatePath(state, table);
+    if (launch.statePath.empty()) return launch;
+    const auto root = selectedRomRoot(state, table);
+    const auto edition = native::rom_set::editionName(root);
+    if (edition.empty()) return launch;
+    LaunchSettings selected;
+    if (!settingsFromRoot(inspectRootForListing(state, root), table, state->paths,
+                          &selected, *native::runtimeMachineProfiles(state->probe.path)) ||
+        _wcsicmp(selected.profileId.c_str(), selectedTableProfileId(state, table).c_str()) != 0)
+        return launch;
+    selected.statePath = native::rom_set::editionState(launch.statePath, edition);
+    return selected;
 }
 
 std::wstring synchronizeSelectedGameState(AppState *state, GameStateUse use) {
@@ -507,6 +527,8 @@ bool settingsFromRoot(const kiki::native::inspect::RootReport &root,
             root, stateDirectory, settings))
         return false;
     if (root.kind == "native_system") return true;
+    if (root.kind == "rom_set")
+        settings->statePath = native::rom_set::editionState(stateDirectory, native::rom_set::editionName(root.path));
     // An image names its version loosely (a Spike 1 root says 1.17 for the
     // 1.17.0 profile). The state identity marker is written from this id
     // before the runtime resolves it, and the VPX plugin keys the state to

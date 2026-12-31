@@ -193,7 +193,7 @@ void handleMaintenanceCommand(AppState *state, int id) {
         const auto previous = state->workbench.gameSelections;
         auto *selection = gameSelection(state, *table, true);
         kiki::native::workbench::setRuntimeOverride(
-            &selection->runtimeOverrides, option, enabled ? 1 : 0);
+            &selection->runtime().runtimeOverrides, option, enabled ? 1 : 0);
         std::wstring error;
         if (!kiki::native::workbench::saveSettings(
                 state->paths, state->workbench, &error)) {

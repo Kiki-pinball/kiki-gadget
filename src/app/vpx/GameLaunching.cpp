@@ -27,7 +27,8 @@
 namespace kiki::gadget_app {
 namespace {
 
-std::vector<wchar_t> launchEnvironment(const std::wstring &systemLaunch, bool protectEditorSaves) {
+std::vector<wchar_t> launchEnvironment(const std::wstring &systemLaunch, bool protectEditorSaves,
+                                       const std::wstring &table = {}, const LaunchSettings &edition = {}) {
     kiki::table_actions::Environment values;
     if (auto block = GetEnvironmentStringsW()) {
         for (const wchar_t *p = block; *p; p += wcslen(p) + 1) {
@@ -39,6 +40,16 @@ std::vector<wchar_t> launchEnvironment(const std::wstring &systemLaunch, bool pr
     }
     kiki::table_actions::environment(values, systemLaunch);
     values[L"KIKI_PROTECT_EDITOR_SAVES"] = protectEditorSaves ? L"1" : L"0";
+    // The editor can open other tables in this process. Bind both paths
+    // to the selected table and profile and never inherit a previous choice.
+    for (const auto key : {L"KIKI_EDITION_TABLE", L"KIKI_EDITION_PROFILE", L"KIKI_EDITION_ROM", L"KIKI_EDITION_STATE"})
+        values.erase(key);
+    if (systemLaunch.empty() && !edition.gamePath.empty()) {
+        values[L"KIKI_EDITION_TABLE"] = table;
+        values[L"KIKI_EDITION_PROFILE"] = edition.profileId;
+        values[L"KIKI_EDITION_ROM"] = edition.gamePath;
+        values[L"KIKI_EDITION_STATE"] = edition.statePath;
+    }
     std::vector<wchar_t> result;
     for (const auto &[name, value] : values) {
         const auto entry = name + L"=" + value;
@@ -47,6 +58,17 @@ std::vector<wchar_t> launchEnvironment(const std::wstring &systemLaunch, bool pr
     }
     result.push_back(L'\0');
     return result;
+}
+
+// Older plugins ignore the selection and would open the stock save.
+bool editionPluginReady(AppState *state, const std::wstring &vpx, const LaunchSettings &edition) {
+    if (edition.gamePath.empty()) return true;
+    const auto plugin = native::machine_libraries::pluginPath(fs::path(vpx).parent_path() / L"plugins/kiki");
+    HMODULE module = LoadLibraryExW(plugin.c_str(), nullptr, DONT_RESOLVE_DLL_REFERENCES);
+    const bool ready = module && GetProcAddress(module, "KikiRomEditionV1");
+    if (module) FreeLibrary(module);
+    if (!ready) explainTableRetry(state, L"Update the Kiki VPX plugin to use a modified ROM with its own save.");
+    return ready;
 }
 
 struct LaunchPreparationRequest {
@@ -141,7 +163,7 @@ kiki::native::managed_vpx::TopperHandoff topperHandoffForLaunch(
     bool topperToggleOn) {
     namespace fs = std::filesystem;
     using kiki::native::managed_vpx::TopperHandoff;
-    const std::wstring source = selection ? selection->topperSource : L"";
+    const std::wstring source = selection ? selection->runtime().topperSource : L"";
     if (source == L"off") return TopperHandoff{{}, true, true, true};
     const bool wantsKiki = source == L"kiki" || source == L"led";
     std::wstring installedVideo;
@@ -412,10 +434,12 @@ void launchSelectedTableDirectly(AppState *state) {
             L"Direct launch is unavailable", MB_OK | MB_ICONWARNING);
         return;
     }
+    const auto edition = registered ? LaunchSettings{} : selectedVpxLaunchPaths(state, *table);
+    if (!editionPluginReady(state, executable, edition)) return;
     if (table->integration == TableIntegration::Kiki &&
         kiki::native::save_snapshots::supported(selectedTableProfileId(state,*table))) {
         std::wstring error;
-        if (!kiki::native::save_snapshots::directLaunchAllowed(selectedVpxStatePath(state, *table), &error)) {
+        if (!kiki::native::save_snapshots::directLaunchAllowed(edition.statePath, &error)) {
             kiki::native::notice::show(state->window, error.c_str(),
                 L"Save recovery needs attention", MB_OK | MB_ICONWARNING);
             return;
@@ -429,11 +453,11 @@ void launchSelectedTableDirectly(AppState *state) {
     request.registered = registered;
     request.protectedEditor = protectedEditor;
     prepareTableLaunch(state, std::move(request), table->title,
-        [state, tableFile, executable, profile, title = table->title,
+        [state, tableFile, executable, profile, title = table->title, edition,
          editorLaunch = state->workbench.vpxEditorLaunch, protectedEditor](const auto &prepared) {
         const auto &systemLaunch = prepared.record;
         if (!systemLaunch.empty()) state->log.write(L"[native-adapters] direct launch record: " + systemLaunch.wstring());
-        auto environment = launchEnvironment(systemLaunch.wstring(), protectedEditor);
+        auto environment = launchEnvironment(systemLaunch.wstring(), protectedEditor, tableFile, edition);
         auto command = kiki::native::vpxsetup::vpxLaunchCommandLine(
             executable, tableFile, editorLaunch);
         STARTUPINFOW startup{}; startup.cb = sizeof(startup);
@@ -467,6 +491,8 @@ void launchPreparedTableWithComponents(AppState *state, const kiki::native::Tabl
                          bool editorLaunch, const std::wstring &resolvedProfile,
                          const fs::path &systemLaunch, bool toolkit) {
     const auto *table = &tableCopy;
+    const auto edition = systemLaunch.empty() ? selectedVpxLaunchPaths(state, *table) : LaunchSettings{};
+    if (!editionPluginReady(state, vpx, edition)) return;
     if (editorLaunch) {
         state->vpxLoading = false;
         state->vpxLoadingProgress.close(false);
@@ -533,7 +559,8 @@ void launchPreparedTableWithComponents(AppState *state, const kiki::native::Tabl
             L" is not available on this platform; launching without it");
     kiki::native::rom_launch::applyRuntimeOptionsEnvironment(runtimeOptions, &runtimeEnvironment);
     DWORD launchError = 0;
-    auto childEnvironment = launchEnvironment(systemLaunch.wstring(), editorLaunch && state->workbench.protectEditorRomSaves);
+    auto childEnvironment = launchEnvironment(systemLaunch.wstring(), editorLaunch && state->workbench.protectEditorRomSaves,
+                                              tableFile, edition);
     const BOOL created = CreateProcessW(
         vpx.c_str(), mutableCommand.data(), nullptr, nullptr, FALSE, launchCreationFlags(state), childEnvironment.data(),
         working.c_str(), &startup, &process);
@@ -834,7 +861,7 @@ void launchSelectedTable(AppState *state) {
             L" in the VPX editor. Press F5 to play; D opens the debug window.");
     beginTableLoading(state, table->title);
     const std::wstring resolvedProfile = selectedTableProfileId(state, *table);
-    const std::wstring vpxState = selectedVpxStatePath(state, *table);
+    const std::wstring vpxState = selectedVpxLaunchPaths(state, *table).statePath;
     if (!vpxState.empty()) {
         state->settings.statePath = vpxState;
         state->settings.profileId = resolvedProfile;

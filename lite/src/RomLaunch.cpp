@@ -1,7 +1,7 @@
 #include "RomPlayer.h"
 #include "modules/game_import/images/CardSupport.h"
 #include "platform/ImportFile.h"
-#include "modules/game_import/archive/rom_set/RomSet.h"
+#include "modules/game_import/archive/rom_set/RomEdition.h"
 #include "modules/game_library/inspection/RootInspectionDetail.h"
 #include "modules/game_import/package/SidxIdentity.h"
 #include "modules/runtime/launch/LaunchSettings.h"
@@ -30,7 +30,8 @@ bool prepareTest(const Table &game, const fs::path &plugins, LaunchSettings &lau
     launch.sysrootPath = io::name(game.rom);
     launch.gamePath = game.binary.empty() ? launch.sysrootPath : io::name(game.rom / io::path(wide(game.binary)));
     if (game.binary.empty()) launch.sysrootPath = rom_set::systemPath(launch.gamePath);
-    launch.statePath = io::name(game.folder / "kiki/states" / name);
+    launch.statePath = rom_set::editionState(io::name(game.folder / "kiki/states" / name),
+                                             rom_set::editionName(launch.gamePath));
     launch.profileId = wide(game.profile);
     if (!kiki::native::card::supports(platform)) return false;
     launch.runtimePath = io::name(plugins / "kiki" / runtimeLibrary);

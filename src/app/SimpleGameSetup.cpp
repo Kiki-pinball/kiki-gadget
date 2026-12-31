@@ -1,4 +1,5 @@
 #include "TableActions.h"
+#include "GamePreparationPaths.h"
 #include "modules/runtime/sessions/TableRegistration.h"
 #include "KikiGadgetOperations.h"
 #include "modules/runtime/host/LinkedPlatforms.h"
@@ -36,14 +37,8 @@ bool selectRuntimeForSimpleTable(AppState *state,
                     L"ROM test is not ready", MB_OK | MB_ICONWARNING);
         return false;
     }
-    const auto tableFile = selectedTableFile(state, table);
-    if (!tableFile.empty()) {
-        const auto profile = selectedTableProfileId(state, table);
-        if (_wcsicmp(profile.c_str(), selected.profileId.c_str()) == 0) {
-            const auto vpxState = kiki::native::managed_vpx::resolvedTableStatePath(tableFile, profile);
-            if (!vpxState.empty()) selected.statePath = vpxState;
-        }
-    }
+    gamePreparationPaths(selectedTableFile(state, table), table.profileId, selected)
+        .useMatchingTableState(selected);
     const std::wstring runtime =
         state->setupSelections.selectedRuntimeLibrary;
     const std::wstring codec = state->settings.openH264Path;

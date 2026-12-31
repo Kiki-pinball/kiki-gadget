@@ -47,7 +47,7 @@ void restoreSelectedSave(AppState* state, const kiki::native::TableEntry& table)
     if (state->runtime->running() || state->managedVpxProcess || state->vpxLoading) {
         appendStatus(state, L"Close the game before restoring a save snapshot."); return;
     }
-    const auto path = selectedVpxStatePath(state, table);
+    const auto path = selectedVpxLaunchPaths(state, table).statePath;
     std::wstring error;
     if (!snapshots::recover(path, &error)) { appendStatus(state,error); return; }
     const auto available = snapshots::list(path, &error);
@@ -72,7 +72,7 @@ void restoreSelectedPlayer(AppState* state, const kiki::native::TableEntry& tabl
     if(state->runtime->running() || state->managedVpxProcess || state->vpxLoading) {
         appendStatus(state,L"Close games using this player before restoring player progress."); return;
     }
-    const auto path=selectedVpxStatePath(state,table);
+    const auto path=selectedVpxLaunchPaths(state,table).statePath;
     const auto identity=saveIdentity(state,table);
     std::wstring error;
     if(!snapshots::recover(path,&error)) { appendStatus(state,error); return; }
@@ -108,7 +108,7 @@ bool prepareVpxSaveSnapshot(AppState* state, const kiki::native::TableEntry& tab
     const auto profile = selectedTableProfileId(state, table);
     if (!native::save_snapshots::supported(profile)) return true;
     std::wstring error;
-    if (native::save_snapshots::directLaunchAllowed(selectedVpxStatePath(state, table), &error)) return true;
+    if (native::save_snapshots::directLaunchAllowed(selectedVpxLaunchPaths(state, table).statePath, &error)) return true;
     explainTableRetry(state, error);
     return false;
 }
@@ -118,7 +118,7 @@ bool captureVpxSaveSnapshot(AppState* state, const kiki::native::TableEntry& tab
     namespace snapshots = kiki::native::save_snapshots;
     const auto profile = selectedTableProfileId(state, table);
     if (!snapshots::supported(profile)) return true;
-    const auto path = selectedVpxStatePath(state, table);
+    const auto path = selectedVpxLaunchPaths(state, table).statePath;
     const auto identity = saveIdentity(state, table);
     state->afterVpxSaveSnapshot = std::move(afterVerified);
     state->vpxLoadingProgress.setStatus(L"Preparing game saves...",

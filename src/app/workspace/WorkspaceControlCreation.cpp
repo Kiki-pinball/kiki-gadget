@@ -13,7 +13,7 @@ void refreshTopperRuntimeControls(Context *context) {
         *context->owner->settings, context->owner->runtimeIdentity, context->owner->tableDirectory);
     const bool overridden = game &&
         workbench::runtimeOverride(
-            game->runtimeOverrides, workbench::RuntimeToggle::Topper) >= 0;
+            game->runtime().runtimeOverrides, workbench::RuntimeToggle::Topper) >= 0;
     const bool hasTopper = gameHasTopper(context->owner);
     std::wstring warning;
     if (!hasTopper)

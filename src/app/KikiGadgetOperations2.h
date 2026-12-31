@@ -61,8 +61,7 @@ const kiki::table_actions::Availability *cardLink(
 const std::vector<InstalledRom> &installedRoms(AppState *state);
 std::wstring selectedTableProfileId(
     AppState *state, const kiki::native::TableEntry &table);
-std::wstring selectedVpxStatePath(
-    AppState *state, const kiki::native::TableEntry &table);
+LaunchSettings selectedVpxLaunchPaths(AppState *state, const native::TableEntry &table);
 enum class GameStateUse { Browse, Prepare, ReviewSaves };
 std::wstring synchronizeSelectedGameState(AppState *state, GameStateUse use = GameStateUse::Browse);
 bool settingsFromRoot(const kiki::native::inspect::RootReport &root,

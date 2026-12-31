@@ -95,9 +95,9 @@ void showSelectedGameTopper(AppState *state) {
          * Kiki choice AND a per-game off, so the new media is never
          * invisibly outranked or suppressed. */
         const std::wstring wanted = image ? L"image"
-            : selection->topperSource == L"video" ? L"video" : L"";
-        if (selection->topperSource != wanted) {
-            selection->topperSource = wanted;
+            : selection->runtime().topperSource == L"video" ? L"video" : L"";
+        if (selection->runtime().topperSource != wanted) {
+            selection->runtime().topperSource = wanted;
             std::wstring error;
             if (!kiki::native::workbench::saveSettings(
                     state->paths, state->workbench, &error)) {

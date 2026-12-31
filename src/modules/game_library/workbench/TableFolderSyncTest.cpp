@@ -1,4 +1,5 @@
 #include "TableFolderSync.h"
+#include "modules/game_import/archive/rom_set/RomEdition.h"
 
 #include <cstdio>
 
@@ -15,6 +16,39 @@ void expect(bool ok, const char *label) {
         std::fprintf(stderr, "FAIL: %s\n", label);
         ++failures;
     }
+}
+
+void testRomEditions() {
+    using namespace native::rom_set;
+    const std::wstring stock = LR"(D:\Custom saves\sample_le-1.02.0)";
+    const auto one = editionName(L"sample_102h_mix.zip");
+    const auto two = editionName(L"sample_102h_mix_2.zip");
+    expect(editionName(L"sample_102h.zip").empty() && editionName(L"sample_le-1.02.0.zip").empty() &&
+           editionName(L"sample_le-1.02.0").empty() && editionState(stock, {}) == stock,
+           "stock ZIPs and extracted folders keep their saves");
+    expect(!one.empty() && !two.empty() && one != two &&
+           one == editionName(LR"(F:\Moved\SAMPLE_102H_MIX.ZIP)"),
+           "editions follow filenames across moves and case changes");
+    const std::filesystem::path a = editionState(stock, one), b = editionState(stock, two);
+    expect(a.filename() == std::filesystem::path(stock).filename() &&
+           a.parent_path() != std::filesystem::path(stock).parent_path() &&
+           a.parent_path().parent_path() != b.parent_path().parent_path(),
+           "edition saves keep the installation ID and separate upgrade and snapshot roots");
+
+    workbench::GameSelection game;
+    game.runtime().runtimeOverrides.topper = 1;
+    game.activeEdition = one;
+    expect(game.runtime().runtimeOverrides.topper == -1, "mod inherits global options");
+    game.runtime().runtimeOverrides.topper = 0;
+    game.runtime().showStartupMessages = false;
+    game.activeEdition = two;
+    expect(workbench::gameShowsStartupMessages(&game) && game.runtime().runtimeOverrides.topper == -1,
+           "new mod has independent preferences");
+    game.activeEdition = one;
+    expect(!workbench::gameShowsStartupMessages(&game) && game.runtime().runtimeOverrides.topper == 0,
+           "previous mod settings restored");
+    game.activeEdition.clear();
+    expect(game.runtime().runtimeOverrides.topper == 1, "stock settings preserved");
 }
 
 struct Fixture {
@@ -35,7 +69,7 @@ struct Fixture {
         selection.manualTableSelection = true;
         selection.integrationOverrideFile = selection.tableFile;
         selection.integrationOverride = L"kiki";
-        selection.runtimeOverrides.topper = 0;
+        selection.runtime().runtimeOverrides.topper = 0;
         candidate = {};
         candidate.kind = "merged";
         candidate.layoutStatus = "complete";
@@ -64,6 +98,7 @@ RootReport inspectRoot(const std::wstring &path, InspectionDepth depth) {
 } // namespace kiki::native
 
 int main() {
+    testRomEditions();
     Fixture f;
     const auto original = f.saved().romRoot;
     const auto preview = f.plan();
@@ -73,7 +108,7 @@ int main() {
     const auto &next = preview.settings.gameSelections.front();
     expect(next.romRoot == f.table.extractedRomRoots.front() && next.tableFile == f.saved().tableFile &&
            next.manualTableSelection && next.integrationOverrideFile == f.saved().integrationOverrideFile &&
-           next.integrationOverride == L"kiki" && next.runtimeOverrides.topper == 0 &&
+           next.integrationOverride == L"kiki" && next.runtime().runtimeOverrides.topper == 0 &&
            preview.settings.tablesRoot == f.settings.tablesRoot, "only the missing ROM path changes");
     f.settings.showFps = false;
     const auto live = f.plan();
@@ -84,10 +119,10 @@ int main() {
     auto settings = f.settings;
     expect(!review.applyTo(settings), "unconfirmed plan cannot change settings");
     review.confirmed = true;
-    settings.gameSelections.front().runtimeOverrides.topper = 1;
+    settings.gameSelections.front().runtime().runtimeOverrides.topper = 1;
     settings.showFps = true;
     expect(review.applyTo(settings) && settings.showFps &&
-           settings.gameSelections.front().runtimeOverrides.topper == 1 &&
+           settings.gameSelections.front().runtime().runtimeOverrides.topper == 1 &&
            settings.gameSelections.front().romRoot == next.romRoot, "commit only reviewed paths");
     expect(!review.applyTo(settings), "reject changed choices");
     settings = f.settings;

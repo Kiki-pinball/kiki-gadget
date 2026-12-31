@@ -253,7 +253,7 @@ bool effectiveRuntimeOption(const workbench::Settings &settings,
                             const workbench::GameSelection *game,
                             RuntimeOption option) {
     const int overrideValue = game
-        ? workbench::runtimeOverride(game->runtimeOverrides, option) : -1;
+        ? workbench::runtimeOverride(game->runtime().runtimeOverrides, option) : -1;
     if (overrideValue >= 0) return overrideValue != 0;
     switch (option) {
         case RuntimeOption::Spike2Serialized:
