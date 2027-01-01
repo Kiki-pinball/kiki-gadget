@@ -1,6 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include "VisualPinballUpdate.h"
+#include "VisualPinballInstallation.h"
 
 #include "../../updates/download/Download.h"
 #include "../../../core/SignedUpdateContract.h"
@@ -247,84 +248,6 @@ fs::path normalizedFolder(const std::wstring &folder) {
     return path;
 }
 
-// Keep backups on the destination volume. Replacement is a single rename,
-// so a copy failure cannot truncate a live file. Only undo published files.
-class InstallationChanges {
-    struct Change { fs::path file, original; };
-    fs::path backup_;
-    std::vector<Change> published_;
-    std::vector<fs::path> directories_;
-    bool committed_ = false;
-public:
-    bool begin(const fs::path &root, std::size_t count, std::wstring *error) {
-        published_.reserve(count);
-        const auto directory = root / (L".kiki-vpx-rollback-" +
-            std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(GetTickCount64()));
-        if (!CreateDirectoryW(directory.c_str(), nullptr)) {
-            setError(error, L"Cannot reserve a rollback folder in " + root.wstring());
-            return false;
-        }
-        backup_ = directory;
-        return true;
-    }
-
-    bool publish(const fs::path &source, const fs::path &relative,
-                 const fs::path &root, std::error_code &ec) {
-        const auto destination = root / relative;
-        auto directory = root;
-        for (const auto &part : relative.parent_path()) {
-            directory /= part;
-            if (fs::create_directory(directory, ec)) directories_.push_back(directory);
-            if (ec) return false;
-        }
-        const bool existing = fs::exists(destination, ec);
-        if (ec) return false;
-        Change change{destination, {}};
-        if (existing) {
-            change.original = backup_ / L"original" / relative;
-            fs::create_directories(change.original.parent_path(), ec);
-            if (ec || !fs::copy_file(destination, change.original, ec)) return false;
-        }
-        const auto pending = backup_ / L"pending";
-        if (!fs::copy_file(source, pending, ec)) return false;
-        if (!MoveFileExW(pending.c_str(), destination.c_str(),
-                         MOVEFILE_WRITE_THROUGH | (existing ? MOVEFILE_REPLACE_EXISTING : 0))) {
-            ec = std::error_code(static_cast<int>(GetLastError()), std::system_category());
-            return false;
-        }
-        published_.push_back(std::move(change));
-        return true;
-    }
-
-    bool rollback(std::wstring *error) {
-        bool restored = true;
-        for (auto it = published_.rbegin(); it != published_.rend(); ++it) {
-            if (it->original.empty()) {
-                if (!DeleteFileW(it->file.c_str()) && GetLastError() != ERROR_FILE_NOT_FOUND)
-                    restored = false;
-            } else if (!MoveFileExW(it->original.c_str(), it->file.c_str(),
-                                    MOVEFILE_WRITE_THROUGH | MOVEFILE_REPLACE_EXISTING)) {
-                restored = false;
-            }
-        }
-        for (auto it = directories_.rbegin(); it != directories_.rend(); ++it)
-            RemoveDirectoryW(it->c_str()); // Never remove unrelated contents.
-        if (restored) zip::removeExtractedTree(backup_.wstring());
-        else if (error) *error += L" Recovery is incomplete. Retained rollback folder: " + backup_.wstring();
-        backup_.clear();
-        return restored;
-    }
-
-    void commit() {
-        committed_ = true;
-        zip::removeExtractedTree(backup_.wstring());
-    }
-
-    ~InstallationChanges() {
-        if (!committed_ && !backup_.empty()) rollback(nullptr);
-    }
-};
-
 }  // namespace
 
 std::wstring newInstallationFolderProblem(
@@ -442,16 +365,15 @@ bool obtainArchive(const drive_artifact::Candidate &candidate,
 namespace {
 
 bool installStaged(const std::wstring &archive,
-                         const drive_artifact::Candidate &candidate,
-                         const std::wstring &installationRoot,
-                         const std::wstring &stagingParent,
-                         const Status &status,
-                         const std::atomic_bool *cancel,
-                         std::wstring *installedExecutable,
-                         bool *created, std::wstring *error,
-                         bool overwriteConfirmed, const OnProgress &onProgress) {
+                   const drive_artifact::Candidate &candidate,
+                   const fs::path &root,
+                   const Status &status,
+                   const std::atomic_bool *cancel,
+                   std::wstring *installedExecutable,
+                   bool *created, std::wstring *error,
+                   bool overwriteConfirmed, const OnProgress &onProgress) {
     if (installedExecutable) installedExecutable->clear();
-    if (!installedExecutable || stagingParent.empty()) {
+    if (!installedExecutable || root.empty()) {
         setError(error,
                  L"Choose an existing Visual Pinball folder to update in place.");
         return false;
@@ -460,8 +382,11 @@ bool installStaged(const std::wstring &archive,
         setError(error, L"The Visual Pinball update was cancelled.");
         return false;
     }
-    // Each extraction owns an absent staging path, never the user's folder.
-    const fs::path staging = fs::path(stagingParent) /
+    // ReplaceFileW needs all three paths on the same volume, even when the
+    // download cache is on another drive. Fresh installs rename the whole tree.
+    const auto stagingParent = overwriteConfirmed && directoryExists(root.wstring())
+        ? root : root.parent_path();
+    const fs::path staging = stagingParent /
         (L"vpx-staging-" + std::to_wstring(GetCurrentProcessId()) + L"-" +
          std::to_wstring(GetTickCount64()));
     report(status, L"Unpacking the Visual Pinball package...");
@@ -513,7 +438,6 @@ bool installStaged(const std::wstring &archive,
                           [&](const fs::path &file) {
                               return file != stagedExecutable;
                           });
-    const fs::path root(installationRoot);
     const bool existedBefore = fs::exists(root, failure);
     if (failure || (existedBefore && !overwriteConfirmed)) {
         zip::removeExtractedTree(staging.wstring());
@@ -541,7 +465,9 @@ bool installStaged(const std::wstring &archive,
     report(status, L"Copying Visual Pinball over " +
                        root.wstring() + L"...");
     InstallationChanges changes;
-    if (!changes.begin(root, files.size(), error)) {
+    std::wstring problem;
+    if (!changes.begin(root, files.size(), problem)) {
+        setError(error, problem);
         zip::removeExtractedTree(staging.wstring());
         return false;
     }
@@ -556,10 +482,8 @@ bool installStaged(const std::wstring &archive,
     for (const fs::path &source : files) {
         if (cancelled(cancel)) return abortInstall(L"The Visual Pinball update was cancelled.");
         const fs::path relative = source.lexically_relative(staging);
-        if (!changes.publish(source, relative, root, failure))
-            return abortInstall(L"Cannot replace " + (root / relative).wstring() +
-                L". Windows error " + std::to_wstring(failure.value()) + L": " + wide(failure.message()) +
-                L". Close Visual Pinball and try again.");
+        if (!changes.publish(source, relative, root, problem))
+            return abortInstall(problem);
         ++copied;
         if (onProgress) onProgress({Progress::Stage::Copy, 0, 0, copied, files.size(), relative.wstring()});
         const unsigned percent =
@@ -618,17 +542,13 @@ bool installIntoNewDirectory(const std::wstring &archive,
         setError(error, L"Cannot create the parent folder: " + stagingParent.wstring());
         return false;
     }
-    if (!installStaged(archive, candidate, destination.wstring(),
-                       stagingParent.wstring(), status, cancel,
-                       installedExecutable, created, error, overwriteConfirmed, onProgress))
-        return false;
-    return true;
+    return installStaged(archive, candidate, destination, status, cancel,
+                         installedExecutable, created, error, overwriteConfirmed, onProgress);
 }
 
 bool installOverExisting(const std::wstring &archive,
                          const drive_artifact::Candidate &candidate,
                          const std::wstring &installationRoot,
-                         const std::wstring &stagingParent,
                          const Status &status,
                          const std::atomic_bool *cancel,
                          std::wstring *installedExecutable,
@@ -638,8 +558,8 @@ bool installOverExisting(const std::wstring &archive,
         setError(error, L"Choose an existing Visual Pinball folder to update in place.");
         return false;
     }
-    return installStaged(archive, candidate, installationRoot, stagingParent,
-                         status, cancel, installedExecutable, nullptr, error, true, onProgress);
+    return installStaged(archive, candidate, installationRoot, status, cancel,
+                         installedExecutable, nullptr, error, true, onProgress);
 }
 
 }  // namespace kiki::native::visual_pinball_update

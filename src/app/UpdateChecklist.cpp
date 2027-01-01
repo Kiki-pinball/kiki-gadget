@@ -232,7 +232,7 @@ struct Batch {
                 if(!native::zip::inspectArchive(archive,&members,&error) || !host::validateArchive(members,&error))return false;
             } else if(!host::obtainArchive(candidate,dir,log,&cancel,&archive,&error,reportHost))return false;
             if(cancel || !eligible() ||
-               !host::installOverExisting(archive,candidate,folder,dir,log,&cancel,&installed,&error,reportHost))
+               !host::installOverExisting(archive,candidate,folder,log,&cancel,&installed,&error,reportHost))
                 return false;
             result.installedVpxExecutable=installed;
             result.ok=true;

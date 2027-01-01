@@ -88,16 +88,11 @@ bool installIntoNewDirectory(const std::wstring &archive,
                              bool overwriteConfirmed = false,
                              const OnProgress &onProgress = {});
 
-// Copies a validated Visual Pinball package on top of an existing
-// installation folder. The archive is unpacked into a staging folder under
-// `stagingParent` and its executable revision is verified there, so the
-// user's folder is touched only by the final copy. No backup copies are
-// kept; VPinballX_BGFX64.exe is copied last so an interrupted copy never
-// leaves a new executable beside old support files.
+// Stage and verify on the installation volume, replace changed files with
+// temporary rollback copies, and publish VPinballX_BGFX64.exe last.
 bool installOverExisting(const std::wstring &archive,
                          const drive_artifact::Candidate &candidate,
                          const std::wstring &installationRoot,
-                         const std::wstring &stagingParent,
                          const Status &status,
                          const std::atomic_bool *cancel,
                          std::wstring *installedExecutable,

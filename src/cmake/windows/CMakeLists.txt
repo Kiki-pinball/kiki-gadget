@@ -362,10 +362,10 @@ if(BUILD_TESTING)
   target_compile_options(edition_package_test PRIVATE -Wall -Wextra -Wpedantic)
   target_link_options(edition_package_test PRIVATE -static -static-libgcc -static-libstdc++)
   add_test(NAME edition_package COMMAND edition_package_test)
-  # Publishes plugin packages into temporary folders with the real checks.
+  # Publishes VPX and plugin files into temporary folders with the real checks.
   add_executable(vpx_setup_publication_test
     "${KIKI_GADGET_SOURCE_DIR}/modules/vpx/setup/VpxSetupPublicationTest.cpp" "${KIKI_GADGET_EDITION_SOURCE}"
-    ${KIKI_VPX_SETUP_OBJECTS} ${KIKI_PACKAGE_OBJECTS} ${KIKI_PLATFORM_SUPPORT_OBJECTS}
+    ${KIKI_VPX_SETUP_OBJECTS} ${KIKI_PACKAGE_OBJECTS} ${KIKI_PLATFORM_SUPPORT_OBJECTS} ${KIKI_ZIP_OBJECTS}
     ${KIKI_FRONTEND_MAINTENANCE_OBJECTS} ${KIKI_JSON_OBJECTS})
   target_include_directories(vpx_setup_publication_test PRIVATE "${KIKI_GADGET_SOURCE_DIR}" "${KIKI_RUNTIME_INCLUDE_DIR}")
   target_compile_features(vpx_setup_publication_test PRIVATE cxx_std_17)

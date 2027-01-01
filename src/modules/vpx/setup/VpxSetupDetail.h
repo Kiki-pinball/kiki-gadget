@@ -9,6 +9,8 @@
 
 namespace kiki::native::vpxsetup::detail {
 
+bool equalFiles(const std::filesystem::path &left, const std::filesystem::path &right);
+
 struct ManifestFile {
     std::string name;
     std::string digest;

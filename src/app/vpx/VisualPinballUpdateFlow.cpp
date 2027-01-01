@@ -236,9 +236,7 @@ void updateVisualPinball(AppState *state, bool guided, bool newInstallation,
                 if (inPlace) {
                     result->ok = kiki::native::visual_pinball_update::
                         installOverExisting(
-                            archive, visualPinball,
-                            installationRoot,
-                            context.paths.updateDirectory, status, nullptr,
+                            archive, visualPinball, installationRoot, status, nullptr,
                             &result->installedVpxExecutable, &result->error);
                 } else {
                     result->ok = kiki::native::visual_pinball_update::

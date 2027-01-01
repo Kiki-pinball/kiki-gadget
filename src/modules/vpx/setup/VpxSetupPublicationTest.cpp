@@ -5,6 +5,7 @@
 // in the temporary directory and leaves it behind.
 #include "VpxSetupDetail.h"
 #include "VpxSetup.h"
+#include "VisualPinballInstallation.h"
 #include "core/ProductEdition.h"
 #include "modules/game_import/package/Package.h"
 
@@ -20,6 +21,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -120,6 +122,69 @@ Result publish(const fs::path &root, const fs::path &destination, const std::wst
     result.changed = relative(destination, changed);
     check(deferred.empty(), "no deletion is deferred in a folder without loaded libraries");
     return result;
+}
+
+void hostUpdate() {
+    using visual_pinball_update::InstallationChanges;
+    const auto root = base / "host";
+    const auto staged = root / "staged";
+    const fs::path changed = "assets/parts/Light31.json";
+    const fs::path same = "assets/materials/ombra.json";
+    const fs::path added = "assets/new/part.json";
+    const fs::path blocked = "VPinballX_BGFX64.exe";
+    write(root / changed, "old");
+    write(root / same, "same");
+    write(root / blocked, "previous");
+    write(staged / same, "same");
+    write(staged / changed, "new");
+    write(staged / added, "added");
+    write(staged / blocked, "update");
+    std::wstring error;
+    InstallationChanges update;
+    if (!update.begin(root, 4, error)) {
+        check(false, "host: start update");
+        return;
+    }
+    const auto hold = [&](const fs::path &relative) {
+        const auto handle = CreateFileW((root / relative).c_str(), GENERIC_READ, FILE_SHARE_READ,
+                                        nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        check(handle != INVALID_HANDLE_VALUE, "host: hold file open without delete sharing");
+        return handle;
+    };
+    const auto unchanged = hold(same);
+    check(update.publish(staged / same, same, root, error) && fs::exists(staged / same),
+          "host: leave identical files in place even when locked");
+    CloseHandle(unchanged);
+    const auto temporary = hold(changed);
+    std::thread release([temporary] { Sleep(150); CloseHandle(temporary); });
+    check(update.publish(staged / changed, changed, root, error) &&
+          read(root / changed) == "new" && !fs::exists(staged / changed),
+          "host: retry a transient lock and consume the staged file");
+    release.join();
+    check(update.publish(staged / added, added, root, error) &&
+          read(root / added) == "added" && !fs::exists(staged / added),
+          "host: move a new file into a new directory");
+    const auto permanent = hold(blocked);
+    check(!update.publish(staged / blocked, blocked, root, error) &&
+          error.find(L"Cannot replace") != std::wstring::npos &&
+          error.find(blocked.wstring()) != std::wstring::npos &&
+          error.find(L"Windows error") != std::wstring::npos,
+          "host: report the failed operation after persistent contention");
+    CloseHandle(permanent);
+    check(update.rollback(&error) && read(root / changed) == "old" &&
+          !fs::exists((root / added).parent_path()) && read(root / blocked) == "previous",
+          "host: restore originals and remove only newly installed files");
+    InstallationChanges next;
+    if (!next.begin(root, 1, error)) {
+        check(false, "host: start retry");
+        return;
+    }
+    check(next.publish(staged / blocked, blocked, root, error), "host: replace after unlock");
+    next.commit();
+    check(read(root / blocked) == "update", "host: commit replacement");
+    for (const auto &entry : fs::directory_iterator(root))
+        check(entry.path().filename().wstring().find(L".kiki-vpx-rollback-") != 0,
+              "host: rollback and commit discard temporary originals");
 }
 
 void freshInstall() {
@@ -470,6 +535,7 @@ int main() {
         std::fprintf(stderr, "FAIL: cannot create the test folder\n");
         return 1;
     }
+    hostUpdate();
     freshInstall();
     changedFile();
     droppedFiles();

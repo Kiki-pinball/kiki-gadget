@@ -8,6 +8,7 @@
 #include "../../../core/ProductEdition.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cwctype>
 #include <filesystem>
@@ -19,19 +20,28 @@
 namespace fs = std::filesystem;
 
 namespace kiki::native::vpxsetup {
+
+bool detail::equalFiles(const fs::path &left, const fs::path &right) {
+    std::error_code failure;
+    const auto size = fs::file_size(left, failure);
+    if (failure || fs::file_size(right, failure) != size || failure) return false;
+    std::ifstream a(left, std::ios::binary), b(right, std::ios::binary);
+    if (!a || !b) return false;
+    std::array<char, 32768> x, y;
+    for (auto remaining = size; remaining;) {
+        const auto count = std::min<std::uintmax_t>(remaining, x.size());
+        if (!a.read(x.data(), count) || !b.read(y.data(), count) ||
+            !std::equal(x.begin(), x.begin() + count, y.begin())) return false;
+        remaining -= count;
+    }
+    return true;
+}
+
+using detail::equalFiles;
 namespace {
 
 void setError(std::wstring *error, const std::wstring &message) {
     if (error) *error = message;
-}
-
-bool equalFiles(const fs::path &left, const fs::path &right) {
-    std::error_code failure;
-    if (fs::file_size(left, failure) != fs::file_size(right, failure) || failure)
-        return false;
-    std::ifstream a(left, std::ios::binary), b(right, std::ios::binary);
-    return a && b && std::equal(std::istreambuf_iterator<char>(a), {},
-                                std::istreambuf_iterator<char>(b));
 }
 
 struct PublishedFile {
