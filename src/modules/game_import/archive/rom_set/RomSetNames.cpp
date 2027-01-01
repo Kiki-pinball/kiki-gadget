@@ -7,13 +7,9 @@ namespace kiki::native::rom_set {
 
 const std::vector<std::string> &spike2ProfileIds() {
     static const auto ids = [] {
-        struct Pair { std::string_view system; const char *id; };
-        static constexpr Pair profiles[] = {
-#include <kiki_profile_pairs.inc>
-        };
         std::vector<std::string> result;
-        for (const auto &p : profiles)
-            if (p.system == "spike2") result.emplace_back(p.id);
+        for (const auto &machine : kiki::spike2::machines)
+            result.insert(result.end(), machine.profiles.begin(), machine.profiles.end());
         return result;
     }();
     return ids;
