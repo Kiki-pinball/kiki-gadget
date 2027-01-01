@@ -110,6 +110,7 @@ struct Settings {
     bool showInstallationInfo = false;
     std::wstring publisherKeyOverride;
     std::wstring vpxExecutable;
+    std::wstring vpmuExecutable; // Optional VPX player for VPMU tables only.
     std::vector<std::wstring> tableDirectories;
     std::vector<GameSelection> gameSelections;
     std::vector<kiki::launchpad::dashboard::ItemPreference>

@@ -11,9 +11,10 @@ namespace kiki::native::vpxsetup {
  * it, and the full debugger is available. */
 inline std::wstring vpxLaunchCommandLine(const std::wstring &executable,
                                          const std::wstring &tableFile,
-                                         bool editorLaunch) {
-    return L"\"" + executable +
-           (editorLaunch ? L"\" -edit \"" : L"\" -play \"") + tableFile +
+                                         bool editorLaunch,
+                                         const std::wstring &options = {}) {
+    return L"\"" + executable + L"\"" + options +
+           (editorLaunch ? L" -edit \"" : L" -play \"") + tableFile +
            L"\"";
 }
 

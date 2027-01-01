@@ -7,11 +7,11 @@
 #include <vector>
 
 namespace kiki::native::visual_pinball_update {
-// Match VPINBALL_SHA in kiki-vpx-plugin/platforms/config.sh. All desktop hosts
-// use the same tag, SDK build and version rules.
-inline constexpr wchar_t kHostCommit[] = L"01908a0fbcfed59c40bb37f69bade2c36c857fe0";
+// Setup needs a published release with downloadable desktop assets.
+// The plugin can target newer nightly headers when the API is unchanged.
+inline constexpr wchar_t kHostCommit[] = L"3c0fa80d6952054a22aef764a354249d582b07c3";
 inline const std::wstring kRelease = L"10.9.0";
-inline const std::wstring kRevision = L"7328";
+inline const std::wstring kRevision = L"7546";
 
 inline std::wstring buildName() {
     return kRelease + L"-" + kRevision + L"-" + std::wstring(kHostCommit, 9);

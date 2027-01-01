@@ -13,6 +13,7 @@
 #include "../../../core/ProductEdition.h"
 
 #include <windows.h>
+#include "BundledPackage.h"
 
 #include <filesystem>
 #include <fstream>
@@ -88,19 +89,39 @@ bool discoverSignedPackage(const std::wstring &feed, update::Contract &contract,
     return selectSignedPackage(envelope, contract, package, error, channel);
 }
 
-// The local path supplies bytes only. The same publisher signature and
-// compatibility rules select the package for online and offline setup.
-static bool localPackage(const fs::path &zip, update::File &selected, std::wstring *error, Channel channel) {
-    std::ifstream input(zip.parent_path() / L"kiki-stable-feed.json", std::ios::binary);
-    std::string envelope(128 * 1024 + 1, '\0');
-    input.read(envelope.data(), static_cast<std::streamsize>(envelope.size()));
-    if (!input.eof() || input.bad() || input.gcount() == 0) {
-        setError(error, L"Save kiki-stable-feed.json beside the plugin ZIP from the same GitHub release, then try again.");
-        return false;
+bool hasBundledPackage(const std::wstring &configuredFeed) {
+    return kiki::product::edition.publicUpdates &&
+        runtime_updates::feedFor(configuredFeed.empty() ? kDefaultUpdateFeed : configuredFeed, false)
+            == runtime_updates::publicFeed && bundled_package::current().size != 0;
+}
+
+std::wstring bundledRuntime(const std::wstring &cache, std::wstring *error) {
+    if (cache.empty() || !kiki::product::edition.publicUpdates) return {};
+    const auto &bundle = bundled_package::current();
+    if (!bundle.size) return {};
+    const auto root = fs::path(cache) / "bundled-runtime";
+    const auto target = root / bundle.digest;
+    const auto runtime = target / kiki::product::wideRuntime;
+    std::error_code ec;
+    const auto ready = [&] {
+        return fs::is_regular_file(runtime, ec) && fs::is_regular_file(target / "libEGL.dll", ec) &&
+               fs::is_regular_file(target / "libGLESv2.dll", ec);
+    };
+    if (ready()) return runtime.wstring();
+    const auto stage = root / (L"stage-" + std::to_wstring(GetCurrentProcessId()) +
+                               L"-" + std::to_wstring(GetTickCount64()));
+    const auto zipFile = stage / "package.zip";
+    const auto files = stage / "runtime";
+    bool ok = fs::create_directories(files, ec) && bundle.copyTo(zipFile);
+    for (const auto *name : {kiki::product::runtime, "libEGL.dll", "libGLESv2.dll"}) {
+        if (ok) ok = zip::extractNamedMember(zipFile.wstring(), std::string("kiki/") + name,
+                                             (files / name).wstring(), error);
     }
-    envelope.resize(static_cast<size_t>(input.gcount()));
-    update::Contract contract;
-    return selectSignedPackage(envelope, contract, &selected, error, channel);
+    if (ok) fs::rename(files, target, ec);
+    zip::removeExtractedTree(stage.wstring());
+    if (ready()) return runtime.wstring();
+    if (error && error->empty()) *error = L"Could not prepare the included runtime in " + root.wstring();
+    return {};
 }
 
 bool stageNewestWindowsPackage(const std::wstring &updateDirectory,
@@ -110,7 +131,7 @@ bool stageNewestWindowsPackage(const std::wstring &updateDirectory,
                                const update::File *offered, const std::wstring &gadgetVersion,
                                std::wstring *requiredGadgetVersion, const std::wstring &configuredFeed,
                                const update_progress::Notify &progress, const std::wstring &localZip,
-                               std::string_view hostBuild) {
+                               std::string_view hostBuild, const std::wstring &bundledApp) {
     if (!package || updateDirectory.empty()) {
         setError(error, L"The VPX package staging destination is missing.");
         return false;
@@ -133,12 +154,21 @@ bool stageNewestWindowsPackage(const std::wstring &updateDirectory,
         return false;
     }
 
-    report(status, L"Checking the signed VPX support package release...");
+    // A paired update may already have downloaded the exact package inside
+    // the new executable. The signed offer still selects its size and digest.
+    const auto embedded = !localZip.empty() || channel != Channel::Stable
+        ? bundled_package::Package{}
+        : !bundledApp.empty() ? bundled_package::read(bundledApp)
+        : hasBundledPackage(configuredFeed) ? bundled_package::current() : bundled_package::Package{};
+    const bool bundled = embedded.size && (!offered ||
+        (embedded.digest == offered->sha256 && embedded.size == offered->size));
     update::File selected;
     bool ok = true;
-    if (!localZip.empty()) ok = localPackage(localZip, selected, error, channel);
-    else if (offered) selected = *offered;
-    else ok = discoverNewestWindowsPackage(&selected, error, channel, nullptr, configuredFeed);
+    if (offered) selected = *offered;
+    else if (localZip.empty() && !bundled) {
+        report(status, L"Checking the signed VPX support package release...");
+        ok = discoverNewestWindowsPackage(&selected, error, channel, nullptr, configuredFeed);
+    }
     if (ok && !gadgetVersion.empty() && update_availability::newerGadget(selected.minimumGadgetVersion, gadgetVersion)) {
         if (requiredGadgetVersion) *requiredGadgetVersion = selected.minimumGadgetVersion;
         setError(error, L"Update Gadget to " + selected.minimumGadgetVersion + L" or later before installing this plugin package. Your current installation has not been changed.");
@@ -149,15 +179,22 @@ bool stageNewestWindowsPackage(const std::wstring &updateDirectory,
         package->selected.downloadUrl = selected.url;
         package->sha256 = selected.sha256;
     }
-    if (ok && !localZip.empty()) {
-        report(status, L"Verifying the selected plugin ZIP...");
-        std::string digest;
-        ok = fs::file_size(localZip, failure) == selected.size && !failure &&
-             fs::copy_file(localZip, archive, fs::copy_options::none, failure) &&
-             fs::file_size(archive, failure) == selected.size && !failure &&
-             update::sha256File(archive.wstring(), &digest) && digest == selected.sha256;
-        if (!ok) setError(error, L"Could not copy or verify the ZIP. Choose the VPX plugin ZIP and "
-                                 L"kiki-stable-feed.json from the same release.");
+    if (ok && (bundled || !localZip.empty())) {
+        if (bundled) {
+            if (!offered) package->selected.fileName = L"the included VPX plugin";
+            ok = embedded.copyTo(archive);
+        } else {
+            if (!offered) package->selected.fileName = fs::path(localZip).filename().wstring();
+            report(status, L"Reading the selected plugin ZIP...");
+            ok = fs::file_size(localZip, failure) <= kMaximumPackageBytes && !failure &&
+                 fs::copy_file(localZip, archive, fs::copy_options::none, failure);
+        }
+        if (ok && bundled && !offered) package->sha256 = embedded.digest;
+        else if (ok) ok = update::sha256File(archive.wstring(), &package->sha256);
+        if (ok && offered)
+            ok = package->sha256 == offered->sha256 && fs::file_size(archive, failure) == offered->size && !failure;
+        if (!ok) setError(error, offered ? L"The plugin ZIP does not match the signed update."
+                                         : L"Could not read the VPX plugin ZIP.");
     } else if (ok) {
         report(status, L"Downloading the matched plugin and runtime package...");
         const auto received = [&](std::uint64_t n) {
@@ -209,7 +246,7 @@ bool stageNewestWindowsPackage(const std::wstring &updateDirectory,
             ok = input && !failure && size <= 128 * 1024 &&
                 update::sha256File((root / kiki::product::wideRuntime).wstring(), &digest) &&
                 acceptsRuntimeSource(std::string(std::istreambuf_iterator<char>(input), {}), digest, hostBuild);
-            if (!ok) setError(error, L"The signed VPX package does not match this Gadget build. "
+            if (!ok) setError(error, L"The VPX package does not match this Gadget build. "
                                      L"Update Gadget and VPX support together or choose a package from the matching release.");
         }
     }

@@ -355,7 +355,7 @@ std::wstring newInstallationFolderProblem(
 }
 
 static constexpr char kHostSha256[] =
-    "bd078e4e521caf45343747c940f2b003a9378ebe70f330904987cadacdfc1430";
+    "62279e862ac37862924e76aa4289616ccfd8becf7081e6a9bbc9c8d6cb7dd23b";
 static_assert(std::size(kHostCommit) == 41 && std::size(kHostSha256) == 65);
 static_assert(kHostBytes <= kMaximumArchiveBytes);
 

@@ -20,6 +20,9 @@ struct StagedPackage {
     std::wstring extractedRoot;
 };
 
+bool hasBundledPackage(const std::wstring &configuredFeed);
+std::wstring bundledRuntime(const std::wstring &cache, std::wstring *error);
+
 // Read the package and its installed-file hashes from one verified envelope.
 bool selectSignedPackage(const std::string &envelope, update::Contract &contract,
                          update::File *package, std::wstring *error, Channel channel);
@@ -45,7 +48,8 @@ bool stageNewestWindowsPackage(const std::wstring &updateDirectory,
                                const std::wstring &configuredFeed = {},
                                const update_progress::Notify &progress = {},
                                const std::wstring &localZip = {},
-                               std::string_view hostBuild = kiki::engine::buildId);
+                               std::string_view hostBuild = kiki::engine::buildId,
+                               const std::wstring &bundledApp = {});
 
 void discard(StagedPackage *package);
 

@@ -280,7 +280,7 @@ void handleMaintenanceCommand(AppState *state, int id) {
             if (findVpxExecutable(state).empty()) return;
         }
         const auto zip = choosePath(window, false,
-            L"Choose the VPX plugin ZIP saved beside kiki-stable-feed.json",
+            L"Choose the VPX plugin ZIP",
             PathPicker{{}, L"Kiki VPX plugin", L"*.zip"});
         if (!zip.empty()) installVpxSupport(state, false, zip);
     } else if (id == kTroubleRepairVpx) {

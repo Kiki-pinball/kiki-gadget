@@ -55,7 +55,7 @@ bool resolve(const std::string &tag, const std::string &name, uint64_t &bytes,
         if (!release.find(key) || release.find(key)->boolean(true)) return false;
     const auto actual=field(release,"tag_name");
     const auto *assets=release.find("assets");
-    if (!validTag(actual) || (!tag.empty() && actual!=tag) || !assets || !assets->isArray()) return false;
+    if ((tag.empty() ? !validTag(actual) : actual!=tag) || !assets || !assets->isArray()) return false;
     const auto url=std::string("https://github.com/Kiki-pinball/kiki/releases/download/")+actual+"/"+name;
     for (const auto &item:assets->array()) {
         if (field(item,"name")!=name) continue;
@@ -72,7 +72,8 @@ bool resolve(const std::string &tag, const std::string &name, uint64_t &bytes,
 }
 
 bool metadataUrl(const std::wstring &url) {
-    return url==listUrl || url==latestUrl || url==runtime_updates::publicFeed;
+    return url==listUrl || url==latestUrl || url==runtime_updates::publicFeed ||
+           url.rfind(runtime_updates::developerFeedPrefix,0)==0;
 }
 
 bool metadata(const std::wstring &url,uint64_t limit,std::string &body,std::wstring *error) {
@@ -82,7 +83,17 @@ bool metadata(const std::wstring &url,uint64_t limit,std::string &body,std::wstr
         return read(url==listUrl ? L"?per_page=10" : L"/latest",limit,body) || fail(error);
     uint64_t size{};
     std::wstring endpoint;
-    if (url!=runtime_updates::publicFeed || !resolve({},"kiki-stable-feed.json",size,{},endpoint) ||
+    std::string tag, name="kiki-stable-feed.json";
+    if (url!=runtime_updates::publicFeed) {
+        if (url.rfind(runtime_updates::developerFeedPrefix,0)!=0) return fail(error);
+        const auto suffix=url.substr(std::size(runtime_updates::developerFeedPrefix)-1);
+        if (suffix.size()<=5 || suffix.substr(suffix.size()-5)!=L".json" ||
+            suffix.find_first_not_of(L"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-")!=suffix.npos ||
+            !validTag("v"+std::string(suffix.begin(),suffix.end()-5))) return fail(error);
+        tag="developer-files";
+        name="kiki-stable-feed-v"+std::string(suffix.begin(),suffix.end());
+    }
+    if (!resolve(tag,name,size,{},endpoint) ||
         size>limit || !read(endpoint,size,body) || body.size()!=size) {
         body.clear();
         return fail(error);

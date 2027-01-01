@@ -30,7 +30,7 @@ inline PathPicker runtimeLibraryPicker(std::wstring startIn) {
 /* Everything the importer accepts: a raw Stern SD image (.raw/.img/.iso),
  * a ZIP wrapping one, a self-contained ZIP or a legacy .kiki-rom package. */
 inline PathPicker gameImagePicker(std::wstring startIn) {
-    return {std::move(startIn), L"ROM sets, game images and packages",
+    return {std::move(startIn), L"Table ZIPs, ROM sets, game images and packages",
             L"*.zip;*.raw;*.img;*.iso;*.kiki-rom"};
 }
 

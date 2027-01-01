@@ -71,6 +71,8 @@ inline std::wstring romAdvice(const fs::path &table, const std::string &set,
     const auto zip = wide(set) + L".zip";
     const auto local = table.parent_path() / L"pinmame/roms" / zip;
     if (regularFile(local.wstring())) return L"Found " + local.wstring();
+    if (directoryExists(local.parent_path().wstring()))
+        return L"This table uses its own ROM folder. Install " + zip + L" in " + local.parent_path().wstring();
     auto base = maintenance::readIniValue(sidecar, L"Plugin.VPMU", L"PinMAMEPath");
     if (base.empty()) base = maintenance::readIniValue(global, L"Plugin.VPMU", L"PinMAMEPath");
     if (!base.empty()) {

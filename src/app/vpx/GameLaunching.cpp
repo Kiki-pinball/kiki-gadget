@@ -12,7 +12,8 @@
 #include "VpxRuntimeChoice.h"
 #include "modules/vpx/saves/SaveSnapshots.h"
 #include "modules/vpx/setup/VpxLaunchCommand.h"
-#include "modules/vpx/setup/VpmuSetup.h"
+#include "modules/vpx/setup/VpmuInstall.h"
+#include "../VpmuCommands.h"
 #include "../../modules/game_library/paths/NearbyFolder.h"
 #include "../../modules/launchpad/backglass/TopperInstall.h"
 #include "../../modules/workspace/tooling/PlayfieldBundleResources.h"
@@ -716,16 +717,19 @@ void launchSelectedTable(AppState *state) {
         // Opening an unready table is an authoring escape hatch. Leave its
         // identity, ROM, sidecar and Kiki session untouched until it becomes
         // a normal managed launch.
-        const std::wstring executable = findVpxExecutable(state);
+        const std::wstring executable = table->integration == TableIntegration::Vpmu
+            ? vpmuPlayer(state) : findVpxExecutable(state);
         if (!kiki::native::regularFile(executable)) {
             kiki::native::notice::show(
                 state->window,
-                L"Choose your VPX 10.9.0 executable in Setup.",
+                table->integration == TableIntegration::Vpmu
+                    ? L"Choose a Visual Pinball player in VPMU setup." : L"Choose your VPX 10.9.0 executable in Setup.",
                 L"Visual Pinball is unavailable", MB_OK | MB_ICONWARNING);
             return;
         }
         std::wstring command = kiki::native::vpxsetup::vpxLaunchCommandLine(
-            executable, tableFile, true);
+            executable, tableFile, true, table->integration == TableIntegration::Vpmu
+                ? native::vpmu_setup::launchOptions(executable) : std::wstring());
         STARTUPINFOW startup{};
         startup.cb = sizeof(startup);
         PROCESS_INFORMATION process{};
@@ -756,9 +760,11 @@ void launchSelectedTable(AppState *state) {
         return;
     }
     if (native::table_script::runsInVpx(table->integration)) {
-        const auto executable = findVpxExecutable(state);
+        const auto executable = table->integration == TableIntegration::Vpmu
+            ? vpmuPlayer(state) : findVpxExecutable(state);
         if (!kiki::native::regularFile(executable)) {
-            kiki::native::notice::show(state->window, L"Choose your VPX 10.9.0 executable in Setup.",
+            kiki::native::notice::show(state->window, table->integration == TableIntegration::Vpmu
+                    ? L"Choose a Visual Pinball player in VPMU setup." : L"Choose your VPX 10.9.0 executable in Setup.",
                 L"Visual Pinball is unavailable", MB_OK | MB_ICONWARNING);
             return;
         }
@@ -766,7 +772,7 @@ void launchSelectedTable(AppState *state) {
         if (!editorLaunch && table->integration == TableIntegration::Vpmu) {
             const auto sidecar = native::managed_vpx::existingTableSidecar(tableFile);
             bool disabled = false;
-            const auto advice = native::vpmu_setup::pluginAdvice(executable, vpxSettingsIniPath(state),
+            const auto advice = native::vpmu_setup::pluginAdvice(executable, vpmuSettings(executable),
                                                                  sidecar, &disabled);
             if (disabled) {
                 if (native::notice::show(state->window,
@@ -781,7 +787,8 @@ void launchSelectedTable(AppState *state) {
             } else if (!advice.empty()) appendStatus(state, L"VPMU setup: " + advice);
         }
         std::wstring command = kiki::native::vpxsetup::vpxLaunchCommandLine(
-            executable, tableFile, editorLaunch);
+            executable, tableFile, editorLaunch, table->integration == TableIntegration::Vpmu
+                ? native::vpmu_setup::launchOptions(executable) : std::wstring());
         STARTUPINFOW startup{};
         startup.cb = sizeof(startup);
         PROCESS_INFORMATION process{};

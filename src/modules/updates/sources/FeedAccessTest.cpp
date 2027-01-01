@@ -26,6 +26,9 @@ const Edition edition{"test-plugin.dll", L"test-plugin.dll", L"\\Kiki\\FeedAcces
 
 namespace {
 int requests = 0;
+int lookups = 0;
+std::string publishedVersion;
+std::wstring availableUrl;
 std::wstring requestedUrl;
 int failures = 0;
 
@@ -36,11 +39,15 @@ void check(bool ok, const char *what) {
 }
 }  // namespace
 
-// Every network request of the code under test ends here. None succeeds.
+// Only explicitly provisioned test responses succeed.
 namespace kiki::native {
-bool downloadHttpsBytes(const std::wstring &url, std::uint64_t, std::string *, std::wstring *error) {
+bool downloadHttpsBytes(const std::wstring &url, std::uint64_t, std::string *body, std::wstring *error) {
     requestedUrl = url;
     ++requests;
+    if (!availableUrl.empty() && url == availableUrl) {
+        *body = "fixture";
+        return true;
+    }
     if (error) *error = L"offline test";
     return false;
 }
@@ -53,7 +60,11 @@ bool downloadVerifiedFile(const std::wstring &, const std::wstring &, std::uint6
 }
 namespace pipeline {
 bool hex(const std::string &s, size_t n) { return s.size()==n && s.find_first_not_of("0123456789abcdef")==s.npos; }
-bool latestPublicBuild(Build &, const std::atomic<bool> &) { ++requests; return false; }
+bool latestPublicBuild(Build &build, const std::atomic<bool> &) {
+    ++lookups;
+    build.version = publishedVersion;
+    return !publishedVersion.empty();
+}
 std::string hash(const fs::path &path) { return std::string(64,fs::exists(path)?'a':'b'); }
 uint64_t installedRun() { return 0; }
 Standing standing(const Build &) { return Standing::Unknown; }
@@ -68,10 +79,20 @@ bool verifyPackageManifest(const std::filesystem::path &, std::vector<std::wstri
 }  // namespace detail
 }  // namespace vpxsetup
 namespace zip {
-bool inspectArchive(const std::wstring &, std::vector<ArchiveMember> *, std::wstring *) { return false; }
+bool extractNamedMember(const std::wstring &, const std::string &, const std::wstring &, std::wstring *) {
+    return false;
+}
+bool inspectArchive(const std::wstring &, std::vector<ArchiveMember> *, std::wstring *error) {
+    if (error) *error = L"invalid local archive";
+    return false;
+}
 bool extractWithMemberProgress(const std::wstring &, const std::wstring &, std::uint64_t, ArchiveResult *,
                                std::wstring *, const ArchiveProgress &, const MemberStarted &) { return false; }
-bool removeExtractedTree(const std::wstring &) { return true; }
+bool removeExtractedTree(const std::wstring &stage) {
+    std::error_code ec;
+    std::filesystem::remove_all(stage, ec);
+    return !ec;
+}
 }  // namespace zip
 }  // namespace kiki::native
 
@@ -102,6 +123,30 @@ int main() {
         check(feed_access::usable(custom) == (publicUpdates ? custom : L""), "preserve custom source");
     }
 
+    check(lookups == (publicUpdates ? 2 : 0), "only public defaults resolve the release");
+    requests = lookups = 0;
+    publishedVersion = "1.2.3";
+    availableUrl = L"https://github.com/Kiki-pinball/kiki/releases/download/developer-files/kiki-stable-feed-v1.2.3.json";
+    check(feed_access::download(oldDefault, 1024, &body, &error) == publicUpdates,
+          "setup resolves versioned feed for saved default");
+    check(lookups == (publicUpdates ? 1 : 0) && requests == lookups, "setup lookup and download");
+    pipeline::Build selected;
+    selected.version = "1.2.3";
+    lookups = requests = 0;
+    check(feed_access::download(saved, 1024, &body, &error, &selected) == publicUpdates,
+          "reuse release from Gadget check");
+    check(!lookups && requests == (publicUpdates ? 1 : 0), "no second release lookup");
+    availableUrl = saved;
+    requests = 0;
+    check(feed_access::download(saved, 1024, &body, &error, &selected) == publicUpdates,
+          "legacy feed fallback for old releases");
+    check(!lookups && requests == (publicUpdates ? 2 : 0), "fallback on missing versioned feed");
+    availableUrl = L"https://example.test/custom.json";
+    requests = 0;
+    check(feed_access::download(availableUrl, 1024, &body, &error) == publicUpdates && !lookups,
+          "custom feed bypasses release discovery");
+    availableUrl.clear();
+    publishedVersion.clear();
     requests = 0;
     update::File package;
     check(!vpx_package_source::discoverNewestWindowsPackage(&package, &error, vpx_package_source::Channel::Stable,
@@ -197,10 +242,17 @@ int main() {
         check(!error.empty() && staged.extractedRoot.empty() && requests == 0, "no unverified install or download");
     };
     reject();
-    check((error.find(L"kiki-stable-feed.json") != error.npos) == publicUpdates, "edition gate before local files");
+    check((error == L"invalid local archive") == publicUpdates, "a local ZIP needs no companion feed");
     std::ofstream(root / "kiki-stable-feed.json") << "{}";
     reject();
-    check(error.find(L"Save kiki-stable-feed.json") == error.npos, "invalid envelope reaches signature checks");
+    check((error == L"invalid local archive") == publicUpdates, "a neighboring feed does not select local files");
+    source::StagedPackage resumed;
+    package.sha256 = std::string(64, '0');
+    package.size = fs::file_size(archive);
+    check(!source::stageNewestWindowsPackage(root.wstring(), {}, &resumed, &error, source::Channel::Stable,
+          &package, {}, nullptr, {}, {}, archive.wstring()), "reject wrong ZIP on paired update");
+    check(!requests && (!publicUpdates || error.find(L"signed update") != error.npos),
+          "resumed updates must match the signed offer before extraction");
     check(fs::exists(archive), "preserve chosen ZIP");
     fs::remove_all(root);
 

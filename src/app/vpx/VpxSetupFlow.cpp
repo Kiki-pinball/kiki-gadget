@@ -292,7 +292,9 @@ void installVpxSupport(AppState *state, bool guided, const std::wstring &localZi
     const bool github = native::runtime_updates::feedFor(feed.empty() ? native::kDefaultUpdateFeed : feed,
                                                           false) == native::runtime_updates::publicFeed;
     const std::wstring source = !localZip.empty()
-        ? L"Verify the plugin ZIP against kiki-stable-feed.json in the same folder:\r\n" + localZip
+        ? L"Install the plugin from this ZIP:\r\n" + localZip
+        : native::vpx_package_source::hasBundledPackage(feed)
+            ? L"Install the VPX plugin included in Gadget."
         : github ? L"Download and verify the Windows plugin ZIP from Kiki releases on GitHub."
                  : L"Download and verify the plugin ZIP from the configured release feed.";
     const std::wstring prompt =
@@ -331,7 +333,7 @@ void installVpxSupport(AppState *state, bool guided, const std::wstring &localZi
                 selection += L" (revision " +
                              std::to_wstring(package.selected.revision) + L")";
             else
-                selection += localZip.empty() ? L" (signed release)" : L" (verified local ZIP)";
+                selection += localZip.empty() ? L" (release)" : L" (local ZIP)";
             context.log->write(selection);
         }
         if (result->ok) {

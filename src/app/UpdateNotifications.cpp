@@ -86,7 +86,8 @@ AvailableUpdates checkSoftware(const checklist::Source &input, checklist::Catalo
         ? native::runtime_updates::feedFor(input.feed,!catalog->gadgetBuild.releasePage.empty()) : input.feed;
     const bool signedApp=!pipeline && feed==input.feed;
     if (publicUpdates && !cancel && native::update::parseSignedFeedLink(feed, &link, &error) &&
-        native::feed_access::download(link.requestUrl, 128*1024, &envelope, &error) &&
+        native::feed_access::download(link.requestUrl, 128*1024, &envelope, &error,
+                                      pipeline ? &catalog->gadgetBuild : nullptr) &&
         (link.envelopeSha256.empty()
             ? native::update::verifySignedFeedContract(envelope, key, &contract, &error)
             : native::update::verifySignedContract(envelope, link.envelopeSha256, key, &contract, &error))) {

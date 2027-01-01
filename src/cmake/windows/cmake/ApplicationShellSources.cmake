@@ -68,6 +68,7 @@ set(KIKI_APPLICATION_SHELL_SOURCES
   ../../modules/launchpad/table_companions/TableCompanions.cpp
   ../../app/GamePaths.cpp
   ../../app/DifPatchCommand.cpp
+  ../../app/VpmuCommands.cpp
   ../../app/GameRuntimeChoices.cpp
   ../../app/GameRuntimeOptionsWindow.cpp
   ../../app/Notifications.cpp
@@ -91,6 +92,7 @@ set(KIKI_APPLICATION_SHELL_SOURCES
   ${KIKI_VPS_WINDOW_OBJECTS}
   ../../app/CardImageSearchWindow.cpp
   ../../modules/game_import/vps/VpxDownload.cpp
+  ../../modules/game_import/vps/VpxFile.cpp
   ../../app/MaintenanceCommands.cpp
   ../../app/DisplayCommands.cpp
   ../../app/GameResources.cpp

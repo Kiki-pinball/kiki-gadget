@@ -191,6 +191,19 @@ if(BUILD_TESTING)
   add_test(NAME dif_patch COMMAND "${Python3_EXECUTABLE}" -B
     "${KIKI_GADGET_SOURCE_DIR}/modules/vpx/table_script/DifPatchTest.py"
     "$<TARGET_FILE:dif_patch_test>" "${KIKI_TOOL_ARCHIVE}")
+  add_executable(vpmu_install_test
+    "${KIKI_GADGET_SOURCE_DIR}/modules/vpx/setup/VpmuInstallTest.cpp"
+    "${KIKI_GADGET_SOURCE_DIR}/modules/game_import/vps/VpxFile.cpp"
+    "${KIKI_GADGET_SOURCE_DIR}/modules/vpx/table_script/TableIntegration.cpp"
+    "${KIKI_GADGET_SOURCE_DIR}/platform/windows/WindowsUtilities.cpp"
+    ${KIKI_ZIP_OBJECTS})
+  target_include_directories(vpmu_install_test PRIVATE "${KIKI_GADGET_SOURCE_DIR}")
+  target_compile_features(vpmu_install_test PRIVATE cxx_std_17)
+  target_link_options(vpmu_install_test PRIVATE -municode -static -static-libgcc -static-libstdc++)
+  target_link_libraries(vpmu_install_test PRIVATE ole32)
+  add_test(NAME vpmu_install COMMAND "${Python3_EXECUTABLE}" -B
+    "${KIKI_GADGET_SOURCE_DIR}/modules/vpx/setup/VpmuInstallTest.py"
+    "$<TARGET_FILE:vpmu_install_test>" "${KIKI_TOOL_ARCHIVE}")
   add_executable(release_notes_model_test
     "${KIKI_GADGET_SOURCE_DIR}/modules/updates/release_notes/ReleaseNotesModelTest.cpp")
   target_compile_features(release_notes_model_test PRIVATE cxx_std_17)

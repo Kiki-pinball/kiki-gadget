@@ -25,7 +25,7 @@ struct Progress {
 using OnProgress = std::function<void(const Progress &)>;
 
 // The host release is independent of the signed Kiki support package.
-inline constexpr std::uint64_t kHostBytes = 123671367;
+inline constexpr std::uint64_t kHostBytes = 124855704;
 drive_artifact::Candidate publicHost();
 
 enum class RevisionComparison {

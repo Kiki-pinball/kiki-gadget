@@ -7,8 +7,8 @@ FIRST RUN
 
 1. Run kiki-gadget.exe directly from a writable folder outside plugins/kiki.
 2. In Guided Setup, select VPinballX_BGFX64.exe and your Tables folder.
-   Gadget verifies the signed GitHub release and installs the VPX plugin
-   and runtime together. Use a separate VPX folder for each Kiki edition.
+   Gadget includes the matching VPX plugin and runtime for offline setup.
+   Use a separate VPX folder for each Kiki edition.
    To add ordinary VPX games or change settings first, choose Open Library.
 3. Add your own matching game image. Keep the prepared Spike 2 ZIP intact.
    Existing extracted games also work.
@@ -16,12 +16,10 @@ FIRST RUN
 
 MANUAL PLUGIN INSTALLATION
 
-Download the Windows kiki-vpx-plugin ZIP and kiki-stable-feed.json from
-the same release at https://github.com/Kiki-pinball/kiki/releases.
-Keep them together in one folder. Leave the ZIP unopened. In the library,
-use the gear menu > Installations > Install plugin from ZIP. Select the ZIP
-and review the destination. Gadget checks the signature and file hashes
-before replacing any plugin files.
+Download the Windows kiki-vpx-plugin ZIP from
+https://github.com/Kiki-pinball/kiki/releases. Leave the ZIP unopened.
+In the library, use the gear menu > Installations > Install plugin from ZIP.
+Select the ZIP and review the destination.
 
 DATA AND DIAGNOSTICS
 

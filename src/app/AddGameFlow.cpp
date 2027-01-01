@@ -2,6 +2,7 @@
 #include "GameUpdates.h"
 #include "SystemTableSelection.h"
 #include "AddGameSourceChoices.h"
+#include "VpmuCommands.h"
 #include "../modules/game_library/paths/NearbyFolder.h"
 
 namespace kiki::gadget_app {
@@ -75,6 +76,9 @@ int chooseAddGameSource(HWND owner) {
 
 void beginArchiveImport(AppState *state, const std::wstring &source,
                         const ArchiveImportHints &hints) {
+    if (hints.displayName.empty() && hints.landingLeaf.empty() &&
+        !_wcsicmp(fs::path(source).extension().c_str(), L".zip"))
+        return importTableOrGame(state, source);
     importGameVersion(state, source, hints, {});
 }
 

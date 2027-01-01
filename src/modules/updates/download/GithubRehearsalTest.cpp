@@ -24,9 +24,9 @@ std::string hash(const std::string &body) {
     return result;
 }
 
-std::string entry(int id, const std::string &name, const std::string &body) {
+std::string entry(int id, const std::string &name, const std::string &body, const std::string &root=base) {
     return "{\"id\":"+std::to_string(id)+",\"state\":\"uploaded\",\"name\":\""+name+
-        "\",\"browser_download_url\":\""+base+name+"\",\"size\":"+std::to_string(body.size())+
+        "\",\"browser_download_url\":\""+root+name+"\",\"size\":"+std::to_string(body.size())+
         ",\"digest\":\"sha256:"+hash(body)+"\"}";
 }
 
@@ -53,6 +53,10 @@ int fixture(int count,char **args) {
     }
     if (endpoint==prefix+"?per_page=10") std::cout<<"["<<release<<"]";
     else if (endpoint==prefix+"/latest" || endpoint==prefix+"/tags/"+tag) std::cout<<release;
+    else if (endpoint==prefix+"/tags/developer-files")
+        std::cout<<R"({"tag_name":"developer-files","draft":false,"prerelease":false,"assets":[)"
+                 <<entry(3,"kiki-stable-feed-v500.0.0.json","{}",
+                          "https://github.com/Kiki-pinball/kiki/releases/download/developer-files/")<<"]}";
     else return 4;
     return 0;
 }
@@ -100,6 +104,11 @@ int main(int argc,char **argv) {
     std::string body;
     std::wstring error;
     CHECK(downloadHttpsBytes(runtime_updates::publicFeed,128*1024,&body,&error) && body=="{}");
+    const std::wstring versioned = std::wstring(runtime_updates::developerFeedPrefix)+L"500.0.0.json";
+    CHECK(downloadHttpsBytes(versioned,128*1024,&body,&error) && body=="{}");
+    CHECK(!downloadHttpsBytes(versioned+L"?test",128*1024,&body,&error));
+    CHECK(!downloadHttpsBytes(std::wstring(runtime_updates::developerFeedPrefix)+L"500.0.1.json",128*1024,&body,&error));
+    CHECK(downloadHttpsBytes(versioned,128*1024,&body,&error) && body=="{}");
     update::Contract contract;
     const std::vector<uint8_t> key(kEmbeddedPublisherPublicKey.begin(),kEmbeddedPublisherPublicKey.end());
     CHECK(!update::verifySignedFeedContract(body,key,&contract,&error));

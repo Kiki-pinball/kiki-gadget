@@ -8,6 +8,7 @@
 #include "core/ProductEdition.h"
 #include "modules/updates/download/Download.h"
 #include "RuntimeUpdates.h"
+#include "PipelineBuild.h"
 
 #include <cstdint>
 #include <string>
@@ -25,11 +26,24 @@ inline std::wstring usable(const std::wstring &feed) {
     return runtime_updates::isPublicFeed(feed) ? runtime_updates::publicFeed : feed;
 }
 
-inline bool download(const std::wstring &url, std::uint64_t maximumBytes, std::string *body, std::wstring *error) {
+inline bool download(const std::wstring &url, std::uint64_t maximumBytes, std::string *body, std::wstring *error,
+                     const pipeline::Build *release = nullptr) {
     if (!permitted()) {
         if (body) body->clear();
         if (error) *error = kUnavailable;
         return false;
+    }
+    if (runtime_updates::isPublicFeed(url)) {
+        // The normal update check already selected a GitHub release. Setup can run independently.
+        pipeline::Build latest;
+        if (!release && pipeline::latestPublicBuild(latest, std::atomic<bool>{false})) release = &latest;
+        if (release && !release->version.empty()) {
+            const auto &version = release->version;
+            const auto feed = runtime_updates::developerFeedPrefix + std::wstring(version.begin(), version.end()) + L".json";
+            if (downloadHttpsBytes(feed, maximumBytes, body, error)) return true;
+            if (error) error->clear();
+        }
+        // Older releases only have the original feed. Signature checks stay with the caller.
     }
     return downloadHttpsBytes(usable(url), maximumBytes, body, error);
 }

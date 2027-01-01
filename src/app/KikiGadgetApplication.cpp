@@ -13,6 +13,7 @@
 #include "modules/diagnostics/performance/PerformanceWorker.h"
 #include "modules/runtime/packages/SystemPackagesCommand.h"
 #include "modules/updates/sources/RuntimeUpdates.h"
+#include "modules/vpx/setup/VpxPackageSource.h"
 #include "modules/updates/sources/FeedAccess.h"
 #include "core/ProductEdition.h"
 #include "EditionUpdate.h"
@@ -174,6 +175,22 @@ static int runGadget(HINSTANCE instance, int showCommand, EditionCommand edition
             state.workbench.tablesRoot;
         state.setupSelections.selectedRuntimeLibrary =
             state.settings.runtimePath;
+    }
+    // A cached runtime belongs to its Gadget release. Keep explicit selections
+    // and installed VPX files ahead of the fallback on subsequent launches.
+    auto &runtimeSelection = state.setupSelections.selectedRuntimeLibrary;
+    const auto cacheRoot = fs::path(state.paths.cacheDirectory) / "bundled-runtime";
+    const bool managed = fs::path(runtimeSelection).parent_path().parent_path() == cacheRoot;
+    if (managed) runtimeSelection.clear();
+    if (runtimeSelection.empty() && kiki::product::edition.publicUpdates) {
+        const auto installed = kiki::native::probeRuntime(state.paths, {},
+            state.setupSelections.selectedVpxExecutable, false);
+        if (!installed.ready) {
+            std::wstring issue;
+            runtimeSelection = kiki::native::vpx_package_source::bundledRuntime(
+                state.paths.cacheDirectory, &issue);
+            if (!issue.empty()) state.log.write(issue);
+        }
     }
     applySharedSetupSelectionsToLegacyConsumers(&state);
     state.workbench.updateFeed = kiki::native::gadget_update_source::

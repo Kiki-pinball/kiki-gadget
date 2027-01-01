@@ -43,7 +43,7 @@ bool stagePair(const update::UpdateJournal &journal, const std::string &envelope
         return false;
     }
     if (!source::stageNewestWindowsPackage(journal.pendingDirectory, {}, &stage.package, &error,
-            source::Channel::Stable, &package, version, nullptr, {}, progress, localZip, build)) return false;
+            source::Channel::Stable, &package, version, nullptr, {}, progress, localZip, build, app.source)) return false;
     if (stage.package.sha256 != package.sha256) {
         error = L"The VPX package changed while it was being prepared.";
         return false;

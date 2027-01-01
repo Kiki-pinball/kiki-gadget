@@ -119,6 +119,7 @@ bool loadSettings(const PortablePaths &paths, Settings *settings,
     settings->publisherKeyOverride =
         iniValue(paths, L"publisher_key_override");
     settings->vpxExecutable = iniValue(paths, L"vpx_executable");
+    settings->vpmuExecutable = iniValue(paths, L"vpmu_vpx_executable");
     settings->layoutEditorGadgetRoot =
         iniValue(paths, L"layout_editor_gadget_root");
 
@@ -424,6 +425,7 @@ bool saveSettings(const PortablePaths &paths, const Settings &settings,
            writeIni(paths, L"publisher_key_override",
                     settings.publisherKeyOverride, error) &&
            writeIni(paths, L"vpx_executable", settings.vpxExecutable, error) &&
+           writeIni(paths, L"vpmu_vpx_executable", settings.vpmuExecutable, error) &&
            writeIni(paths, L"layout_editor_gadget_root",
                     settings.layoutEditorGadgetRoot, error) &&
            saveRomPresentation(paths, settings, error) &&

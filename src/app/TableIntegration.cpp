@@ -8,7 +8,7 @@
 
 namespace kiki::gadget_app {
 namespace {
-constexpr auto detectorRevision = L"3";
+constexpr auto detectorRevision = L"4";
 
 std::wstring fingerprint(const std::wstring &table) {
     auto source = kiki::native::table_script::localOverride(table);
@@ -255,9 +255,9 @@ void identifyTableForLaunch(AppState *state) {
     if (cardLink(state, table)) return;
     const auto file = selectedTableFile(state, table);
     const auto *saved = gameSelection(state, table, false);
-    // Keep cached badges while browsing offline. An older detector could
-    // classify VPMU as PinMAME, so inspect that file once on Play.
-    const bool stale = saved && table.integration == TableIntegration::Vpx &&
+    // Preserve cached badges while browsing. Refresh older controller and
+    // ROM detections on Play or when opening VPMU setup.
+    const bool stale = saved && native::table_script::runsInVpx(table.integration) &&
         !native::stern::isSpike1Profile(table.profileId) &&
         saved->detectedIntegrationRevision != detectorRevision &&
         samePath(saved->detectedFile, file) &&

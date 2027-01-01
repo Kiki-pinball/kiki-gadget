@@ -8,6 +8,8 @@
 namespace kiki::native::runtime_updates {
 inline constexpr unsigned intervalSeconds=30*60;
 inline constexpr wchar_t publicFeed[]=L"https://github.com/Kiki-pinball/kiki/releases/latest/download/kiki-stable-feed.json";
+inline constexpr wchar_t developerFeedPrefix[] =
+    L"https://github.com/Kiki-pinball/kiki/releases/download/developer-files/kiki-stable-feed-v";
 // Older installations saved the repository as "Kiki". Only the two exact
 // defaults may opt into the release pipeline. Preserve custom and pinned URLs.
 inline bool isPublicFeed(std::wstring_view url) {

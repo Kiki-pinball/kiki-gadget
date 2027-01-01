@@ -125,6 +125,8 @@ PinMameRom pinMameRomFromScript(const std::string &script) {
     bool pinMame = integration == Integration::Vpmu, ambiguous = false;
     std::map<std::string, Token> values;
     std::vector<Token> names;
+    std::set<std::string> controllers;
+    std::vector<std::pair<std::string, Token>> assignments;
     std::vector<std::string> candidates;
     const auto offer = [&candidates](const std::string &name) {
         if (validRomName(name) &&
@@ -148,6 +150,9 @@ PinMameRom pinMameRomFromScript(const std::string &script) {
             if (word == "createobject") {
                 auto argument = i + 1;
                 if (argument < code.size() && code[argument].text == "(") ++argument;
+                if (integration == Integration::Vpmu && i >= 2 && code[i - 1].text == "=" &&
+                    argument < code.size() && code[argument].literal && code[argument].text == "vpmu.controller")
+                    controllers.insert(code[i - 2].text);
                 if (argument < code.size() && code[argument].literal &&
                     (code[argument].text == "vpinmame.controller" || code[argument].text == "vpinspa.controller")) pinMame = true;
             }
@@ -166,6 +171,8 @@ PinMameRom pinMameRomFromScript(const std::string &script) {
             if (word == "cgamename" && simple && code[i + 2].literal) offer(code[i + 2].text);
             if (word == "gamename" && i && code[i - 1].text == ".") {
                 pinMame = true;
+                if (integration == Integration::Vpmu && i >= 2)
+                    assignments.emplace_back(code[i - 2].text, simple ? code[i + 2] : Token{"?", false});
                 if (simple) names.push_back(code[i + 2]);
                 else ambiguous = true;
                 if (simple && code[i + 2].literal) offer(code[i + 2].text);
@@ -173,6 +180,17 @@ PinMameRom pinMameRomFromScript(const std::string &script) {
         }
     }
     if (!pinMame) return {RomRequirement::None, {}};
+    // Converted tables may use cGameName for local scores, FlexDMD and a
+    // forwarding property. Prefer assignments to the actual VPMU controller.
+    std::vector<Token> explicitNames;
+    for (const auto &[receiver, value] : assignments)
+        if (controllers.count(receiver)) explicitNames.push_back(value);
+    if (!explicitNames.empty()) {
+        names = std::move(explicitNames);
+        ambiguous = false;
+        candidates.clear();
+        for (const auto &value : names) if (value.literal) offer(value.text);
+    }
     if (names.empty() && values.count("cgamename")) names.push_back(values.at("cgamename"));
     const PinMameRom unresolved{RomRequirement::Unknown, {}, candidates};
     if (ambiguous || names.empty()) return unresolved;

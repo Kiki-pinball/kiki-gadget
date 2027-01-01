@@ -2,7 +2,7 @@
 #include "vps/VpsFeedbackDialog.h"
 #include "modules/runtime/packages/SystemTableSetup.h"
 #include "PinMameRomFlow.h"
-#include "modules/vpx/setup/VpmuSetup.h"
+#include "VpmuCommands.h"
 #include "modules/runtime/host/SystemRetirement.h"
 #include "modules/launchpad/backglass/BackglassWindow.h"
 #include "modules/vpx/table_script/PinMameRoms.h"
@@ -10,24 +10,6 @@
 namespace kiki::gadget_app {
 namespace {
 namespace roms = kiki::native::pinmame_roms;
-
-void showVpmuSetup(AppState *state, const native::TableEntry &table) {
-    const auto file = selectedTableFile(state, table);
-    if (file.empty()) return;
-    const auto global = vpxSettingsIniPath(state);
-    const auto sidecar = native::managed_vpx::existingTableSidecar(file);
-    const auto advice = native::vpmu_setup::pluginAdvice(findVpxExecutable(state), global, sidecar);
-    const auto rom = native::vpmu_setup::romAdvice(file, table.pinMameRom.name, global, sidecar);
-    const auto choice = native::choice::show(state->window, L"VPMU setup",
-        advice.empty() ? L"VPMU plugin found and enabled" : L"Check VPMU in Visual Pinball",
-        advice.empty() ? rom : advice + L"\r\n\r\n" + rom,
-        {{1, L"VPMU setup guide", L"Open the project's installation and ROM instructions"},
-         {2, L"Close", L"Keep the current configuration"}}, 2, dialogTheme(state));
-    if (choice == 1 && reinterpret_cast<INT_PTR>(ShellExecuteW(state->window, L"open",
-            L"https://github.com/VPMUnleashed/vpmu#readme", nullptr, nullptr, SW_SHOWNORMAL)) <= 32)
-        native::notice::show(state->window, L"Could not open the VPMU guide in your browser.",
-                             L"VPMU setup", MB_OK | MB_ICONWARNING);
-}
 }
 
 void refreshRomAction(AppState *state) {
@@ -56,7 +38,8 @@ void refreshRomAction(AppState *state) {
     using kiki::native::table_script::RomRequirement;
     if (table->integration == TableIntegration::Vpmu) {
         SetWindowTextW(button, L"VPMU setup");
-        EnableWindow(button, TRUE);
+        EnableWindow(button, !state->managedVpxProcess && !state->vpxLaunchPreparation.busy() &&
+                       !state->vpxSaveSnapshot.busy() && !state->remoteSession.running());
         return;
     }
     const bool none = table->pinMameRom.requirement == RomRequirement::None;
@@ -70,7 +53,7 @@ void refreshRomAction(AppState *state) {
 void findSelectedPinMameRom(AppState *state) {
     const auto *table = selectedSimpleTable(state);
     if (!table) return;
-    if (table->integration == TableIntegration::Vpmu) return showVpmuSetup(state, *table);
+    if (table->integration == TableIntegration::Vpmu) return showVpmuSetup(state);
     if (table->integration != TableIntegration::Vpx) return;
     if (table->pinMameRom.requirement != kiki::native::table_script::RomRequirement::Required) {
         kiki::native::notice::show(state->window,
