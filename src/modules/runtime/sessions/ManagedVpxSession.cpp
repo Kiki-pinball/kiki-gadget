@@ -25,7 +25,7 @@ namespace {
 
 constexpr wchar_t kJournalName[] = L"managed-vpx-session.ini";
 
-fs::path tableImage(const fs::path &canonical, const std::wstring &profile,
+fs::path tableImage(const fs::path &table, const fs::path &canonical, const std::wstring &profile,
                     const std::wstring &installationGame, const std::wstring &version,
                     const std::vector<rom_launch::RuntimeProfileCatalogEntry> &profiles) {
     auto archive = canonical;
@@ -80,7 +80,7 @@ fs::path tableImage(const fs::path &canonical, const std::wstring &profile,
                 if (root.runtime.platform != "spike2" || root.identity.gameId.empty()) return {};
                 const auto id = rom_set::spike2ProfileGame(root.identity.titleDirectory, root.identity.gameId);
                 return id + "/" + root.identity.version;
-            });
+            }, table);
         if (!match.empty()) return match;
     }
     return canonical;
@@ -280,7 +280,7 @@ std::wstring resolvedTableStoragePath(const std::wstring &tableFile,
     const auto version = profileId.substr(slash + 1);
     const auto canonical = (storageRoot / (installation + L"-" + version)).lexically_normal();
     // ROM aliases must never redirect the matching save directory.
-    return images ? tableImage(canonical, profileId, installation, version, profiles).wstring() : canonical.wstring();
+    return images ? tableImage(tableDirectory, canonical, profileId, installation, version, profiles).wstring() : canonical.wstring();
 }
 
 }  // namespace

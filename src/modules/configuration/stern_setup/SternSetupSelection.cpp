@@ -1,6 +1,7 @@
 #include "SternSetupWindowDetail.h"
 
 #include "platform/windows/dialogs/Notice.h"
+#include "modules/game_import/archive/rom_set/RomSet.h"
 
 #include <algorithm>
 #include <cwctype>
@@ -33,6 +34,19 @@ void describeDestination(HWND window, const library_onboarding::TableImportPlan 
     set(kPathFormat, context.fullPaths ? L"Show short paths" : L"Show full paths");
     set(kReviewTableLabel, plan.reusesTable ? L"Existing table folder" : L"New table folder");
     set(kReviewTable, plan.tableDirectory);
+}
+
+void showInstallFolder(library_onboarding::TableImportPlan &plan, const Context &context, bool review) {
+    if (!context.spike2) return;
+    namespace fs = std::filesystem;
+    const fs::path source(context.sourcePath);
+    std::error_code ec;
+    if (review && fs::equivalent(source.parent_path(), fs::path(plan.gameDirectory).parent_path(), ec) &&
+        rom_set::inspectRomSet(context.sourcePath, nullptr, nullptr)) {
+        plan.gameDirectory = context.sourcePath;
+        return;
+    }
+    plan.gameDirectory = (fs::path(plan.tableDirectory) / "pinmame/roms" / context.landingLeaf).wstring();
 }
 
 void accept(HWND window, Context &context, std::wstring name, std::wstring directory = {}) {
@@ -82,6 +96,7 @@ void updateDestinationPreview(HWND window, Context *context) {
     std::wstring error;
     if (library_onboarding::previewTableImport(folder, context->landingLeaf, &plan,
                                             &error, context->imagesParent)) {
+        showInstallFolder(plan, *context, false);
         describeDestination(window, plan, *context);
         return;
     }
@@ -186,6 +201,7 @@ bool handleCommand(HWND window, WPARAM wParam, Context *context) {
                 notice::show(window, error.c_str(), L"Check the table folder", MB_OK | MB_ICONWARNING);
                 return true;
             }
+            showInstallFolder(plan, *context, true);
             context->review = std::move(plan);
             if (context->nativeConfirmation) {
                 const auto message = library_onboarding::tableImportSummary(*context->review, context->romSet);

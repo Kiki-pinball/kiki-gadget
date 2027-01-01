@@ -102,10 +102,11 @@ bool verifyAndPublish(const std::wstring &staged, Result &game,
 }
 }  // namespace stage
 
-bool installPreparedSet(const std::wstring &source, const std::wstring &imagesDirectory,
+bool installPreparedSet(const std::wstring &source, const std::wstring &defaultDirectory,
                         Result *result, std::wstring *error,
                         const extract::ProgressCallback &progress,
-                        const SetNameResolver &resolveName) {
+                        const SetNameResolver &resolveName, const std::wstring &tableDirectory) {
+    auto imagesDirectory = defaultDirectory;
     using namespace stage;
     if (result) *result = {};
     if (error) error->clear();
@@ -124,8 +125,16 @@ bool installPreparedSet(const std::wstring &source, const std::wstring &imagesDi
     };
     std::error_code ec;
     const auto inputPath = io::path(source);
-    if (game.platform == "spike2" && !resolveName &&
-        fs::equivalent(inputPath.parent_path(), io::path(imagesDirectory), ec)) {
+    const auto inPlace = [&] {
+        return game.platform == "spike2" && !resolveName &&
+            fs::equivalent(inputPath.parent_path(), io::path(imagesDirectory), ec);
+    };
+    bool existing = inPlace();
+    if (!existing && !tableDirectory.empty()) {
+        if (!selectTableFolder(tableDirectory, game, imagesDirectory, error)) return false;
+        existing = inPlace();
+    }
+    if (existing) {
         game.setPath = source;
         game.setName = utf8(io::name(inputPath.stem()));
         return installed();

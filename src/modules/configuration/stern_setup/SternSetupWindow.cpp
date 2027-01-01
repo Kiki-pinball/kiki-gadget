@@ -173,6 +173,8 @@ void showTableSetupWindow(HWND owner, const std::wstring &detectedName,
         context.landingLeaf = destination->landingLeaf;
         context.imagesParent = destination->imagesParent;
         context.romSet = destination->romSet;
+        context.spike2 = destination->spike2;
+        context.sourcePath = destination->sourcePath;
         context.chooseTableDirectory = destination->chooseTableDirectory;
         // Keep the system confirmation used by Notice in high-contrast mode.
         HIGHCONTRASTW contrast{sizeof(contrast), 0, nullptr};

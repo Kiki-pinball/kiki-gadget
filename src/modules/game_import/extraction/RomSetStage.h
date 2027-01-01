@@ -29,6 +29,20 @@ inline void setError(std::wstring *error, const std::wstring &message) {
     if (error) *error = message;
 }
 
+inline bool selectTableFolder(const std::wstring &table, const Result &game,
+                              std::wstring &directory, std::wstring *error) {
+    if (table.empty() || game.platform != "spike2") return true;
+    const auto roms = io::path(table) / "pinmame" / "roms";
+    std::error_code ec;
+    fs::create_directories(roms, ec);
+    if (ec) {
+        setError(error, L"Cannot create the table ROM folder: " + io::name(roms));
+        return false;
+    }
+    directory = io::name(roms);
+    return true;
+}
+
 inline bool checkSpace(const std::wstring &directory, std::uint64_t bytes, std::wstring *error) {
     std::uintmax_t available = 0;
     const bool known = io::availableBytes(io::path(directory), available);

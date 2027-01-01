@@ -28,12 +28,14 @@ struct Result {
 // Hosts may resolve profile aliases after reading the card identity.
 using SetNameResolver = std::function<bool(const Result &, std::string *, std::wstring *)>;
 
+// Table installs publish SPIKE 2 sets in pinmame/roms. Explicit export folders stay literal.
 // Existing compact sets keep their original bytes and edition name.
 // New SPIKE 2 installs from full archives use the compact layout too.
 bool installPreparedSet(const std::wstring &source, const std::wstring &imagesDirectory,
                         Result *result, std::wstring *error,
                         const extract::ProgressCallback &progress = {},
-                        const SetNameResolver &resolveName = {});
+                        const SetNameResolver &resolveName = {},
+                        const std::wstring &tableDirectory = {});
 
 // Recognize a playable stored ZIP or a legacy Stern bundle by its members.
 // Independent native packages stay with the native package installer.
@@ -60,6 +62,7 @@ bool installFromImage(const std::wstring &image,
                       std::wstring *keptImage = nullptr,
                       const Result *expected = nullptr,
                       const std::wstring &keyPath = {},
-                      const SetNameResolver &resolveName = {});
+                      const SetNameResolver &resolveName = {},
+                      const std::wstring &tableDirectory = {});
 
 }  // namespace kiki::native::rom_set_install

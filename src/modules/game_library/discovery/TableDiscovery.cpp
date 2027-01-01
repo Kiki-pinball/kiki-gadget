@@ -100,7 +100,7 @@ bool containsGameExecutable(const std::wstring &root) {
 void populateExtractedRomRoots(TableEntry *entry) {
     const std::wstring images =
         library_onboarding::plannedStorageDirectory(entry->directory, L"images", {});
-    // Extracted games and ZIP sets share the same images folder.
+    // Preserve the original Kiki library, including extracted games.
     std::error_code failure;
     for (fs::directory_iterator item(images, failure), end; !failure && item != end;
          item.increment(failure)) {
@@ -108,6 +108,19 @@ void populateExtractedRomRoots(TableEntry *entry) {
         if ((item->is_directory(kind) && containsGameExecutable(item->path().wstring())) ||
             (item->is_regular_file(kind) && _wcsicmp(item->path().extension().c_str(), L".zip") == 0))
             entry->extractedRomRoots.push_back(item->path().wstring());
+    }
+    // PinMAME folders also contain unrelated machine ROMs.
+    const auto roms = fs::path(entry->directory) / "pinmame" / "roms";
+    failure.clear();
+    if (!fs::equivalent(images, roms, failure)) {
+        failure.clear();
+        for (fs::directory_iterator item(roms, failure), end; !failure && item != end;
+             item.increment(failure)) {
+            std::error_code kind;
+            if (_wcsicmp(item->path().extension().c_str(), L".zip") == 0 &&
+                item->is_regular_file(kind) && rom_set::inspectRomSet(item->path().wstring(), nullptr, nullptr))
+                entry->extractedRomRoots.push_back(item->path().wstring());
+        }
     }
     std::sort(entry->extractedRomRoots.begin(),
               entry->extractedRomRoots.end(),

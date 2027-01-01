@@ -104,7 +104,7 @@ bool planTable(const Installation &host, const Request &request, const Identity 
         error = strings::invalidGame;
         return false;
     }
-    out.rom = out.folder / "kiki" / "images" / io::path(wide(setName) + L".zip");
+    out.rom = out.folder / (game.platform == "spike2" ? "pinmame/roms" : "kiki/images") / io::path(wide(setName) + L".zip");
     out.vpx = out.folder / io::path(title + L".vpx");
     if (!validLaunchInfo(out)) { error = strings::invalidGame; return false; }
     return true;
@@ -163,8 +163,10 @@ std::vector<Table> findGames(const fs::path &selected, Task &task) {
     if (folder.filename().empty() && folder.has_relative_path()) folder = folder.parent_path();
     auto table = folder;
     const auto images = [](const fs::path &p) {
-        return io::equalCase(io::name(p.filename()), L"images") &&
-               io::equalCase(io::name(p.parent_path().filename()), L"kiki");
+        const auto leaf = io::name(p.filename());
+        const auto parent = io::name(p.parent_path().filename());
+        return (io::equalCase(leaf, L"images") && io::equalCase(parent, L"kiki")) ||
+               (io::equalCase(leaf, L"roms") && io::equalCase(parent, L"pinmame"));
     };
     if (images(folder)) table = folder.parent_path().parent_path();
     else if (images(folder.parent_path())) table = folder.parent_path().parent_path().parent_path();
@@ -182,7 +184,7 @@ std::vector<Table> findGames(const fs::path &selected, Task &task) {
     if (singleZip) candidates.push_back(selected);
     else examine(folder);
     if (candidates.empty()) {
-        for (auto dir : {folder,table/"kiki/images"}) {
+        for (auto dir : {folder,table/"kiki/images",table/"pinmame/roms"}) {
             for (fs::directory_iterator it(dir,ec),end; !ec && it!=end; it.increment(ec)) {
                 if (task.cancelled) return {};
                 examine(it->path());
@@ -308,9 +310,9 @@ bool addGame(const Installation &host, const Request &request, Table &result, Ta
     Identity installed;
     if (request.source == Source::RomSet) {
         if (!rom_set_install::installPreparedSet(io::name(input), io::name(images), &installed,
-                                                &error, progress, resolve)) return false;
+                                                &error, progress, resolve, io::name(directory))) return false;
     } else if (!rom_set_install::installFromImage(io::name(input), io::name(images), &installed,
-                                                 &error, progress, nullptr, nullptr, io::name(request.key), resolve)) {
+                                                 &error, progress, nullptr, nullptr, io::name(request.key), resolve, io::name(directory))) {
         return false;
     }
     if (!task.report(98, strings::creatingExample)) { error = strings::cancelled; return false; }

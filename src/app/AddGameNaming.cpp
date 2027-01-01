@@ -1,5 +1,6 @@
 #include "KikiGadgetOperations.h"
 #include "modules/game_import/extraction/RomSetInstallation.h"
+#include "modules/game_import/images/CardSupport.h"
 #include "modules/game_import/archive/rom_set/RomSet.h"
 #include "modules/game_import/archive/rom_bundle/RomBundle.h"
 #include "../modules/game_library/paths/NearbyFolder.h"
@@ -29,13 +30,15 @@ std::wstring addGameFolderName(const std::wstring &source) {
 }
 
 std::wstring importLandingLeaf(const std::wstring &source,
-                               std::wstring *detectedName, bool *romSet) {
+                               std::wstring *detectedName, bool *romSet, bool *spike2) {
+    if (spike2) *spike2 = false;
     std::wstring detected = addGameFolderName(source);
     std::wstring landing =
         kiki::native::library_onboarding::safeImportLeafName(detected);
     if (romSet) *romSet = true;
     kiki::native::rom_set_install::Result set;
     if (kiki::native::rom_set_install::archiveSource(source, &set, nullptr)) {
+        if (spike2) *spike2 = set.platform == "spike2";
         if (detectedName) {
             *detectedName = kiki::native::stern::displayNameForExactReleaseMatch(kiki::native::wide(set.gameId));
             if (detectedName->empty()) *detectedName = detected;
@@ -50,6 +53,15 @@ std::wstring importLandingLeaf(const std::wstring &source,
             *romSet = false;
         if (detectedName) *detectedName = detected;
         return landing;
+    }
+    // A compressed card's platform is confirmed by the installer, after reading its ELF.
+    // This hint only chooses the suggested folder in the setup window.
+    if (spike2) {
+        auto name = fs::path(source).filename().wstring();
+        std::transform(name.begin(), name.end(), name.begin(), towlower);
+        *spike2 = !native::card::hasFormat ||
+            (name.find(native::wide(std::string(native::card::additional.platform))) == name.npos &&
+             name.find(L"sdcard-secure") == name.npos);
     }
     kiki::native::imagetools::ImageIdentity identity;
     if (kiki::native::imagetools::readImageIdentity(source, {}, &identity)) {

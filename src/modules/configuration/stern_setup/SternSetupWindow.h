@@ -27,6 +27,8 @@ struct DestinationOffer {
     std::wstring imagesParent;
     // Independent native packages are the only folder-based installs.
     bool romSet = true;
+    bool spike2 = false;
+    std::wstring sourcePath;
 };
 
 void showTableSetupWindow(HWND owner, const std::wstring &detectedName,

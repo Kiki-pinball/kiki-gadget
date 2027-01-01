@@ -60,6 +60,8 @@ struct Context {
     std::wstring generatedTableDirectory;
     std::wstring landingLeaf, imagesParent;
     bool romSet = true;
+    bool spike2 = false;
+    std::wstring sourcePath;
     std::optional<library_onboarding::TableImportPlan> review;
     bool nativeConfirmation = false;
     bool fullPaths = false;

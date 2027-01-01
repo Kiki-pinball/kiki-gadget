@@ -88,8 +88,8 @@ void importGameVersion(AppState *state, const std::wstring &source, const Archiv
     if (state->extractionRunning) return;
     if (!chooseStorageDefaults(state, true)) return;
     std::wstring detectedName;
-    bool romSet = false;
-    std::wstring landing = importLandingLeaf(source, &detectedName, &romSet);
+    bool romSet = false, spike2 = false;
+    std::wstring landing = importLandingLeaf(source, &detectedName, &romSet, &spike2);
     if (!romSet && !hints.landingLeaf.empty()) landing = hints.landingLeaf;
     if (!hints.displayName.empty()) detectedName = hints.displayName;
     std::wstring suggestedParent = state->setupSelections.selectedTablesDirectory;
@@ -100,7 +100,7 @@ void importGameVersion(AppState *state, const std::wstring &source, const Archiv
     }
     kiki::native::stern::DestinationOffer offer{
         suggestedParent, landing,
-        &chooseImportTableFolder, storageParent(state, L"images"), romSet};
+        &chooseImportTableFolder, storageParent(state, L"images"), romSet, spike2, source};
     auto install = [state, source, landing, romSet, imagesParent = offer.imagesParent](
                        const std::wstring &tableName, const std::wstring &selectedTableDirectory) {
         if (state->extractionRunning) {

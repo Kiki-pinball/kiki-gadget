@@ -27,7 +27,8 @@ void previewImport(AppState *state);
 void applyImport(AppState *state, bool skipConfirmation = false);
 std::wstring addGameFolderName(const std::wstring &source);
 std::wstring importLandingLeaf(const std::wstring &source,
-                               std::wstring *detectedName, bool *romSet = nullptr);
+                               std::wstring *detectedName, bool *romSet = nullptr,
+                               bool *spike2 = nullptr);
 void createAddGameSourceControls(HWND window,
                                  const AddGameSourceContext *context);
 void drawAddGameSourceButton(const DRAWITEMSTRUCT *item,

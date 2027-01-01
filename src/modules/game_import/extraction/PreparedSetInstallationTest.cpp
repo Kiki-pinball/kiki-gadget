@@ -163,6 +163,33 @@ void recognition(const fs::path &folder) {
     }
 }
 
+void tableLayout(const fs::path &folder) {
+    std::wstring error;
+    const auto images = folder / "kiki/images";
+    const auto roms = folder / "pinmame/roms";
+    fs::create_directories(images);
+    stage::TemporaryImage input{io::name(folder / "dpool_116h.zip")};
+    writeGame(input.path, true, false);
+    rom_set_install::Result game;
+    const auto install = [&](const std::wstring &source) {
+        return rom_set_install::installPreparedSet(source, io::name(images), &game, &error,
+                                                  {}, {}, io::name(folder));
+    };
+    require(install(input.path), "install SPIKE 2 in a table folder");
+    const auto zip = game.setPath;
+    require(io::path(zip) == roms / "deadpool_le-1.16.0.zip" && fs::is_empty(images),
+            "publish one compact set beside the table");
+    require(install(zip) && game.setPath == zip, "reuse an existing PinMAME set");
+    const auto old = images / "old.zip";
+    fs::rename(io::path(zip), old);
+    require(install(io::name(old)) && game.setPath == io::name(old), "reuse existing Kiki set");
+    fs::remove(old);
+    fs::remove(roms);
+    fs::remove(roms.parent_path());
+    fs::remove(images);
+    fs::remove(images.parent_path());
+}
+
 void publication(const fs::path &folder, bool indexed) {
     std::wstring error;
     stage::VerificationDirectory output;
@@ -198,6 +225,7 @@ int main() {
         std::wstring error;
         require(folder.reserve(fs::temp_directory_path(), &error, L".kiki-publish-test"), "reserve fixture folder");
         recognition(folder.path);
+        tableLayout(folder.path);
         publication(folder.path, true);
         publication(folder.path, false);
         require(fs::is_empty(folder.path), "retry would inherit staging debris");

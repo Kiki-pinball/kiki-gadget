@@ -245,12 +245,13 @@ void materializeNamespaceLinks(std::vector<Planned> *below, const std::string &r
 }  // namespace
 
 bool installFromImage(const std::wstring &image,
-                      const std::wstring &imagesDirectory, Result *result,
+                      const std::wstring &defaultDirectory, Result *result,
                       std::wstring *error,
                       const extract::ProgressCallback &progress,
                       std::wstring *keptImage, const Result *expected,
                       const std::wstring &keyPath,
-                      const SetNameResolver &resolveName) {
+                      const SetNameResolver &resolveName, const std::wstring &tableDirectory) {
+    auto imagesDirectory = defaultDirectory;
     if (result) *result = {};
     if (error) error->clear();
     Result installed;
@@ -354,6 +355,7 @@ bool installFromImage(const std::wstring &image,
                         wide(expected->gameDirectory) + L" " + wide(expected->version) + L".");
         return false;
     }
+    if (!selectTableFolder(tableDirectory, installed, imagesDirectory, error)) return false;
     if (!chooseName(&installed, imagesDirectory, resolveName, error)) return false;
     installed.vpmu = installed.platform == "spike2";
     const std::string rootName = rom_set::kRootDirectory;

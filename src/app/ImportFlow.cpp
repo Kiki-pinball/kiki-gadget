@@ -244,12 +244,16 @@ void previewImport(AppState *state) {
         std::error_code ec;
         const bool installed = archive && identity.platform == "spike2" &&
             fs::equivalent(fs::path(source).parent_path(), folder, ec);
-        const auto target = installed ? fs::path(source) : folder / (kiki::native::wide(identity.setName) + L".zip");
+        const auto output = identity.platform == "spike2" && !state->pendingImportTableDirectory.empty()
+            ? fs::path(state->pendingImportTableDirectory) / "pinmame/roms" : folder;
+        const bool reuse = installed || (archive && identity.platform == "spike2" &&
+            fs::equivalent(fs::path(source).parent_path(), output, ec));
+        const auto target = reuse ? fs::path(source) : output / (kiki::native::wide(identity.setName) + L".zip");
         const bool ready = archive && !destination.empty() &&
-            (installed || GetFileAttributesW(target.c_str()) == INVALID_FILE_ATTRIBUTES);
+            (reuse || GetFileAttributesW(target.c_str()) == INVALID_FILE_ATTRIBUTES);
         if (archive && !ready) error = L"Choose an unused ROM set destination.\r\n\r\n" + target.wstring();
         kiki::native::notice::show(state->window, ready
-                ? ((installed ? L"Kiki will use the existing ROM set at\r\n\r\n" :
+                ? ((reuse ? L"Kiki will use the existing ROM set at\r\n\r\n" :
                                 L"Kiki will install the ROM set at\r\n\r\n") + target.wstring()).c_str()
                 : error.c_str(), ready ? L"ROM set is ready" : L"ROM set needs attention",
                 MB_OK | (ready ? MB_ICONINFORMATION : MB_ICONWARNING));
@@ -329,7 +333,8 @@ static void applyImportWithCard(AppState *state, bool skipConfirmation, std::sha
     const HWND window = state->window;
     auto *cancel = &state->extractionCancel;
     state->extractionWorker = std::thread(
-        [source, destination, key, archive, nativePackage, card, window, cancel]() {
+        [source, destination, key, archive, nativePackage, card, window, cancel,
+         table = state->pendingImportTableDirectory, spike2 = identity.platform == "spike2"]() {
             auto result = std::make_unique<ExtractionWorkResult>();
             result->destination = destination;
             const auto publishProgress = [window, cancel](
@@ -356,13 +361,16 @@ static void applyImportWithCard(AppState *state, bool skipConfirmation, std::sha
                 kiki::native::rom_set_install::stage::TemporaryImage expanded;
                 kiki::native::rom_set_install::Result installed;
                 const auto parent = kiki::native::directoryOf(destination);
-                if (archive) {
+                if (archive && spike2) {
+                    result->ok = native::rom_set_install::installPreparedSet(
+                        source, parent, &installed, &result->error, publishProgress, {}, table);
+                } else if (archive) {
                     result->ok = native::rom_set_install::installFromArchive(
                         source, parent, &installed, &result->error, publishProgress);
                 } else {
                     result->ok = native::rom_set_install::installFromImage(
                         card ? card->path : source, parent, &installed, &result->error,
-                        publishProgress, &expanded.path, nullptr, key);
+                        publishProgress, &expanded.path, nullptr, key, {}, table);
                 }
                 if (result->ok) {
                     result->destination = installed.setPath;

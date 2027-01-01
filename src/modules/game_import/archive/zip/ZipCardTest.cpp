@@ -13,9 +13,12 @@ int main(int argc, char **argv) {
     const auto fail = [&] { std::wcerr << error << std::endl; return 1; };
     const auto path = wide(argv[1]);
     const std::string mode = argv[3];
-    if (mode == "install") {
+    if (mode == "install" || mode == "install-table") {
         rom_set_install::Result result;
-        if (!rom_set_install::installFromImage(path, wide(argv[2]), &result, &error)) return fail();
+        const auto folder = wide(argv[2]);
+        const auto table = mode == "install-table" ? folder : std::wstring{};
+        if (!rom_set_install::installFromImage(path, folder, &result, &error,
+                                               {}, nullptr, nullptr, {}, {}, table)) return fail();
         return 0;
     }
     zip::CardImage card;
