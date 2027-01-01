@@ -47,7 +47,33 @@ fs::path tableImage(const fs::path &canonical, const std::wstring &profile,
             game = stern::imageGameDirectory(*image);
         else game = installationGame;
     }
-    if (kiki::spike2::machineFor(utf8(game)) && !fs::exists(canonical, ec)) {
+    // Match the plugin: only a missing canonical image permits the catalog's
+    // internal game-directory alias. Never hide damage or an access failure.
+    std::error_code error;
+    const auto status = fs::symlink_status(canonical, error);
+    if ((error && error != std::errc::no_such_file_or_directory) ||
+        status.type() != fs::file_type::not_found) return canonical;
+    if (game != installationGame) {
+        const auto candidate = canonical.parent_path() / (game + L"-" + version);
+        const auto alias = fs::symlink_status(candidate, error);
+        if (error && error != std::errc::no_such_file_or_directory) return canonical;
+        if (alias.type() != fs::file_type::not_found) {
+            fs::directory_iterator entry(candidate / L"games", error), end;
+            bool found = false;
+            for (; !error && entry != end; entry.increment(error)) {
+                if (!entry->is_directory(error)) continue;
+                if (!fs::is_regular_file(entry->path() / L"game", error)) {
+                    if (error == std::errc::no_such_file_or_directory) error.clear();
+                    continue;
+                }
+                if (found || entry->path().filename() != game) return canonical;
+                found = true;
+            }
+            return !error && found ? candidate : canonical;
+        }
+    }
+    // Only look through renamed archives when both extracted paths are absent.
+    if (kiki::spike2::machineFor(utf8(game))) {
         const auto match = kiki::spike2::findRomSet(canonical.parent_path(), {}, utf8(profile),
             [](const fs::path &file) -> std::string {
                 const auto root = inspect::detail::inspectRomSetRoot(file.wstring(), inspect::InspectionDepth::Identity);
@@ -57,28 +83,7 @@ fs::path tableImage(const fs::path &canonical, const std::wstring &profile,
             });
         if (!match.empty()) return match;
     }
-
-    // Match the plugin: only a missing canonical image permits the catalog's
-    // internal game-directory alias. Never hide damage or an access failure.
-    std::error_code error;
-    const auto status = fs::symlink_status(canonical, error);
-    if ((error && error != std::errc::no_such_file_or_directory) ||
-        status.type() != fs::file_type::not_found) return canonical;
-    if (game == installationGame) return canonical;
-    const auto candidate = canonical.parent_path() / (game + L"-" + version);
-    error.clear();
-    fs::directory_iterator entry(candidate / L"games", error), end;
-    bool found = false;
-    for (; !error && entry != end; entry.increment(error)) {
-        if (!entry->is_directory(error)) continue;
-        if (!fs::is_regular_file(entry->path() / L"game", error)) {
-            if (error == std::errc::no_such_file_or_directory) error.clear();
-            continue;
-        }
-        if (found || entry->path().filename() != game) return canonical;
-        found = true;
-    }
-    return !error && found ? candidate : canonical;
+    return canonical;
 }
 
 void setError(std::wstring *error, const std::wstring &message) {

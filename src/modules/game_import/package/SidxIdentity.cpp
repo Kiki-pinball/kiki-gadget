@@ -1,4 +1,5 @@
 #include "SidxIdentity.h"
+#include <kiki/kiki_game_formats.h>
 
 #include <algorithm>
 #include <cctype>
@@ -139,7 +140,8 @@ static bool safeId(std::string_view value) {
 }
 
 static std::string indexDirectory(const std::string &gameId) {
-    return gameId == "beatles_diamond" ? "beatles" : gameId;
+    const auto *machine = kiki::spike2::machineFor(gameId);
+    return machine ? machine->directory : gameId;
 }
 
 SidxIdentity versionedIndexHint(std::string_view fileName, std::string *gameDirectory) {

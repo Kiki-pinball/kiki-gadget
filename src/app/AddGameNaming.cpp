@@ -1,5 +1,6 @@
 #include "KikiGadgetOperations.h"
 #include "modules/game_import/extraction/RomSetInstallation.h"
+#include "modules/game_import/archive/rom_set/RomSet.h"
 #include "modules/game_import/archive/rom_bundle/RomBundle.h"
 #include "../modules/game_library/paths/NearbyFolder.h"
 
@@ -52,11 +53,11 @@ std::wstring importLandingLeaf(const std::wstring &source,
     }
     kiki::native::imagetools::ImageIdentity identity;
     if (kiki::native::imagetools::readImageIdentity(source, {}, &identity)) {
-        landing = lowercase(kiki::native::wide(identity.gameId)) + L"-" +
-                  kiki::native::wide(identity.version);
-        const std::wstring catalogName =
-            kiki::native::stern::displayNameForExactReleaseMatch(
-                kiki::native::wide(identity.gameId));
+        const auto game = native::rom_set::spike2ProfileGame(identity.gameId, identity.gameId);
+        std::string set;
+        if (native::rom_set::installationName(identity.gameId, game, identity.version, &set))
+            landing = native::wide(set);
+        const auto catalogName = native::stern::displayNameForExactReleaseMatch(native::wide(game));
         if (!catalogName.empty()) detected = catalogName;
     }
     if (detectedName) *detectedName = detected;

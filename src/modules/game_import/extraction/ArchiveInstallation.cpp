@@ -31,7 +31,7 @@ constexpr auto unsupportedArchive = L"This package needs a card format unavailab
 
 bool nameFor(Result *identity, std::wstring *error) {
     return !identity->setName.empty() || rom_set::installationName(identity->gameDirectory, identity->gameId, identity->version, &identity->setName) ||
-        fail(error, L"No ROM set name is registered for this game and version.");
+        fail(error, L"Invalid ROM set name.");
 }
 
 }  // namespace

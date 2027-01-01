@@ -1,6 +1,7 @@
 // Exercise the publication boundary with synthetic stored ZIPs. No game data,
 // runtime or network access is needed.
 #include "RomSetStage.h"
+#include "../package/SidxIdentity.h"
 #include "../archive/rom_set/RomSet.h"
 
 #include <cstdio>
@@ -44,18 +45,20 @@ void writeGame(const std::wstring &path, bool indexed, bool missingBoot = false,
     game.append(interpreter, sizeof(interpreter));
     // A renamed executable can provide its title without an index or a prompt.
     game.resize(360);
-    game[32] = 128;
+    game[32] = static_cast<char>(128);
     game[46] = 40;
     game[48] = 3;
     game[50] = 1;
-    game[168 + 16] = 248;
+    game[168 + 16] = static_cast<char>(248);
     game[168 + 20] = 9;
     game[208] = 1;
+    game[208 + 16] = 4;
     game[208 + 17] = 1;
     game[208 + 20] = 96;
     game.replace(249, 7, ".rodata");
     const auto title = indexed ? index.substr(0, index.find('-')) : std::string("stranger_things_le");
-    game.replace(270, title.size(), title);
+    // Exercise both the very start of .rodata and a string after padding.
+    game.replace(indexed ? 270 : 260, title.size(), title);
     add("game", game + "modified");
     add("image.bin", "alternative artwork");
     if (indexed) {
@@ -80,6 +83,13 @@ void writeGame(const std::wstring &path, bool indexed, bool missingBoot = false,
 }
 
 void recognition(const fs::path &folder) {
+    std::string directory;
+    require(package::versionedIndexHint("beatles_diamond-1_29_0.sidx", &directory).valid &&
+            directory == "beatles" &&
+            package::versionedIndexHint("tmnt_le-1_59_0.sidx", &directory).valid &&
+            directory == "turtles_le" &&
+            package::versionedIndexHint("custom_game-1_00_0.sidx", &directory).valid &&
+            directory == "custom_game", "use profile directories for index aliases");
     rom_set::SetName parsed;
     require(rom_set::spike2ProfileGame("turtles_le", "turtles_le") == "tmnt_le" &&
             rom_set::spike2ProfileGame("custom_title", "custom_le") == "custom_le",
@@ -104,9 +114,10 @@ void recognition(const fs::path &folder) {
     require(output.reserve(folder, &error), "reserve import folder");
     for (const auto *name : {"stle_113h.zip", "anything_113h_mod.zip", "My Edition.zip",
                              "bm66_112h.zip",
-                             "dpool_116h_music.zip", "bm66_114h.zip", "broken.zip"}) {
+                             "dpool_116h_music.zip", "bm66_114h.zip", "batman-1.14.0_music.zip", "broken.zip"}) {
         const std::string filename(name);
-        const bool alias = filename == "bm66_114h.zip";
+        const bool edition = filename == "batman-1.14.0_music.zip";
+        const bool alias = edition || filename == "bm66_114h.zip";
         const bool indexed = alias || filename == "dpool_116h_music.zip";
         const bool broken = filename == "broken.zip";
         stage::TemporaryImage input{io::name(folder / filename)};
@@ -118,14 +129,15 @@ void recognition(const fs::path &folder) {
         require(game.vpmu != indexed && !game.gameId.empty(), "identify game automatically");
         if (alias) require(game.gameId == "batman", "keep legacy installation ID");
         rom_set_install::SetNameResolver resolve;
-        if (alias) resolve = [](const auto &id, auto *name, auto *) {
+        if (alias && !edition) resolve = [](const auto &id, auto *name, auto *) {
             return id.gameId == "batman_66" &&
                 rom_set::installationName(id.gameDirectory, id.gameId, id.version, name);
         };
         require(rom_set_install::installPreparedSet(input.path, io::name(output.path), &game, &error,
                                                    {}, resolve), "install single ZIP");
         stage::TemporaryImage primary{game.setPath};
-        const auto expected = alias ? "batman_66-1.14.0.zip" : indexed ? "deadpool_le-1.16.0.zip" : filename;
+        const auto expected = edition ? "batman_66-1.14.0_music.zip" : alias ? "batman_66-1.14.0.zip" :
+                              indexed ? "deadpool_le-1.16.0.zip" : filename;
         require(game.vpmu && io::path(game.setPath).filename() == expected, "edition name");
         if (filename == "bm66_112h.zip")
             require(game.gameId == "stranger_things_le" && game.version == "1.12.0",

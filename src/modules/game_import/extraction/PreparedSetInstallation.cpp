@@ -23,13 +23,16 @@ bool identifySet(const std::wstring &path, Result *identity, std::wstring *error
     identity->gameDirectory = report.identity.titleDirectory;
     identity->version = report.identity.version;
     identity->platform = report.runtime.platform;
-    // Keep existing compact filenames. A new ZIP converted from an indexed
-    // installation gets its profile name unless it already has that name.
+    // Keep a compact ZIP's filename. For a new conversion keep a player's
+    // edition suffix, but use the profile ID even for a directory alias.
     rom_set::SetName named;
-    if (report.vpmu || (report.runtime.platform == "spike2" &&
-        rom_set::recognizeSetPath(path, &named) &&
-        named.gameDirectory == identity->gameDirectory && named.version == identity->version))
+    if (report.vpmu) {
         identity->setName = utf8(io::name(io::path(path).stem()));
+    } else if (report.runtime.platform == "spike2" && rom_set::recognizeSetPath(path, &named) &&
+               named.gameDirectory == identity->gameDirectory && named.version == identity->version) {
+        const auto stem = utf8(io::name(io::path(path).stem()));
+        identity->setName = named.profileGame + "-" + named.version + stem.substr(named.set.size());
+    }
     return true;
 }
 
@@ -42,8 +45,7 @@ bool chooseName(Result *game, const std::wstring &directory,
         if (!resolver(*game, &game->setName, error)) return false;
     } else if (game->setName.empty() && !rom_set::installationName(
                    game->gameDirectory, game->gameId, game->version, &game->setName)) {
-        setError(error, L"No ROM set name is known for " + wide(game->gameDirectory) +
-                        L" " + wide(game->version) + L".");
+        setError(error, L"Invalid ROM set name.");
         return false;
     }
     if (game->setName.empty() || game->setName.front() == '.' ||
