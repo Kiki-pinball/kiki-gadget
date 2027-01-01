@@ -248,7 +248,7 @@ void Window::Impl::loadRuntimeOptions() const {
         : nullptr;
     const int overrideValue = game
         ? workbench::runtimeOverride(
-              game->runtime().runtimeOverrides,
+              game->runtimeOverrides,
               workbench::RuntimeToggle::InsiderConnected)
         : -1;
     const auto warning = GetDlgItem(window, IdRuntimeOverrideWarning);

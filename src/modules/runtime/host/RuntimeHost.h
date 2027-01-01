@@ -240,9 +240,6 @@ private:
     bool loadLibrary(const PortablePaths &paths,
                      const std::wstring &requestedPath, const RuntimeProbe &probe,
                      std::wstring *error);
-    bool acquireStateLease(const std::wstring &sysrootPath,
-                           const std::wstring &statePath, std::wstring *error);
-    void releaseStateLease();
     std::wstring runtimeError(int32_t status) const;
     void sampleDisplayRates();
     bool acquirePrimaryDisplayFrame();
@@ -281,7 +278,6 @@ private:
     std::shared_ptr<class StartupTiming> startupTiming_;
     std::uint64_t runRomRequestedAt_ = 0;
     bool diagnosticsWritten_ = false;
-    HANDLE stateLease_ = INVALID_HANDLE_VALUE;
     WasapiAudioSink audio_;
     bool stopPending_ = false, stopFailed_ = false;
     SessionLog *log_ = nullptr;

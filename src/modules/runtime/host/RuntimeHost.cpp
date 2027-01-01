@@ -81,40 +81,6 @@ bool RuntimeHost::loadLibrary(const PortablePaths &paths,
     return true;
 }
 
-bool RuntimeHost::acquireStateLease(const std::wstring &sysrootPath,
-                                    const std::wstring &statePath,
-                                    std::wstring *error) {
-    if (pathsOverlap(sysrootPath, statePath)) {
-        if (error)
-            *error = L"Writable state must be outside the Stern system root.";
-        return false;
-    }
-    if (!ensureDirectory(statePath, error)) return false;
-    const std::wstring name = fileNameOf(statePath);
-    const std::wstring lockPath =
-        joinPath(directoryOf(statePath), L"." + name + L".kiki-session.lock");
-    stateLease_ = CreateFileW(lockPath.c_str(), GENERIC_READ | GENERIC_WRITE, 0,
-                              nullptr, OPEN_ALWAYS,
-                              FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_NORMAL,
-                              nullptr);
-    if (stateLease_ == INVALID_HANDLE_VALUE) {
-        if (error)
-            *error = L"Another Kiki session is already using this game state, or the state cannot be locked: " +
-                     windowsError(GetLastError());
-        return false;
-    }
-    if (!seedStateNamespaces(sysrootPath, statePath, error)) {
-        releaseStateLease();
-        return false;
-    }
-    return true;
-}
-
-void RuntimeHost::releaseStateLease() {
-    if (stateLease_ != INVALID_HANDLE_VALUE) CloseHandle(stateLease_);
-    stateLease_ = INVALID_HANDLE_VALUE;
-}
-
 std::wstring RuntimeHost::runtimeError(int32_t status) const {
     std::wstring message = wide(api_.statusString ? api_.statusString(status) : "runtime error");
     if (runtime_ && api_.lastError) {

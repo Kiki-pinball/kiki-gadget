@@ -7,6 +7,9 @@
 #include <chrono>
 #include <iostream>
 #include <thread>
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
 
 using namespace kiki::lite;
 using namespace kiki::native;
@@ -76,6 +79,10 @@ int main(int argc, char **argv) try {
           launch.gamePath == launch.sysrootPath && launch.gamePath == io::name(linked.rom),
           "launch saved ZIP without another inspection");
     check(fs::path(launch.runtimePath).filename() == runtimeLibrary, "wrong edition runtime");
+    linked.rom = linked.folder / "dpool_116h_mix.zip";
+    check(ui::prepareTest(linked,linked.folder,launch) && launch.gamePath == io::name(linked.rom) &&
+          launch.statePath == io::name(linked.folder / "kiki/states" / linked.stateName),
+          "modified ZIP uses the same game saves");
     linked.platform = "unknown-system";
     check(!ui::prepareTest(linked,linked.folder,launch),"unavailable platform accepted");
     if (argc == 1 || (argc==2 && std::string(argv[1])=="--documents")) return 0;
@@ -89,8 +96,12 @@ int main(int argc, char **argv) try {
     check(ui::prepareTest(game,fs::canonical(argv[1]),launch),"invalid launch");
     const auto started = std::chrono::steady_clock::now();
     if (!runtime.start(launch,reason)) throw std::runtime_error(utf8(reason));
-    DesktopSession second;
-    check(!second.start(launch,reason) && reason == strings::busyState,"concurrent session");
+    // Check the directory directly without starting a second writer.
+    const int saves = ::open(utf8(launch.statePath).c_str(), O_RDONLY | O_DIRECTORY);
+    check(saves >= 0, "missing save directory");
+    const bool unlocked = ::flock(saves, LOCK_EX | LOCK_NB) == 0;
+    ::close(saves);
+    check(unlocked, "Run ROM holds an exclusive save directory lock");
     const auto end = std::chrono::steady_clock::now()+150s;
     unsigned frames = 0;
     while (runtime.running() && std::chrono::steady_clock::now()<end) {

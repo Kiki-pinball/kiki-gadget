@@ -28,8 +28,7 @@ bool supported(const std::wstring& profile);
 // Snapshots are explicit maintenance operations, never normal launch prerequisites.
 // Explicit shared IC references are backed up; identities are evidence only.
 // No symlinks or junctions are traversed.
-// Normal launches skip backups, but never an interrupted restore
-// or a state already locked by a running game. Missing fresh state is allowed.
+// Normal launches skip backups. An interrupted restore still needs recovery.
 bool directLaunchAllowed(const std::filesystem::path& state, std::wstring* error);
 bool capture(const std::filesystem::path& state, const Identity& identity,
              Snapshot* result, std::wstring* error);

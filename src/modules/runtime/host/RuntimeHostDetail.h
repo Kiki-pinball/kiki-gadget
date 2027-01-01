@@ -81,16 +81,15 @@ struct SternRootInfo {
 };
 bool sternSystemRootPresent(const std::wstring &sysroot, SternRootInfo *info = nullptr);
 // Prepares VPX saves before IC metadata is installed. Existing namespaces are
-// preserved; both host leases prevent seeding a running game's state.
+// preserved.
 bool prepareGameState(const std::wstring &sysroot, const std::wstring &state,
                        const std::wstring &profile, std::wstring *error);
 // Launch preparation keeps unreviewed progress migration best-effort. Required
-// runtime namespaces, identity, leases and interrupted recovery remain checked.
+// runtime namespaces, identity and interrupted recovery remain checked.
 bool prepareGameStateForLaunch(const std::wstring &sysroot, const std::wstring &state,
                               const std::wstring &profile, std::wstring *error,
                               std::wstring *progressNotice = nullptr);
-// Called with both destination host leases held. Copies the nearest older
-// same-model version only into an absent canonical destination.
+// Copies the nearest older same-model version into a missing destination.
 bool carryForwardGameSave(const std::wstring &state, const std::wstring &profile,
                           std::wstring *error);
 // GAME/VERSION -> game-version, the plugin's installation id (game part

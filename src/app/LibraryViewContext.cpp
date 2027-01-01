@@ -3,8 +3,6 @@
 #include "modules/launchpad/PlayerSelection.h"
 #include "modules/launchpad/scores/ScoreSources.h"
 
-#include "modules/game_import/archive/rom_set/RomEdition.h"
-
 namespace kiki::gadget_app {
 
 kiki::native::achievements::ContextWork captureLibraryContext(
@@ -60,16 +58,13 @@ kiki::native::achievements::ContextWork captureLibraryContext(
             const auto file = kiki::native::regularFile(source.file) ? source.file : std::wstring();
             auto profile = kiki::native::managed_vpx::resolvedTableProfileId(file, source.table.profileId);
             LaunchSettings rootSettings;
-            const auto edition = native::rom_set::editionName(source.root.path);
-            if ((profile.empty() || file.empty() || !edition.empty()) && !source.root.path.empty()) {
+            if ((profile.empty() || file.empty()) && !source.root.path.empty()) {
                 if (settingsFromRoot(source.root, source.table, paths, &rootSettings, *profiles) && profile.empty())
                     profile = rootSettings.profileId;
             }
             if (!source.artwork.empty() && !profile.empty())
                 context.artwork.emplace(profile.substr(0, profile.find(L'/')), source.artwork);
             auto path = kiki::native::managed_vpx::resolvedTableStatePath(file, profile);
-            if (!edition.empty() && _wcsicmp(profile.c_str(), rootSettings.profileId.c_str()) == 0)
-                path = native::rom_set::editionState(path, edition);
             if (path.empty() && !rootSettings.statePath.empty()) path = rootSettings.statePath;
             const auto slash = profile.find(L'/');
             if (path.empty() && slash != std::wstring::npos)

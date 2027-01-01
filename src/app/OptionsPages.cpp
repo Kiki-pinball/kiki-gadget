@@ -58,8 +58,6 @@ struct ToggleField {
     bool native::workbench::Settings::*member;
 };
 const std::vector<ToggleField> toggles{
-    {ProtectEditorSaves, L"Protect ROM saves during editor testing (discard test-session saves)",
-     &native::workbench::Settings::protectEditorRomSaves},
     {CloseToTray, L"Close button minimizes to the system tray",
      &native::workbench::Settings::closeToTray},
     {RememberPlacement, L"Remember ROM screen size and position",
@@ -354,7 +352,6 @@ void createPage(Context *c) {
               L"Show the VPX topper window (topper artwork, LEDs and videos)",
               !topperIni.empty() &&
                   native::vpxsetup::topperWindowEnabled(topperIni), y);
-        addToggle(c, f, ProtectEditorSaves, y);
         button(f, ui_text::tableFiles, Companions, 0, y, 250);
     } else if (c->category == 2) {
         section(f, L"Windows display", y);

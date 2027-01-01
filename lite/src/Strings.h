@@ -92,7 +92,7 @@ inline constexpr char gameSaveWarning[] = "The table was created, but Gadget cou
 inline constexpr char needPlugin[] = "Install Kiki in Setup to use Run ROM.";
 inline constexpr wchar_t incompatibleRuntime[] = L"Install a compatible Kiki runtime for this computer.";
 inline constexpr wchar_t needProfile[] = L"The installed Kiki version does not support this ROM.";
-inline constexpr wchar_t busyState[] = L"Cannot open the saved game. Close any other session and check folder permissions.";
+inline constexpr wchar_t saveFolderError[] = L"Cannot create the save folder. ";
 inline constexpr wchar_t runtimeFailed[] = L"Kiki could not run the game.";
 inline constexpr char pressKey[] = "Press a key in this window. Escape cancels.";
 inline constexpr char switchClosed[] = "closed";
@@ -260,7 +260,7 @@ inline constexpr char reviewCard[] = "Review card";
 
 // Review
 inline constexpr char reviewTitle[] = "Create a table folder";
-inline constexpr char vpmuReview[] = "Gadget links or copies the VPMU ROM for a new Kiki table with separate saves.";
+inline constexpr char vpmuReview[] = "Gadget links or copies the VPMU ROM for a new Kiki table.";
 inline constexpr char vpmuLibraries[] = "SPIKE 2 system files";
 inline constexpr char vpmuChoose[] = "Choose ZIP";
 inline constexpr char vpmuNeedFiles[] = "Gadget uses local files or downloads 61 MiB from Stern if needed.";

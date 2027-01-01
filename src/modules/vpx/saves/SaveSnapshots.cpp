@@ -61,25 +61,10 @@ void safePath(const fs::path& path) {
         if (p == p.parent_path()) break;
     }
 }
-struct Lock {
-    HANDLE handle = INVALID_HANDLE_VALUE;
-    explicit Lock(const fs::path& state) {
-        safePath(state);
-        require(fs::is_directory(state), L"The existing save directory is missing.");
-        const auto path = state / L".kiki-runtime.lock";
-        safePath(path);
-        handle = CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                             nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-        OVERLAPPED overlap{};
-        if (handle == INVALID_HANDLE_VALUE || !LockFileEx(handle, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY,
-                0, MAXDWORD, MAXDWORD, &overlap)) {
-            if (handle != INVALID_HANDLE_VALUE) CloseHandle(handle);
-            handle = INVALID_HANDLE_VALUE;
-            throw Failure{L"Close the running game before taking or restoring a save snapshot."};
-        }
-    }
-    ~Lock() { if (handle != INVALID_HANDLE_VALUE) CloseHandle(handle); }
-};
+void requireSaveDirectory(const fs::path& state) {
+    safePath(state);
+    require(fs::is_directory(state), L"The existing save directory is missing.");
+}
 fs::path store(const fs::path& state) {
     auto path = state.parent_path().parent_path() / L"save-snapshots" / state.filename();
     safePath(path);
@@ -470,7 +455,7 @@ void capturePlayers(const fs::path& state, const fs::path& stage) {
     require(players==knownPlayers(state,roots),L"The player list changed during backup; retry.");
     write(directory/L"index.json",json::encode(Json(Json::Object{{"roots",rootsJson(roots)},{"players",Json(scopes)}})));
 }
-Snapshot captureLocked(const fs::path& state, const Identity& identity, bool recoveryPoint) {
+Snapshot captureSnapshot(const fs::path& state, const Identity& identity, bool recoveryPoint) {
     if (!recoveryPoint) validateState(state, identity);
     else require(supported(identity.profile), L"Unsupported recovery profile.");
     const auto root = store(state); fs::create_directories(root);
@@ -609,7 +594,7 @@ std::vector<PlayerChange> playerChanges(const fs::path& state, const fs::path& p
     }
     return changes;
 }
-void recoverPlayerLocked(const fs::path& state, const fs::path& pending) {
+void recoverPendingPlayer(const fs::path& state, const fs::path& pending) {
     require(read(pending/L"journal.sha256")==hash(pending/L"journal.json"),L"Player recovery journal integrity check failed.");
     const auto journal=document(pending/L"journal.json");
     const auto changes=playerChanges(state,pending,journal);
@@ -662,7 +647,7 @@ void verifyTableRecovery(const fs::path& state,const fs::path& pending,
     }
     require(seen==expected,L"Incomplete table recovery journal.");
 }
-void recoverLocked(const fs::path& state) {
+void recoverPendingRestore(const fs::path& state) {
     const auto pending = store(state) / L"restore-pending";
     if (!fs::exists(pending)) return;
     safePath(pending);
@@ -672,7 +657,7 @@ void recoverLocked(const fs::path& state) {
     }
     require(read(pending/L"owner") == utf8(nativePath(state)), L"Restore journal belongs to another save directory.");
     if(fs::exists(pending/L"player-restore")) {
-        recoverPlayerLocked(state,pending);
+        recoverPendingPlayer(state,pending);
         activateSnapshot(pending,store(state)/(newId()+L".recovered"));
         return;
     }
@@ -706,8 +691,7 @@ bool testActivateSnapshot(const fs::path& source,const fs::path& destination,std
 #endif
 bool supported(const std::wstring& profile) {
     // This snapshot format validates Stern's .kiki-state-v1 and shared IC
-    // metadata under its runtime lock. Independent systems own different save
-    // formats and leases; accepting their profile syntax did not add support.
+    // metadata. Other systems use different save formats.
     const auto current = kiki::native::systems::definitions();
     for (const auto &[id, entry] : current->systems)
         if (profile.rfind(entry->label("prefix"),0)==0) return false;
@@ -724,15 +708,15 @@ bool directLaunchAllowed(const fs::path& inputState, std::wstring* error) {
         safePath(state);
         require(!fs::exists(store(state)/L"restore-pending"),
             L"An interrupted save restore must be recovered before launching, including directly in VPX.");
-        if(fs::exists(state)) { Lock lock(state); }
+        if (fs::exists(state)) requireSaveDirectory(state);
     });
 }
 bool capture(const fs::path& inputState, const Identity& identity, Snapshot* result, std::wstring* error) {
     return report(error, [&] {
         require(supported(identity.profile), L"This game's native save format does not use Stern recovery snapshots.");
         const auto state=nativePath(inputState);
-        Lock lock(state);
-        auto saved = captureLocked(state, identity, false);
+        requireSaveDirectory(state);
+        auto saved = captureSnapshot(state, identity, false);
         if (result) *result = saved;
     });
 }
@@ -756,15 +740,15 @@ std::vector<Snapshot> list(const fs::path& inputState, std::wstring* error) {
     return result;
 }
 bool recover(const fs::path& inputState, std::wstring* error) {
-    return report(error, [&] { const auto state=nativePath(inputState); Lock lock(state); recoverLocked(state); });
+    return report(error, [&] { const auto state=nativePath(inputState); requireSaveDirectory(state); recoverPendingRestore(state); });
 }
 bool restore(const fs::path& inputState, const Identity& identity, const std::wstring& id, std::wstring* error) {
     return report(error,[&]{
         const auto state=nativePath(inputState);
-        Lock lock(state); recoverLocked(state);
+        requireSaveDirectory(state); recoverPendingRestore(state);
         const auto snapshot=verifiedSnapshot(state,identity,id);
         const auto expected=inventory(snapshot/L"state",false,false,true);
-        captureLocked(state,identity,true);
+        captureSnapshot(state,identity,true);
         const auto pending=store(state)/L"restore-pending"; fs::create_directory(pending);
         copyState(snapshot/L"state",pending/L"next",false,true);
         require(expected==inventory(pending/L"next",false,true),L"Restore staging verification failed.");
@@ -788,8 +772,8 @@ bool restore(const fs::path& inputState, const Identity& identity, const std::ws
             }
             for(const auto& name:target) fs::rename(pending/L"next"/fromUtf8(name),state/fromUtf8(name));
             require(expected==inventory(state,true,false,true),L"Restored state verification failed.");
-            write(pending/L"committed","1\n"); recoverLocked(state);
-        } catch(...) { recoverLocked(state); throw; }
+            write(pending/L"committed","1\n"); recoverPendingRestore(state);
+        } catch(...) { recoverPendingRestore(state); throw; }
     });
 }
 std::vector<PlayerScope> players(const fs::path& inputState, const Identity& identity,
@@ -797,7 +781,7 @@ std::vector<PlayerScope> players(const fs::path& inputState, const Identity& ide
     std::vector<PlayerScope> result;
     report(error,[&]{
         const auto state=nativePath(inputState);
-        Lock lock(state);
+        requireSaveDirectory(state);
         const auto index=playerIndex(verifiedSnapshot(state,identity,id));
         const auto* roots=index.find("roots"); require(roots,L"Player backup has no shared locations.");
         sameRoots(*roots,playerRoots(state));
@@ -812,7 +796,7 @@ bool restorePlayer(const fs::path& inputState, const Identity& identity, const s
                    const std::string& uuid, std::wstring* error) {
     return report(error,[&]{
         const auto state=nativePath(inputState);
-        Lock stateLock(state); recoverLocked(state); validateState(state,identity);
+        requireSaveDirectory(state); recoverPendingRestore(state); validateState(state,identity);
         const auto snapshot=verifiedSnapshot(state,identity,id);
         const auto index=playerIndex(snapshot);
         const auto roots=playerRoots(state); const auto* savedRoots=index.find("roots");
@@ -918,7 +902,7 @@ bool restorePlayer(const fs::path& inputState, const Identity& identity, const s
             for(const auto& change:changes) require(fileDigest(change.destination)==change.after,L"Restored player record verification failed.");
             write(pending/L"committed","1\n");
         }
-        recoverLocked(state);
+        recoverPendingRestore(state);
     });
 }
 }

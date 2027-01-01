@@ -14,7 +14,6 @@
 #include <iterator>
 #include <functional>
 #include <stdexcept>
-#include <memory>
 
 namespace kiki::native::detail {
 namespace {
@@ -48,16 +47,6 @@ int compareVersions(const std::vector<std::string> &left,
     }
     return 0;
 }
-
-struct Lease {
-    HANDLE handle = INVALID_HANDLE_VALUE;
-    ~Lease() { if (handle != INVALID_HANDLE_VALUE) CloseHandle(handle); }
-    bool acquire(const fs::path &path, bool optional = false) {
-        handle = CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_DELETE,
-            nullptr, optional ? OPEN_EXISTING : OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-        return handle != INVALID_HANDLE_VALUE || (optional && GetLastError() == ERROR_FILE_NOT_FOUND);
-    }
-};
 
 void requirePlain(const fs::path &path) {
     const auto attributes = GetFileAttributesW(path.c_str());
@@ -360,8 +349,6 @@ std::wstring saveSummary(const fs::path &state, const std::wstring &profile) {
 fs::path pendingPath(const fs::path &state) { return fs::path(state.wstring() + L".kiki-upgrade-pending"); }
 }  // namespace
 
-static bool recoverSaveUpgradeLocked(const std::wstring &state, std::wstring *error);
-
 static void writeLineage(const fs::path &stage, const std::wstring &profile,
                          const std::vector<SaveUpgradeOption> &sources) {
     json::Value::Object ancestors;
@@ -392,13 +379,11 @@ static void writeLineage(const fs::path &stage, const std::wstring &profile,
         throw std::runtime_error("Cannot publish the save version history");
 }
 
-// The caller owns both destination host leases. A fresh version receives a
-// verified independent copy. Only nonconflicting player records may be combined;
-// the guest's opaque settings and campaign payloads are never rewritten.
+// A fresh version gets a verified copy. Combine only nonconflicting records
+// and keep the guest's opaque settings and campaign payloads intact.
 static bool copyGameSave(const std::wstring &state, const std::wstring &profile,
                          const fs::path &source, const SaveUpgradeReview *review,
-                         const SaveUpgradeOption *choice, std::wstring *error,
-                         bool sourceAlreadyLocked = false) {
+                         const SaveUpgradeOption *choice, std::wstring *error) {
     fs::path stage;
     bool ownsStage = false;
     try {
@@ -406,27 +391,8 @@ static bool copyGameSave(const std::wstring &state, const std::wstring &profile,
         if (!review && fs::exists(destination)) return true;
         std::string installation;
         if (!installationIdFromProfileId(profile, &installation, error)) return false;
-        Lease gadget, plugin, runtime;
-        auto sourceLease = [](Lease &lease, const fs::path &path) {
-            if (!lease.acquire(path)) throw std::runtime_error(
-                "Close the previous version before carrying its saves forward (" +
-                path.filename().string() + "): " + utf8(windowsError(GetLastError())));
-        };
-        if (source != destination && !sourceAlreadyLocked) {
-            sourceLease(gadget, source.parent_path() / (L"." + source.filename().wstring() + L".kiki-session.lock"));
-            sourceLease(plugin, fs::path(source.wstring() + L".kiki.lock"));
-            sourceLease(runtime, source / L".kiki-runtime.lock");
-        }
-        std::vector<std::unique_ptr<Lease>> comparisonLeases;
         if (review && review->combineRecords) for (const auto &compared : review->comparedSaves) {
             const fs::path path(compared.path);
-            if (path != source && path != destination) for (const auto &lock : {
-                path.parent_path()/(L"."+path.filename().wstring()+L".kiki-session.lock"),
-                fs::path(path.wstring()+L".kiki.lock"), path/L".kiki-runtime.lock"}) {
-                auto lease = std::make_unique<Lease>();
-                sourceLease(*lease, lock);
-                comparisonLeases.push_back(std::move(lease));
-            }
             if (saveFingerprint(path) != compared.fingerprint)
                 throw std::runtime_error("Saved progress changed during automatic migration; compare again");
         }
@@ -520,8 +486,7 @@ static bool copyGameSave(const std::wstring &state, const std::wstring &profile,
             fs::create_directories(folder);
             requirePlain(folder);
             backup = folder / stage.filename();
-            // Keep the runtime lock at its original path. Windows cannot rename
-            // a directory containing an open file even with delete sharing.
+            // Ignore lock files left by older runtimes when moving save data.
             fs::create_directory(backup);
             json::Value::Array originals, incoming;
             for (const auto &path : children(destination))
@@ -563,14 +528,14 @@ static bool copyGameSave(const std::wstring &state, const std::wstring &profile,
         stage.clear();
         return true;
     } catch (const std::exception &failure) {
-        if (review) recoverSaveUpgradeLocked(state, nullptr);
+        if (review) recoverSaveUpgrade(state, nullptr);
         if (error) *error = L"Saved progress could not be carried forward: " + wide(failure.what());
         if (error && ownsStage) *error += L"\nStaged copy retained: " + displayPath(stage.wstring());
         return false;
     }
 }
 
-static bool recoverSaveUpgradeLocked(const std::wstring &state, std::wstring *error) {
+bool recoverSaveUpgrade(const std::wstring &state, std::wstring *error) {
     try {
         const fs::path destination(extendedLengthPath(state)), pending = pendingPath(destination);
         if (!fs::exists(pending)) return true;
@@ -624,22 +589,6 @@ static bool recoverSaveUpgradeLocked(const std::wstring &state, std::wstring *er
     }
 }
 
-// Host leases are owned by prepareGameState. Recovery must also exclude a
-// runtime started directly against an existing destination.
-bool recoverSaveUpgrade(const std::wstring &state, std::wstring *error) {
-    try {
-        const fs::path destination(extendedLengthPath(state));
-        if (!fs::exists(pendingPath(destination))) return true;
-        Lease runtime;
-        if (fs::exists(destination) && !runtime.acquire(destination/L".kiki-runtime.lock"))
-            throw std::runtime_error("Close this game before recovering saved progress");
-        return recoverSaveUpgradeLocked(state, error);
-    } catch (const std::exception &failure) {
-        if (error) *error = L"Save recovery needs attention: " + wide(failure.what());
-        return false;
-    }
-}
-
 bool carryForwardGameSave(const std::wstring &state, const std::wstring &profile, std::wstring *error) {
     try {
         if (!recoverSaveUpgrade(state, error)) return false;
@@ -652,23 +601,12 @@ bool carryForwardGameSave(const std::wstring &state, const std::wstring &profile
         if (candidates.size() > 1) {
             // With no IC player records, opaque NVRAM/settings still belong to
             // the game. Carry the newest earlier complete state into a fresh
-            // version. Hold every candidate's leases through inspection/copy so
-            // a player record cannot appear between these decisions.
-            std::vector<std::unique_ptr<Lease>> leases;
+            // version.
             for (const auto &candidate : candidates) {
-                for (const auto &lock : {
-                    candidate.parent_path()/(L"."+candidate.filename().wstring()+L".kiki-session.lock"),
-                    fs::path(candidate.wstring()+L".kiki.lock"), candidate/L".kiki-runtime.lock"}) {
-                    auto lease = std::make_unique<Lease>();
-                    if (!lease->acquire(lock))
-                        throw std::runtime_error("Close previous game versions before carrying saved progress forward");
-                    leases.push_back(std::move(lease));
-                }
                 // Nonempty versions use the record-conflict review after the
                 // destination is seeded for recoverable replacement.
                 if (!playerRecords(candidate).empty()) return true;
             }
-            return copyGameSave(state, profile, candidates.front(), nullptr, nullptr, error, true);
         }
         return copyGameSave(state, profile, candidates.front(), nullptr, nullptr, error);
     } catch (const std::exception &failure) {
@@ -708,11 +646,6 @@ bool inspectSaveUpgrade(const std::wstring &state, const std::wstring &profile,
         if (candidates.empty()) return true;
         candidates.insert(candidates.begin(), destination);
         for (const auto &path : candidates) {
-            Lease gadget, plugin, runtime;
-            if (!gadget.acquire(path.parent_path()/(L"." + path.filename().wstring()+L".kiki-session.lock")) ||
-                !plugin.acquire(fs::path(path.wstring()+L".kiki.lock")) ||
-                !runtime.acquire(path/L".kiki-runtime.lock"))
-                throw std::runtime_error("Close this game before comparing saved progress");
             const auto name = path.filename().wstring();
             const auto fingerprint = saveFingerprint(path);
             if (path == destination) review->destinationFingerprint = fingerprint;
@@ -770,11 +703,7 @@ bool applySaveUpgradeChoice(const SaveUpgradeReview &review, size_t selected, st
     try {
         if (review.options.empty() || selected >= review.options.size()) throw std::runtime_error("Invalid save choice");
         const fs::path destination(extendedLengthPath(review.state));
-        Lease gadget, plugin, runtime;
-        if (!gadget.acquire(destination.parent_path()/(L"."+destination.filename().wstring()+L".kiki-session.lock")) ||
-            !plugin.acquire(fs::path(extendedLengthPath(review.state+L".kiki.lock"))) || !runtime.acquire(destination/L".kiki-runtime.lock"))
-            throw std::runtime_error("Close this game before choosing saved progress");
-        if (!recoverSaveUpgradeLocked(review.state, error)) return false;
+        if (!recoverSaveUpgrade(review.state, error)) return false;
         requireForwardVersion(destination, review.profile);
         if (saveFingerprint(destination) != review.destinationFingerprint)
             throw std::runtime_error("Saved progress changed; compare it again");
@@ -785,16 +714,9 @@ bool applySaveUpgradeChoice(const SaveUpgradeReview &review, size_t selected, st
                 throw std::runtime_error("Selected save is no longer an earlier version of this game");
             return copyGameSave(review.state, review.profile, source, &review, &review.options[selected], error);
         }
-        std::vector<std::unique_ptr<Lease>> comparedLeases;
         for (const auto &compared : review.comparedSaves) {
             const fs::path path(compared.path);
             if (path == destination) continue;
-            for (const auto &lock : {path.parent_path()/(L"."+path.filename().wstring()+L".kiki-session.lock"),
-                fs::path(path.wstring()+L".kiki.lock"), path/L".kiki-runtime.lock"}) {
-                auto lease = std::make_unique<Lease>();
-                if (!lease->acquire(lock)) throw std::runtime_error("Close other versions before choosing progress");
-                comparedLeases.push_back(std::move(lease));
-            }
             if (saveFingerprint(path) != compared.fingerprint)
                 throw std::runtime_error("Saved progress changed; compare it again");
         }

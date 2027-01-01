@@ -1,7 +1,7 @@
 // Exercise the publication boundary with synthetic stored ZIPs. No game data,
 // runtime, library cache or network access is needed.
 #include "RomSetStage.h"
-#include "../archive/rom_set/RomSet.h"
+#include "../archive/rom_set/RomEdition.h"
 #include "../archive/rom_set/VpmuLibraries.h"
 
 #include <cstdio>
@@ -114,6 +114,8 @@ void recognition(const fs::path &folder) {
             &error, {}, {}, L"unused", &support), "install modified set");
         stage::TemporaryImage primary{game.setPath}, system{game.setPath + rom_set::vpmuSuffix};
         require(io::path(game.setPath).filename() == name, "preserve edition name");
+        require(rom_set::isModifiedSet(game.setPath) == (filename != "stle_113h.zip"),
+                "VPX selects suffixed and manually identified ZIPs explicitly");
         rom_set_install::Result reopened;
         require(stage::identifySet(game.setPath, &reopened, &error) && reopened.vpmu != indexed &&
                 reopened.gameId == (indexed ? "deadpool_le" : "stranger_things_le") &&

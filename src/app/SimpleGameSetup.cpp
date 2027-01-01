@@ -89,7 +89,7 @@ void runSelectedRomForTinkering(AppState *state, ULONGLONG requestedAt) {
     const auto tableFile = selectedTableFile(state, *table);
     std::wstring registeredProfile, registrationError;
     const bool registered = !tableFile.empty() && kiki::table_actions::lookup(
-        state->paths.dataRoot, tableFile, false, registeredProfile, registrationError);
+        state->paths.dataRoot, tableFile, registeredProfile, registrationError);
     const auto registration = launch::classify(registered, registrationError.empty());
     if (registration == launch::Registration::Invalid) {
         kiki::native::notice::show(state->window, registrationError.c_str(),

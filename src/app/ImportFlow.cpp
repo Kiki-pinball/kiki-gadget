@@ -353,7 +353,7 @@ static void applyImportWithCard(AppState *state, bool skipConfirmation, std::sha
     const std::wstring prompt = nativePackage
         ? L"Install and verify this native game package?\r\n\r\n" + source
         : identity.vpmu
-        ? L"Install this VPMU SPIKE 2 ROM with separate Kiki saves?\r\n\r\n"
+        ? L"Install this VPMU SPIKE 2 ROM for Kiki?\r\n\r\n"
           L"Kiki downloads 61 MiB of system data from Stern only if needed.\r\n\r\n" + source
         : archive
         ? L"Install and verify this ROM set?\r\n\r\n" + source

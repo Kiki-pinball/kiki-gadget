@@ -8,7 +8,7 @@ namespace kiki::gadget_app {
 struct GamePreparationPaths {
     std::wstring profile, state;
     bool forTable = false;
-    std::wstring editionImage;
+    bool useSelectedRom = false;
 
     // Run ROM and VPX share saves for an exact profile. A card alias
     // (turtles_pro) must not seed a second state beside tmnt_pro.
@@ -25,14 +25,13 @@ inline GamePreparationPaths gamePreparationPaths(
     const auto profile = tableFile.empty() ? std::wstring()
         : resolvedTableProfileId(tableFile, tableProfile);
     if (!profile.empty()) {
-        const auto edition = _wcsicmp(profile.c_str(), rootSettings.profileId.c_str()) == 0
-            ? native::rom_set::editionName(rootSettings.gamePath) : std::wstring();
-        return {profile, native::rom_set::editionState(resolvedTableStatePath(tableFile, profile), edition),
-                true, edition.empty() ? std::wstring() : rootSettings.gamePath};
+        const bool useSelectedRom = _wcsicmp(profile.c_str(), rootSettings.profileId.c_str()) == 0 &&
+            native::rom_set::isModifiedSet(rootSettings.gamePath);
+        return {profile, resolvedTableStatePath(tableFile, profile), true, useSelectedRom};
     }
     // A ROM selected for authoring does not configure the table. In particular,
     // profile aliases and normalized versions need not name its actual folder.
-    return {rootSettings.profileId, rootSettings.statePath, false, {}};
+    return {rootSettings.profileId, rootSettings.statePath, false};
 }
 
 } // namespace kiki::gadget_app

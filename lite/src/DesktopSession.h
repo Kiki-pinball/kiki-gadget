@@ -43,7 +43,6 @@ private:
     native::startup::StartupWindow startupWindow_;
     std::unique_ptr<engine::Engine> engine_;
     uint64_t lightsAfter_ = UINT64_MAX;
-    int lease_ = -1;
     native::RuntimeApi api_{};
     kiki_host_session *runtime_ = nullptr;
     ma_device *device_ = nullptr;

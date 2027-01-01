@@ -51,7 +51,6 @@ enum Field {
     ToggleMonitorLabel,
     TopperWindow,
     NewerTables,
-    ProtectEditorSaves,
     TableFilenames
 };
 inline constexpr int vpxPage = 6, notificationPage = 7, sharedLibraryPage = 8;

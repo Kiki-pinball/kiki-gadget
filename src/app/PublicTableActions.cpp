@@ -24,7 +24,7 @@ std::function<std::wstring()> choose(HWND, const Choices &) { return {}; }
 
 Availability availability(const std::filesystem::path &, const std::filesystem::path &, const std::atomic<bool> &) { return {}; }
 
-bool lookup(const std::filesystem::path &, const std::filesystem::path &, bool, std::wstring &, std::wstring &, const std::string &) {
+bool lookup(const std::filesystem::path &, const std::filesystem::path &, std::wstring &, std::wstring &, const std::string &) {
     return false;
 }
 

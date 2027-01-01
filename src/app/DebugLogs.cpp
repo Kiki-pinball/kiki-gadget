@@ -102,7 +102,7 @@ std::wstring localRunsRootForTable(AppState *state,
     if (!settingsFromRoot(inspectRootForListing(state, rootPath), table,
                           state->paths, &launch, *kiki::native::runtimeMachineProfiles(state->probe.path)))
         return {};
-    const std::wstring vpxState = selectedVpxLaunchPaths(state, table).statePath;
+    const std::wstring vpxState = selectedVpxStatePath(state, table);
     if (!vpxState.empty()) launch.statePath = vpxState;
     return kiki::native::log_locations::localRunsRoot(launch.statePath,
                                                       launch.profileId);

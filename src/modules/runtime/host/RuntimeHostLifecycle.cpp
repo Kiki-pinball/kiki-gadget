@@ -198,20 +198,19 @@ bool RuntimeHost::start(const PortablePaths &paths,
         stop();
         return false;
     }
-    // Profiled launches may touch player data only after unique admission.
+    // The library reviews upgrades before launching. Only seed missing
+    // namespaces for existing saves, without scanning older progress again.
     std::wstring progressNotice;
-    if (!std::filesystem::exists(settings.statePath) &&
-        !prepareGameStateForLaunch(settings.sysrootPath, settings.statePath, canonicalProfileId, error, &progressNotice)) {
+    const bool ready = std::filesystem::exists(settings.statePath)
+        ? ensureDirectory(settings.statePath, error) &&
+          seedStateNamespaces(settings.sysrootPath, settings.statePath, error)
+        : prepareGameStateForLaunch(settings.sysrootPath, settings.statePath,
+                                    canonicalProfileId, error, &progressNotice);
+    if (!ready) {
         stop();
         return false;
     }
     if (log_ && !progressNotice.empty()) log_->write(L"[runtime] " + progressNotice);
-    // The library owns upgrade review before launching. Do not recursively
-    // compare/hash saved progress again inside the runtime host.
-    if (!acquireStateLease(settings.sysrootPath, settings.statePath, error)) {
-        stop();
-        return false;
-    }
 #ifndef KIKI_LOCAL_ROM_ONLY
     if (!configureSharedPlayerStore(settings.statePath,
             joinPath(paths.configDirectory, L"insider-connected-players.json"), error)) {
@@ -453,7 +452,7 @@ void RuntimeHost::stop() {
 
         const auto closed = engine_->close();
         if (closed != KIKI_HOST_OK) {
-            // The host still owns the session. Retain the lease, DLL and
+            // The host still owns the session. Retain the DLL and
             // environment until a later UI tick can complete teardown.
             if (!stopPending_ && log_) log_->write(L"[runtime] waiting for session teardown");
             stopPending_ = true;
@@ -494,7 +493,6 @@ void RuntimeHost::stop() {
         displayTextHistory_.clear();
         latestDisplayTextSequence_ = 0;
     }
-    releaseStateLease();
     if (ownsEnvironment_) {
         _wputenv_s(L"KIKI_RUN_EPOCH_MS", L"");
         SetEnvironmentVariableW(L"KIKI_RUN_EPOCH_MS", nullptr);

@@ -38,7 +38,7 @@ std::shared_ptr<const Choices> choices(const std::filesystem::path &data, const 
 std::function<std::wstring()> choose(HWND owner, const Choices &choices);
 Availability availability(const std::filesystem::path &data, const std::filesystem::path &table,
                           const std::atomic<bool> &cancel);
-bool lookup(const std::filesystem::path &data, const std::filesystem::path &table, bool protectedEditor,
+bool lookup(const std::filesystem::path &data, const std::filesystem::path &table,
             std::wstring &profile, std::wstring &error, const std::string &expected = {});
 // On success, return the revision to recheck on the UI thread just before launch.
 std::string prepare(const std::filesystem::path &data, const std::filesystem::path &plugin,

@@ -13,7 +13,6 @@
 #include <cwctype>
 #include <filesystem>
 #include <cstdint>
-#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -40,7 +39,10 @@ struct RuntimeOverrides {
     int spike2DirectVideo = -1;
 };
 
-struct RomPreferences {
+struct GameSelection {
+    std::wstring identity;
+    std::wstring tableFile;
+    std::wstring romRoot;
     RuntimeOverrides runtimeOverrides;
     /* What VPX's Topper window shows for this game: "" picks automatically
      * (an installed topper video, else the live-LED topper artwork when the
@@ -48,26 +50,6 @@ struct RomPreferences {
      * "off" to suppress the Kiki topper for the session. A source choice,
      * not a toggle, so it lives beside the other string choices. */
     std::wstring topperSource;
-    std::optional<bool> showStartupMessages;
-};
-
-struct GameSelection {
-    std::wstring identity;
-    std::wstring tableFile;
-    std::wstring romRoot;
-    RomPreferences stock;
-    std::map<std::wstring, RomPreferences> editions;
-    // Resolved from the selected ROM, including an implicit single choice.
-    std::wstring activeEdition;
-    RomPreferences &runtime() {
-        return activeEdition.empty() ? stock : editions[activeEdition];
-    }
-    const RomPreferences &runtime() const {
-        if (activeEdition.empty()) return stock;
-        const auto it = editions.find(activeEdition);
-        static const RomPreferences defaults;
-        return it == editions.end() ? defaults : it->second;
-    }
     /* A manual integration choice binds to one table file and outranks every
      * automatic detection: "kiki", "vpx" (detect ROM needs), "pinmame"
      * (a manually named VPinMAME set), "vpmu" (VPX with VPMU), "scripted" (no ROM), or ""
@@ -94,6 +76,7 @@ struct GameSelection {
     // Preserve old per-game keys across reordering for previous Gadget versions.
     // These values never enter a launch.
     std::wstring legacyCpuBackend;
+    std::optional<bool> showStartupMessages;
     // Bind profile-keyed choices to their card even for externally stored games.
     std::wstring libraryDirectory;
 };
@@ -125,7 +108,6 @@ struct Settings {
      * into play ("-play"): table authors need the editor route because a
      * "-play" session never offers the D debug window or the Live Editor. */
     bool vpxEditorLaunch = false;
-    bool protectEditorRomSaves = false;
     bool rememberRomPlacement = true;
     bool toolkitAlwaysOnTop = true;
     bool showFps = true;
@@ -279,7 +261,7 @@ inline bool gameShowsStartupMessages(const GameSelection *selection,
                                      std::string_view platform = {}) {
     constexpr bool defaultVisible = true;
     (void)platform;
-    return selection ? selection->runtime().showStartupMessages.value_or(defaultVisible) : defaultVisible;
+    return selection ? selection->showStartupMessages.value_or(defaultVisible) : defaultVisible;
 }
 
 inline bool globalRuntimeToggle(const Settings &settings,

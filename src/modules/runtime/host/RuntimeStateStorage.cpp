@@ -192,45 +192,25 @@ static bool prepareGameStateWithPolicy(const std::wstring &sysrootInput, const s
         }
     }
     if (!ensureDirectory(directoryOf(state), error)) return false;
-    const std::wstring gadgetLock = joinPath(directoryOf(state),
-        L"." + fileNameOf(state) + L".kiki-session.lock");
-    const std::wstring pluginLock = state + L".kiki.lock";
-    HANDLE first = CreateFileW(gadgetLock.c_str(), GENERIC_READ | GENERIC_WRITE,
-        0, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    HANDLE second = first == INVALID_HANDLE_VALUE ? INVALID_HANDLE_VALUE :
-        CreateFileW(pluginLock.c_str(), GENERIC_READ | GENERIC_WRITE,
-            0, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (first == INVALID_HANDLE_VALUE || second == INVALID_HANDLE_VALUE) {
-        if (error) *error = L"The game state is in use or cannot be locked.";
-        if (first != INVALID_HANDLE_VALUE) CloseHandle(first);
-        return false;
-    }
-    bool ok = false;
-    do {
-        bool exists = false;
-        if (!inspectStateDirectory(directoryOf(state), fs::path(fileNameOf(state)),
-                                   &exists, error)) break;
-        std::wstring progressError;
-        if (!carryForwardGameSave(state, profile, &progressError)) {
-            if (protectProgress) {
-                if (error) *error = progressError;
-                break;
-            }
-            // A failed optional import must leave a usable current state, not
-            // a half-applied transaction. Recover before seeding missing defaults.
-            if (!recoverSaveUpgrade(state, error)) break;
-            if (progressNotice) *progressNotice = L"Optional progress preparation skipped; existing saves retained: " + progressError;
+    bool exists = false;
+    if (!inspectStateDirectory(directoryOf(state), fs::path(fileNameOf(state)),
+                               &exists, error)) return false;
+    std::wstring progressError;
+    if (!carryForwardGameSave(state, profile, &progressError)) {
+        if (protectProgress) {
+            if (error) *error = progressError;
+            return false;
         }
-        if (!ensureDirectory(state, error)) break;
-        // Reject foreign identity before touching its namespaces.
-        if (fs::exists(fs::path(state) / L".kiki-state-v1") &&
-            !ensureStateIdentityMarker(state, profile, error)) break;
-        if (!seedStateNamespaces(sysroot, state, error)) break;
-        ok = ensureStateIdentityMarker(state, profile, error);
-    } while (false);
-    CloseHandle(second);
-    CloseHandle(first);
-    return ok;
+        // Recover a failed optional import before seeding missing defaults.
+        if (!recoverSaveUpgrade(state, error)) return false;
+        if (progressNotice) *progressNotice = L"Optional progress preparation skipped; existing saves retained: " + progressError;
+    }
+    if (!ensureDirectory(state, error)) return false;
+    // Reject a foreign identity before touching its namespaces.
+    if (fs::exists(fs::path(state) / L".kiki-state-v1") &&
+        !ensureStateIdentityMarker(state, profile, error)) return false;
+    return seedStateNamespaces(sysroot, state, error) &&
+           ensureStateIdentityMarker(state, profile, error);
 }
 
 bool prepareGameState(const std::wstring &sysroot, const std::wstring &state,

@@ -5,9 +5,6 @@
 #include "modules/game_import/images/CardSupport.h"
 #include <miniaudio.h>
 #include <chrono>
-#include <fcntl.h>
-#include <unistd.h>
-#include <sys/file.h>
 
 namespace kiki::lite {
 using namespace native;
@@ -22,16 +19,13 @@ void DesktopSession::stop() {
         device_ = nullptr;
     }
     if (engine_) {
-        // The audio reader is drained. Retry a transient BUSY before
-        // releasing the saved-state lease. Other errors keep ownership.
+        // Retry a transient BUSY after the audio reader has drained.
         auto closed = engine_->close();
         if (closed == KIKI_HOST_BUSY) closed = engine_->close();
         if (closed != KIKI_HOST_OK) return;
     }
     runtime_ = nullptr;
     engine_.reset();
-    if (lease_ >= 0) close(lease_);
-    lease_ = -1;
     profile_ = {};
     api_ = {};
     frame_.reset();
@@ -86,7 +80,7 @@ bool DesktopSession::start(const LaunchSettings &launch, std::wstring &error,
     if (cancelled()) { error.clear(); return false; }
     const auto path = io::path(launch.runtimePath);
     if (!path.is_absolute()) return fail(strings::incompatibleRuntime);
-    if (engine_) { error = strings::busyState; return false; }
+    if (engine_) { error = strings::stopFailed; return false; }
     engine_ = std::make_unique<engine::Engine>();
     std::string reason;
     if (!engine_->load(path, reason) || engine_->api().spike_tools(&api_, sizeof(api_)) ||
@@ -116,9 +110,7 @@ bool DesktopSession::start(const LaunchSettings &launch, std::wstring &error,
     if (cancelled()) return fail({});
     std::error_code ec;
     std::filesystem::create_directories(state,ec);
-    if (ec) return fail(strings::busyState);
-    lease_ = open(state.c_str(),O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
-    if (lease_ < 0 || flock(lease_,LOCK_EX|LOCK_NB) < 0) return fail(strings::busyState);
+    if (ec) return fail(strings::saveFolderError + wide(ec.message()));
 
     auto options = engine::record<kiki_host_options>();
     options.required_capabilities = KIKI_HOST_CAP_AUDIO_S16 | KIKI_HOST_CAP_CPU_FRAME |
