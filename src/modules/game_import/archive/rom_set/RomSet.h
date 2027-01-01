@@ -7,15 +7,8 @@
 #include <string>
 #include <vector>
 
-// A game installed as one self-contained ROM set, <set>.zip, named
-// using the Spike 2 naming convention. The game folder's files sit at the top
-// level; the complete Stern root from the same card sits under root/ (the
-// rest of the game partition under root/games/, the boot partition under
-// root/mnt/boot/); a Spike 2 kernel appears again as boot/zImage, PinMAME's layout.
-// Every member is stored with its Linux mode, so the Kiki runtime reads the
-// one file in place as both the game and the sysroot, and hosts seed new
-// state from root/<namespace>. The runtime's src/game_library/RomSetNames.h
-// holds the same naming rule for the VPX plugin.
+// SPIKE 2 uses the compact VPMU layout. Existing full sets and extracted
+// roots remain readable. A single ZIP supplies the executable and system.
 namespace kiki::native::rom_set {
 
 struct SetName {
@@ -24,6 +17,9 @@ struct SetName {
     std::string version;        // 1.16.0
     std::string profileGame;    // Kiki's existing installation ID for this directory
 };
+
+// Resolve title aliases without loading a runtime or a release catalog.
+std::string spike2ProfileGame(const std::string &directory, const std::string &gameId);
 
 // PinMAME's Spike 2 naming (owner 2026-11-27): LE <stem>_<ver>h, Pro
 // <stem>_<ver>, Home Edition <stem>_<ver>e, where 1.16.0 is 116. Versions
@@ -39,7 +35,6 @@ bool parseSetName(const std::string &set, SetName *name);
 bool setNameForPath(const std::wstring &path, SetName *name);
 // Also recognize <set>_<edition>.zip. Keep exact parsing for saved-path repair.
 bool recognizeSetPath(const std::wstring &path, SetName *name);
-inline constexpr char kProfileMember[] = "kiki-set.txt";
 
 inline constexpr char kRootDirectory[] = "root";
 inline constexpr char kBootDirectory[] = "boot";
@@ -89,16 +84,52 @@ private:
     std::unique_ptr<State> state_;
 };
 
-// A VPMU game ZIP stays byte-identical. Its small sibling provides the
-// writable namespace seeds and the kernel at Kiki's guest mount point.
-inline constexpr wchar_t vpmuSuffix[] = L".kiki-system";
+// Canonical paths shared by every SPIKE 2 card and full-set conversion.
+// The game directory is copied at the top level. Library links become files.
+inline constexpr char kSpike2Loader[] = "root/lib/ld-linux.so.3";
+inline constexpr const char *kSpike2RootFiles[] = {
+    kSpike2Loader,
+    "root/lib/libc.so.6",
+    "root/lib/libcrypto.so.1.0.0",
+    "root/lib/libdl.so.2",
+    "root/lib/libgcc_s.so.1",
+    "root/lib/libm.so.6",
+    "root/lib/libpthread.so.0",
+    "root/lib/librt.so.1",
+    "root/lib/libtinfo.so.5",
+    "root/lib/libusb-1.0.so.0",
+    "root/lib/libuuid.so.1",
+    "root/lib/libz.so.1",
+    "root/usr/lib/libcurl.so.4",
+    "root/usr/lib/libfreetype.so.6",
+    "root/usr/lib/libgmp.so.10",
+    "root/usr/lib/libgnutls.so.28",
+    "root/usr/lib/libhogweed.so.2",
+    "root/usr/lib/libnettle.so.4",
+    "root/usr/lib/libnl-3.so.200",
+    "root/usr/lib/libnl-genl-3.so.200",
+    "root/usr/lib/libreadline.so.6",
+    "root/usr/lib/libstdc++.so.6",
+    "root/etc/fstab",
+    "root/etc/ld.so.cache",
+    "root/usr/local/spike/VERSION.txt",
+};
+
+using Progress = std::function<bool(std::uint64_t, std::uint64_t)>;
+bool writeCompactSet(const std::wstring &source, const std::wstring &destination,
+                     const Progress &progress, std::wstring *error);
+
 struct SetInspection {
     std::uint64_t members = 0;
     std::uint64_t gameOffset = 0;  // archive offset of the game file's bytes
     std::uint64_t gameBytes = 0;
-    // Whether root/ carries a Stern root (the mutable namespaces at least);
-    // a PinMAME-builder set does not.
+    std::vector<std::string> indexes;
+    std::uint16_t elfMachine = 0;
+    bool kernel = false;
+    bool loader = false;
+    // Full sets have writable seeds. Compact sets start with empty state.
     bool selfContained = false;
+    bool compact() const { return !selfContained && loader && kernel; }
 };
 
 // Checks a ROM set the way the runtime reads it: a ZIP whose members are all
@@ -107,10 +138,7 @@ struct SetInspection {
 // (1 or 2, zero if unavailable) without reopening and re-indexing the ZIP.
 bool inspectRomSet(const std::wstring &path, SetInspection *inspection,
                    std::wstring *error, std::uint8_t *gameElfClass = nullptr);
-// SHA-256 of the game member: the runtime's game_sha256 for a set.
-bool romSetGameSha256(const std::wstring &path, std::string *hex,
-                      std::wstring *error);
-// Optional full CRC diagnostic. Installation only inspects the ZIP structure.
+// Full CRC scan for explicit diagnostics and full-image publication.
 bool verifyRomSet(const std::wstring &path, std::wstring *error,
                   const std::function<bool(std::uint64_t, std::uint64_t)> &progress = {});
 
@@ -133,14 +161,10 @@ bool readRomSetMember(const std::wstring &path, const std::string &name,
 inline constexpr const char *kMutableNamespaces[] = {
     "connectivity", "data", "tmp", "var/tmp"};
 
-// Return the companion only for a matching compact set. A bare game ZIP
-// stays incomplete and fails the normal system-root checks.
-std::wstring systemPath(const std::wstring &image);
-
 // Copies root/<relative>/ out of a set into destination, which must not
 // exist: directories and files as they are, and a link to a file as a copy
 // of the file it names inside root/, the way an extracted Gadget root holds
-// links. Fails when root/<relative>/ is absent.
+// links. A missing namespace in a compact set starts empty.
 bool copyRomSetDirectory(const std::wstring &path, const std::string &relative,
                          const std::wstring &destination, std::wstring *error);
 

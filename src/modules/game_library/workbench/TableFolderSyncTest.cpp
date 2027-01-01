@@ -26,20 +26,16 @@ void testSharedRomState() {
     workbench::GameSelection game;
     game.runtimeOverrides.topper = 1;
     game.showStartupMessages = false;
-    const struct { const wchar_t *path; bool modified; } cases[] = {
-        {L"sample_102h.zip", false}, {L"sample_102h_mix.zip", true},
-        {L"sample_102h_mix_2.zip", true}, {LR"(F:\Moved\SAMPLE_102H_MIX.ZIP)", true},
-        {L"sample_le-1.02.0.zip", false}, {L"sample_le-1.02.0", false},
-    };
-    for (const auto &rom : cases) {
-        game.romRoot = launch.gamePath = rom.path;
+    for (const auto *rom : {L"sample_102h.zip", L"sample_102h_mix.zip", L"sample_102h_mix_2.zip",
+                            LR"(F:\Moved\SAMPLE_102H_MIX.ZIP)", L"sample_le-1.02.0.zip", L"My Edition.zip"}) {
+        game.romRoot = launch.gamePath = rom;
+        launch.spike2RomSet = true;
         launch.statePath = L"fallback";
         const auto paths = kiki::gadget_app::gamePreparationPaths(L"Table.vpx", launch.profileId, launch);
         paths.useMatchingTableState(launch);
         expect(paths.state == tableState && launch.statePath == tableState,
                "stock and modified ZIPs use the same configured saves");
-        expect(paths.useSelectedRom == rom.modified,
-               "only a modified ZIP overrides the table image");
+        expect(paths.useSelectedRom, "pass the selected SPIKE 2 ZIP to VPX");
         expect(game.runtimeOverrides.topper == 1 && !workbench::gameShowsStartupMessages(&game),
                "changing the ROM leaves table preferences intact");
     }
@@ -47,8 +43,14 @@ void testSharedRomState() {
     launch.statePath = L"fallback";
     const auto other = kiki::gadget_app::gamePreparationPaths(L"Table.vpx", L"SAMPLE_LE/1.03.0", launch);
     other.useMatchingTableState(launch);
-    expect(!other.useSelectedRom && launch.statePath == L"fallback",
-           "a different release keeps its own image and saves");
+    expect(other.useSelectedRom && other.profile == launch.profileId && launch.statePath == tableState,
+           "a nearby release uses the selected installation's saves");
+    expect(!kiki::gadget_app::gamePreparationPaths(L"Table.vpx", L"OTHER/1.02.0", launch).useSelectedRom,
+           "a different table model keeps its own image");
+    launch.spike2RomSet = false;
+    launch.gamePath = L"sample_le-1.02.0";
+    expect(!kiki::gadget_app::gamePreparationPaths(L"Table.vpx", launch.profileId, launch).useSelectedRom,
+           "an extracted root keeps its normal lookup");
     const auto standalone = kiki::gadget_app::gamePreparationPaths({}, {}, launch);
     expect(!standalone.forTable && standalone.state == launch.statePath,
            "a standalone ROM keeps its normal state path");
@@ -91,7 +93,7 @@ struct Fixture {
 namespace kiki::native {
 namespace managed_vpx {
 std::wstring resolvedTableProfileId(const std::wstring &, const std::wstring &fallback) { return fallback; }
-std::wstring resolvedTableStatePath(const std::wstring &, const std::wstring &) { return tableState; }
+std::wstring resolvedTableStatePath(const std::wstring &, const std::wstring &, bool) { return tableState; }
 } // namespace managed_vpx
 bool regularFile(const std::wstring &) { return false; }
 namespace inspect {

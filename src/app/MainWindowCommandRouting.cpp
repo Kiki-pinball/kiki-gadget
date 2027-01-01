@@ -11,7 +11,6 @@ bool isMaintenanceCommand(int id) {
         case kMaintainMoveStorage: case kTroubleStorageDefaults: case kMaintainChooseRom: case kMaintainExtract:
         case kMaintainConfigureVpx: case kMaintainRepair:
         case kMaintainDebug: case kMaintainRuntimeOptions:
-        case kMaintainVideoGstreamer: case kMaintainVideoDirect:
         case kMaintainSpike2Serialized: case kMaintainRomVersions:
         case kMaintainRemove: case kMaintainOpenManual:
         case kMaintainBackglass: case kMaintainTopper:

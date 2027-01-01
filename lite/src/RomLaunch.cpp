@@ -18,7 +18,8 @@ bool prepareTest(const Table &game, const fs::path &plugins, LaunchSettings &lau
         const auto slash = game.profile.find('/');
         if (root.layoutStatus != "complete" || root.identity.gameId.empty() ||
             root.runtime.gameBinary != "game" || slash == 0 || slash == std::string::npos ||
-            !package::dottedVersionsMatch(game.profile.substr(slash+1),root.identity.version) ||
+            (root.runtime.platform != "spike2" &&
+             !package::dottedVersionsMatch(game.profile.substr(slash+1),root.identity.version)) ||
             game.gameId().find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789") != std::string::npos)
             return false;
         name = root.identity.gameId + "-" + root.identity.version;
@@ -29,9 +30,9 @@ bool prepareTest(const Table &game, const fs::path &plugins, LaunchSettings &lau
     } else if (!validLaunchInfo(game)) return false;
     launch.sysrootPath = io::name(game.rom);
     launch.gamePath = game.binary.empty() ? launch.sysrootPath : io::name(game.rom / io::path(wide(game.binary)));
-    if (game.binary.empty()) launch.sysrootPath = rom_set::systemPath(launch.gamePath);
     launch.statePath = io::name(game.folder / "kiki/states" / name);
     launch.profileId = wide(game.profile);
+    launch.spike2RomSet = game.binary.empty() && platform == "spike2";
     if (!kiki::native::card::supports(platform)) return false;
     launch.runtimePath = io::name(plugins / "kiki" / runtimeLibrary);
     return true;

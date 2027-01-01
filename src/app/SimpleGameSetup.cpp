@@ -31,7 +31,7 @@ bool selectRuntimeForSimpleTable(AppState *state,
     }
     LaunchSettings selected;
     if (!settingsFromRoot(root, table, state->paths, &selected,
-                          *kiki::native::runtimeMachineProfiles(state->probe.path))) {
+                          state->probe.path)) {
         kiki::native::notice::show(state->window,
                     L"The selected ROM has no usable game executable.",
                     L"ROM test is not ready", MB_OK | MB_ICONWARNING);

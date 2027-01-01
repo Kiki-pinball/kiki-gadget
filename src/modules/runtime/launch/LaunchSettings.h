@@ -16,6 +16,7 @@ struct LaunchSettings {
     bool debugLogs = false;
     // Copied from this game's preferences for this launch; never global.
     bool showStartupMessages = true;
+    bool spike2RomSet = false;
 };
 
 } // namespace kiki::native

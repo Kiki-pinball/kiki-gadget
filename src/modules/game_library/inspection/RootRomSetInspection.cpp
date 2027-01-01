@@ -16,8 +16,7 @@ constexpr std::size_t kElfHeadBytes = 64 * 1024;
 
 }  // namespace
 
-RootReport inspectRomSetRoot(const std::wstring &path, InspectionDepth depth,
-                             const std::string &compactSet) {
+RootReport inspectRomSetRoot(const std::wstring &path, InspectionDepth depth) {
     RootReport report;
     report.path = path;
     report.kind = "rom_set";
@@ -30,92 +29,80 @@ RootReport inspectRomSetRoot(const std::wstring &path, InspectionDepth depth,
         return report;
     }
 
-    std::vector<rom_set::MemberInfo> members;
-    if (!rom_set::listRomSet(path, &members, &error)) {
-        issue(&report, "invalid_rom_set", utf8(error));
+    report.runtime.gameBinary = "game";
+    io::File file;
+    std::vector<std::uint8_t> head(static_cast<std::size_t>(
+        std::min<std::uint64_t>(set.gameBytes, kElfHeadBytes)));
+    package::ElfIdentity elf;
+    std::wstring elfError;
+    if (!file.open(path) || !file.read(set.gameOffset, head.data(), head.size()) ||
+        !package::inspectElfHead(head, set.gameBytes, &elf, &elfError, package::ElfSource::Prepared)) {
+        issue(&report, "unsupported_game_binary", elfError.empty() ? "Cannot read game." : utf8(elfError), "game");
         return report;
     }
-    std::vector<std::string> indexes;
-    for (const auto &member : members) {
-        if (member.symlink || member.name.rfind(kIndexPrefix, 0) != 0) continue;
-        const std::string name = member.name.substr(sizeof(kIndexPrefix) - 1);
-        if (name.find('/') != std::string::npos || name.size() <= 5 ||
-            utf8(lower(wide(name.substr(name.size() - 5)))) != ".sidx")
-            continue;
-        indexes.push_back(name);
-    }
-    // A damaged Kiki set must never be reclassified as a compact set.
-    const auto compact = !set.selfContained && indexes.empty() &&
-        std::none_of(members.begin(), members.end(), [](const auto &m) {
-            return m.symlink || m.name == rom_set::kReceiptName ||
-                   m.name.rfind("root/games/", 0) == 0 ||
-                   m.name.rfind("root/mnt/", 0) == 0 ||
-                   m.name.rfind("root/data/", 0) == 0 ||
-                   m.name.rfind("root/connectivity/", 0) == 0 ||
-                   m.name.rfind("root/tmp/", 0) == 0 || m.name.rfind("root/var/", 0) == 0;
-        });
-    if (!set.selfContained && !compact)
-        issue(&report, "rom_set_without_stern_root", "The Kiki ROM set is missing system folders.");
+    report.runtime.platform = elf.platform;
+    report.runtime.guestAbi = elf.guestAbi;
+    report.runtime.interpreter = elf.interpreter;
+    const bool spike2 = elf.platform == "spike2";
+    const bool full = !spike2 && depth == InspectionDepth::Full;
+    report.vpmu = spike2 && !set.selfContained && set.indexes.empty();
+    if (report.vpmu && (!set.kernel || !set.loader))
+        issue(&report, "incomplete_vpmu", "The SPIKE 2 ZIP needs its kernel and loader.",
+              set.kernel ? "root/lib/ld-linux.so.3" : "boot/zImage");
+    if (!spike2 && !set.selfContained)
+        issue(&report, "rom_set_without_stern_root", "The ROM set is missing system folders.");
+
+    // The index is a useful name hint for old installations. SPIKE 2 does
+    // not need its checksums or a particular release to be playable.
     package::SidxHeader manifest;
     std::vector<package::SidxRecord> records;
     bool validManifest = false;
     std::string indexName, reason;
-    if (compact) {
-        report.vpmu = true;
-        rom_set::SetName name;
-        if (compactIdentity(path, compactSet, &name)) {
-            report.identity.gameId = name.profileGame;
-            report.identity.titleDirectory = name.gameDirectory;
-            report.identity.version = name.version;
-        }
-        for (const auto *file : {"image.bin", "boot/zImage", "root/lib/ld-linux.so.3",
-                                 "root/lib/libc.so.6", "root/usr/local/spike/VERSION.txt"}) {
-            if (std::none_of(members.begin(), members.end(), [&](const auto &m) {
-                    return m.name == file && m.bytes;
-                }))
-                issue(&report, "incomplete_vpmu", "The VPMU set is missing a required file.", file);
-        }
-    } else if (!package::selectGameIndex(indexes, &indexName, &reason)) {
-        issue(&report, indexes.empty() ? "missing_sidx" : "multiple_sidx", reason, kIndexPrefix);
+    package::SidxIdentity resolved;
+    if (!package::selectGameIndex(set.indexes, &indexName, &reason)) {
+        if (!spike2)
+            issue(&report, set.indexes.empty() ? "missing_sidx" : "multiple_sidx", reason, kIndexPrefix);
+    } else if (spike2 &&
+               (resolved = package::versionedIndexHint(indexName, &report.identity.titleDirectory)).valid) {
+        validManifest = true;
     } else {
         const std::string sidxPath = kIndexPrefix + indexName;
         std::vector<std::uint8_t> bytes;
         std::uint64_t sidxBytes = 0;
-        package::SidxIdentity resolved;
         std::wstring parseError;
         if (!rom_set::readRomSetMember(path, sidxPath, kMaximumSidxBytes, &bytes, &sidxBytes, &parseError) ||
             sidxBytes > kMaximumSidxBytes ||
             !package::parseSidx(bytes, &manifest,
-                                depth == InspectionDepth::Full ? &records : nullptr, &parseError) ||
+                                full ? &records : nullptr, &parseError) ||
             !(resolved = package::resolveSidxIdentity(indexName, manifest, &reason)).valid ||
-            (depth == InspectionDepth::Full && manifest.count != records.size())) {
-            issue(&report, "invalid_sidx",
+            (full && manifest.count != records.size())) {
+            if (!spike2) issue(&report, "invalid_sidx",
                   !parseError.empty() ? utf8(parseError) :
                   reason.empty() ? "The package index header is inconsistent." : reason,
                   sidxPath);
         } else {
             validManifest = true;
-            report.identity.gameId = resolved.gameId;
-            report.identity.version = resolved.version;
-            report.identity.versionSlug = resolved.versionSlug;
-            report.identity.sidx = sidxPath;
             report.identity.titleDirectory = manifest.name;
         }
     }
+    if (validManifest) {
+        report.identity.gameId = resolved.gameId;
+        report.identity.version = resolved.version;
+        report.identity.versionSlug = resolved.versionSlug;
+        report.identity.sidx = kIndexPrefix + indexName;
+    }
 
-    report.runtime.gameBinary = "game";
-    std::vector<std::uint8_t> head;
-    std::uint64_t gameBytes = 0;
-    package::ElfIdentity elf;
-    std::wstring elfError;
-    if (!rom_set::readRomSetMember(path, "game", kElfHeadBytes, &head, &gameBytes, &elfError) ||
-        !package::inspectElfHead(head, gameBytes, &elf, &elfError, package::ElfSource::Prepared)) {
-        issue(&report, "unsupported_game_binary", utf8(elfError), "game");
+    if (spike2) {
+        if (!validManifest) {
+            rom_set::SetName name;
+            if (compactIdentity(path, file, set, &name)) {
+                report.identity.gameId = name.profileGame;
+                report.identity.titleDirectory = name.gameDirectory;
+                report.identity.version = name.version;
+            }
+        }
     } else {
-        report.runtime.platform = elf.platform;
-        report.runtime.guestAbi = elf.guestAbi;
-        report.runtime.interpreter = elf.interpreter;
-        if (elf.platform != "spike2" && (compact || !card::extendedAbi(elf.guestAbi)))
+        if (!card::extendedAbi(elf.guestAbi))
             issue(&report, "unsupported_rom_set_platform",
                   "This executable does not support ROM set installation.", "game");
         if (card::extendedAbi(elf.guestAbi)) {
@@ -135,10 +122,7 @@ RootReport inspectRomSetRoot(const std::wstring &path, InspectionDepth depth,
             }
         }
     }
-    if (compact && report.issues.empty() && report.identity.gameId.empty())
-        issue(&report, "missing_rom_profile",
-              "Choose the base SPIKE 2 game and version or use a PinMAME set name.");
-    if (depth == InspectionDepth::Full && report.issues.empty()) {
+    if (full && report.issues.empty()) {
         package::FileDigests digests;
         std::wstring hashError;
         if (!package::hashFileRange(path, set.gameOffset, set.gameBytes, &digests, &hashError)) {
@@ -146,10 +130,6 @@ RootReport inspectRomSetRoot(const std::wstring &path, InspectionDepth depth,
         } else {
             report.runtime.gameSha256 = digests.sha256;
             report.digested = true;
-            if (report.vpmu) {
-                report.layoutStatus = "complete";
-                return report;
-            }
             const std::string expected = manifest.name + "/game";
             std::vector<const package::SidxRecord *> matches;
             for (const auto &record : records) {

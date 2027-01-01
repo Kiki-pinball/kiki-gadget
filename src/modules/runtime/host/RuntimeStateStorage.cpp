@@ -60,12 +60,12 @@ bool sternSystemRootPresent(const std::wstring &sysroot, SternRootInfo *info) {
     std::uint8_t elfClass = 0;
     if (!regularFile(sysroot) ||
         !rom_set::inspectRomSet(sysroot, &set, nullptr, info ? &elfClass : nullptr) ||
-        !set.selfContained) return false;
-    if (info) *info = {true, elfClass};
+        (!set.selfContained && !set.compact())) return false;
+    if (info) *info = {true, elfClass, set.elfMachine, set.compact()};
     return true;
 }
 
-bool seedStateNamespaces(const std::wstring &sysroot,
+bool seedStateNamespaces(const std::wstring &sysroot, bool compact,
                          const std::wstring &state, std::wstring *error) {
     const std::array<std::filesystem::path, 4> namespaces{
         L"connectivity", L"data", L"tmp", std::filesystem::path(L"var") / L"tmp"};
@@ -76,6 +76,11 @@ bool seedStateNamespaces(const std::wstring &sysroot,
         if (!exists) missing.push_back(name);
     }
     if (missing.empty()) return true;
+    if (compact) {
+        for (const auto &name : missing)
+            if (!ensureDirectory((std::filesystem::path(state) / name).wstring(), error)) return false;
+        return true;
+    }
 
     const std::filesystem::path statePath(state);
     const std::filesystem::path staging =
@@ -160,29 +165,26 @@ bool seedStateNamespaces(const std::wstring &sysroot,
 
 static bool prepareGameStateWithPolicy(const std::wstring &sysrootInput, const std::wstring &stateInput,
                        const std::wstring &profile, std::wstring *error,
-                       bool protectProgress, std::wstring *progressNotice) {
+                       bool protectProgress, std::wstring *progressNotice,
+                       const SternRootInfo *root = nullptr) {
     namespace fs = std::filesystem;
-    const auto sysroot = extendedLengthPath(rom_set::systemPath(sysrootInput));
+    const auto sysroot = extendedLengthPath(sysrootInput);
     const auto state = extendedLengthPath(stateInput);
     std::string installation;
     if (!installationIdFromProfileId(profile, &installation, error)) return false;
-    if (sysrootInput.empty() || stateInput.empty() || pathsOverlap(sysroot, state)) {
+    SternRootInfo detected;
+    if (!root) {
+        if (!sternSystemRootPresent(sysroot, &detected)) {
+            if (error) *error = L"Select a game folder or a ROM set with its system files.";
+            return false;
+        }
+        root = &detected;
+    }
+    if (stateInput.empty() || (!root->usesSet && pathsOverlap(sysroot, state))) {
         if (error) *error = L"Writable state must be outside the ROM root.";
         return false;
     }
-    // Validate before creating anything: a missing ROM must not manufacture
-    // an apparently usable but empty save directory.
-    std::error_code kind;
-    if (fs::is_regular_file(sysroot, kind)) {
-        rom_set::SetInspection inspection;
-        std::wstring setError;
-        if (!rom_set::inspectRomSet(sysroot, &inspection, &setError) || !inspection.selfContained) {
-            if (error)
-                *error = !setError.empty() ? setError
-                    : L"The ROM set has no Stern root under root/. Install the game again from its Stern image.";
-            return false;
-        }
-    } else for (const fs::path &name : {fs::path(L"data"), fs::path(L"connectivity"),
+    if (!root->usesSet) for (const fs::path &name : {fs::path(L"data"), fs::path(L"connectivity"),
                                fs::path(L"tmp"), fs::path(L"var/tmp")}) {
         bool exists = false;
         if (!inspectStateDirectory(sysroot, name, &exists, error)) return false;
@@ -209,7 +211,7 @@ static bool prepareGameStateWithPolicy(const std::wstring &sysrootInput, const s
     // Reject a foreign identity before touching its namespaces.
     if (fs::exists(fs::path(state) / L".kiki-state-v1") &&
         !ensureStateIdentityMarker(state, profile, error)) return false;
-    return seedStateNamespaces(sysroot, state, error) &&
+    return seedStateNamespaces(sysroot, root->compact, state, error) &&
            ensureStateIdentityMarker(state, profile, error);
 }
 
@@ -220,11 +222,11 @@ bool prepareGameState(const std::wstring &sysroot, const std::wstring &state,
 
 bool prepareGameStateForLaunch(const std::wstring &sysroot, const std::wstring &state,
                               const std::wstring &profile, std::wstring *error,
-                              std::wstring *progressNotice) {
+                              std::wstring *progressNotice, const SternRootInfo *root) {
     if (error) error->clear();
     if (progressNotice) progressNotice->clear();
     return prepareGameStateWithPolicy(sysroot, state, profile, error,
-        requiresProgressReview(profile), progressNotice);
+        requiresProgressReview(profile), progressNotice, root);
 }
 
 bool hashFileSha256(const std::wstring &path, std::string *digest,

@@ -145,7 +145,7 @@ int runRomSetConversionCommand(AppState *state, const std::vector<std::wstring> 
             }
             return true;
         });
-    const auto message = ok ? L"Verified ROM set: " + result.setPath + L"\r\nOriginal installation and saves retained; table selections unchanged.\r\n"
+    const auto message = ok ? L"Created ROM set: " + result.setPath + L"\r\nOriginal installation and saves retained; table selections unchanged.\r\n"
                             : error + L"\r\n";
     state->log.write(message);
     writeConsole(message, !ok);

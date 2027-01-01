@@ -50,7 +50,7 @@ bool matchesSavedRelease(const std::wstring &saved, const std::wstring &profile,
     const auto release = game + L"-" + version;
     if (sameName(leaf, release) || sameName(leaf, release + L".zip")) return true;
     rom_set::SetName set;
-    return rom_set::setNameForPath(saved, &set) && set.gameDirectory == id.gameId &&
+    return rom_set::setNameForPath(saved, &set) && set.profileGame == id.gameId &&
            set.gameDirectory == id.titleDirectory && set.version == id.version;
 }
 

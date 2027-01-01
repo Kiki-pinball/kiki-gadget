@@ -179,16 +179,14 @@ void handleMaintenanceCommand(AppState *state, int id) {
     } else if (id == kMaintainRuntimeOptions) {
         showGameRuntimeOptionsWindow(state);
     } else if (const auto *extra = platformMenuOption(id);
-               extra || id == kMaintainSpike2Serialized || id == kMaintainVideoGstreamer || id == kMaintainVideoDirect) {
+               extra || id == kMaintainSpike2Serialized) {
         const auto *table = selectedSimpleTable(state);
         if (!table || table->integration != TableIntegration::Kiki) return;
         const auto platform = inspectRootForListing(state, selectedRomRoot(state, *table)).runtime.platform;
         if (extra ? !kiki::native::linked::hasExtraOptions(platform) : platform != "spike2") return;
         namespace launch = kiki::native::rom_launch;
-        const bool video = id == kMaintainVideoGstreamer || id == kMaintainVideoDirect;
-        const auto option = extra ? extra->option :
-            video ? launch::RuntimeOption::Spike2DirectVideo : launch::RuntimeOption::Spike2Serialized;
-        const bool enabled = video ? id == kMaintainVideoDirect : !launch::effectiveRuntimeOption(
+        const auto option = extra ? extra->option : launch::RuntimeOption::Spike2Serialized;
+        const bool enabled = !launch::effectiveRuntimeOption(
             state->workbench, gameSelection(state, *table, false), option);
         const auto previous = state->workbench.gameSelections;
         auto *selection = gameSelection(state, *table, true);
@@ -206,9 +204,6 @@ void handleMaintenanceCommand(AppState *state, int id) {
             state->workbench, selection);
         if (extra) appendStatus(state, std::wstring(launch::runtimeOptionLabel(option)) +
             (enabled ? L" enabled for this game's next start." : L" disabled for this game's next start."));
-        else if (video) appendStatus(state, enabled
-            ? L"Direct video (FFmpeg) selected for this game's next start."
-            : L"GStreamer video selected for this game's next start.");
         else appendStatus(state, enabled
             ? L"Serialized scheduling enabled for this game's next start (diagnostic). Requires a runtime with Spike 2 serialized scheduling support."
             : L"Concurrent scheduling restored for this game's next start.");

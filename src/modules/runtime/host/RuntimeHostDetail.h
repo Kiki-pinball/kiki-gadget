@@ -67,7 +67,7 @@ std::wstring fileNameOf(const std::wstring &path);
 bool ensureDirectory(const std::wstring &path, std::wstring *error);
 bool runtimeRootIsDirectoryLink(const std::wstring &path);
 bool pathsOverlap(const std::wstring &leftPath, const std::wstring &rightPath);
-bool seedStateNamespaces(const std::wstring &sysroot,
+bool seedStateNamespaces(const std::wstring &sysroot, bool compact,
                          const std::wstring &state,
                          std::wstring *error);
 bool inspectStateDirectory(const std::wstring &base,
@@ -78,6 +78,8 @@ bool inspectStateDirectory(const std::wstring &base,
 struct SternRootInfo {
     bool usesSet = false;
     std::uint8_t elfClass = 0;
+    std::uint16_t elfMachine = 0;
+    bool compact = false;
 };
 bool sternSystemRootPresent(const std::wstring &sysroot, SternRootInfo *info = nullptr);
 // Prepares VPX saves before IC metadata is installed. Existing namespaces are
@@ -88,7 +90,8 @@ bool prepareGameState(const std::wstring &sysroot, const std::wstring &state,
 // runtime namespaces, identity and interrupted recovery remain checked.
 bool prepareGameStateForLaunch(const std::wstring &sysroot, const std::wstring &state,
                               const std::wstring &profile, std::wstring *error,
-                              std::wstring *progressNotice = nullptr);
+                              std::wstring *progressNotice = nullptr,
+                              const SternRootInfo *root = nullptr);
 // Copies the nearest older same-model version into a missing destination.
 bool carryForwardGameSave(const std::wstring &state, const std::wstring &profile,
                           std::wstring *error);

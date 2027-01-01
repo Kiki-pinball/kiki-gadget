@@ -474,18 +474,6 @@ LRESULT CALLBACK gameGalleryProcedure(HWND window, UINT message,
                             (launch::effectiveRuntimeOption(state->workbench,
                                 savedTable, option) ? MF_CHECKED : MF_UNCHECKED),
                             kMaintainSpike2Serialized, launch::runtimeOptionLabel(option));
-                        const bool direct = launch::effectiveRuntimeOption(state->workbench,
-                            savedTable, launch::RuntimeOption::Spike2DirectVideo);
-                        AppendMenuW(menu, MF_STRING | (!direct ? MF_CHECKED : MF_UNCHECKED),
-                            kMaintainVideoGstreamer, L"Video: GStreamer");
-                        AppendMenuW(menu, MF_STRING | (direct ? MF_CHECKED : MF_UNCHECKED),
-                            kMaintainVideoDirect, L"Video: Direct (FFmpeg, default)");
-                        for (UINT id : {kMaintainVideoGstreamer, kMaintainVideoDirect}) {
-                            MENUITEMINFOW radio{};
-                            radio.cbSize = sizeof(radio);
-                            radio.fMask = MIIM_FTYPE; radio.fType = MFT_RADIOCHECK;
-                            SetMenuItemInfoW(menu, id, FALSE, &radio);
-                        }
                     }
                     /* The topper choice mirrors Game startup settings so it is
                      * changeable without reopening the Topper tool. */
@@ -519,7 +507,7 @@ LRESULT CALLBACK gameGalleryProcedure(HWND window, UINT message,
                     groups::group(menu, grouped, L"Game files and setup", {kMaintainAutomaticTable, kMaintainRomVersions, kMaintainChooseRom, kMaintainMoveStorage, kMaintainExtract, kMaintainConfigureVpx, kMaintainTableType});
                     groups::group(menu, grouped, L"Topper source", {kMaintainTopperAuto, kMaintainTopperKiki, kMaintainTopperDownloaded, kMaintainTopperOff});
                     groups::move(menu, grouped, {kMaintainTableAuthoring});
-                    groups::group(menu, grouped, L"Advanced tools", {kMaintainRuntimeOptions, kMaintainDebug, kMaintainRepair, 0, kMaintainSpike2Serialized, kMaintainVideoGstreamer, kMaintainVideoDirect,
+                    groups::group(menu, grouped, L"Advanced tools", {kMaintainRuntimeOptions, kMaintainDebug, kMaintainRepair, 0, kMaintainSpike2Serialized,
                     });
                     AppendMenuW(grouped, MF_SEPARATOR, 0, nullptr);
                     groups::move(menu, grouped, {kMaintainRemove});

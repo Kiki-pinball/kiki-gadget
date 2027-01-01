@@ -88,10 +88,19 @@ bool DesktopSession::start(const LaunchSettings &launch, std::wstring &error,
         return fail(std::wstring(strings::incompatibleRuntime) + L" " + wide(reason));
 
     if (cancelled()) return fail({});
-    const auto profile = utf8(launch.profileId);
+    const auto hint = utf8(launch.profileId);
     const auto game = utf8(launch.gamePath);
     const auto root = utf8(launch.sysrootPath);
     const auto state = utf8(launch.statePath);
+    const bool set = game == root;
+    auto machine = engine::record<kiki_host_profile>();
+    auto status = launch.spike2RomSet
+        ? engine_->api().spike_resolve_rom(game.c_str(), hint.c_str(), &machine)
+        : engine_->api().find_profile(nullptr, hint.c_str(), &machine);
+    if (status || !machine.profile_id || !machine.system_id || !card::supports(machine.system_id) ||
+        !(machine.formats & (set ? KIKI_HOST_ROM_SET : KIKI_HOST_EXTRACTED)))
+        return fail(strings::needProfile);
+    const std::string profile = machine.profile_id;
     for (size_t i=0;i<api_.machineProfileCount();++i) {
         kiki_machine_profile_info_t info{};
         info.struct_size = sizeof(info);
@@ -101,12 +110,7 @@ bool DesktopSession::start(const LaunchSettings &launch, std::wstring &error,
             break;
         }
     }
-    const bool set = game == root || launch.sysrootPath == launch.gamePath + rom_set::vpmuSuffix;
-    auto machine = engine::record<kiki_host_profile>();
-    if (!profile_.profile_id_utf8 || engine_->api().find_profile(nullptr,profile.c_str(),&machine) ||
-        !machine.system_id || !card::supports(machine.system_id) ||
-        !(machine.formats & (set ? KIKI_HOST_ROM_SET : KIKI_HOST_EXTRACTED)))
-        return fail(strings::needProfile);
+    if (!profile_.profile_id_utf8) return fail(strings::needProfile);
     if (cancelled()) return fail({});
     std::error_code ec;
     std::filesystem::create_directories(state,ec);
@@ -122,7 +126,7 @@ bool DesktopSession::start(const LaunchSettings &launch, std::wstring &error,
     options.state_path = state.c_str();
     options.flags = launch.videoDecode ? KIKI_HOST_OPTION_VIDEO_DECODE : 0;
     if (cancelled()) return fail({});
-    auto status = engine_->open(options);
+    status = engine_->open(options);
     runtime_ = engine_->session();
     if (cancelled()) return fail({});
     if (!status) status = engine_->start();

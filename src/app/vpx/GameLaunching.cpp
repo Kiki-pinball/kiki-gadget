@@ -1,5 +1,4 @@
 #include "../TableActions.h"
-#include "modules/runtime/loading/MachineLibraryNames.h"
 #include "../KikiGadgetOperations.h"
 #include "../GameUpdates.h"
 #include "modules/runtime/packages/GameAccessRepair.h"
@@ -41,7 +40,7 @@ std::vector<wchar_t> launchEnvironment(const std::wstring &systemLaunch,
     }
     kiki::table_actions::environment(values, systemLaunch);
     // The editor can open other tables in this process. Select the ROM only
-    // for the matching table and profile. VPX resolves saves as usual.
+    // for the matching table. VPX resolves saves for the installed edition.
     for (const auto key : {L"KIKI_EDITION_TABLE", L"KIKI_EDITION_PROFILE", L"KIKI_EDITION_ROM"})
         values.erase(key);
     if (systemLaunch.empty() && !edition.gamePath.empty()) {
@@ -57,17 +56,6 @@ std::vector<wchar_t> launchEnvironment(const std::wstring &systemLaunch,
     }
     result.push_back(L'\0');
     return result;
-}
-
-// An older plugin can silently choose the stock ROM instead of the selected ZIP.
-bool editionPluginReady(AppState *state, const std::wstring &vpx, const LaunchSettings &edition) {
-    if (edition.gamePath.empty()) return true;
-    const auto plugin = native::machine_libraries::pluginPath(fs::path(vpx).parent_path() / L"plugins/kiki");
-    HMODULE module = LoadLibraryExW(plugin.c_str(), nullptr, DONT_RESOLVE_DLL_REFERENCES);
-    const bool ready = module && GetProcAddress(module, "KikiSelectedRomV1");
-    if (module) FreeLibrary(module);
-    if (!ready) explainTableRetry(state, L"Update the Kiki VPX plugin to use the selected ROM.");
-    return ready;
 }
 
 struct LaunchPreparationRequest {
@@ -433,7 +421,6 @@ void launchSelectedTableDirectly(AppState *state) {
         return;
     }
     const auto edition = registered ? LaunchSettings{} : selectedVpxRom(state, *table);
-    if (!editionPluginReady(state, executable, edition)) return;
     if (table->integration == TableIntegration::Kiki &&
         kiki::native::save_snapshots::supported(selectedTableProfileId(state,*table))) {
         std::wstring error;
@@ -489,7 +476,6 @@ void launchPreparedTableWithComponents(AppState *state, const kiki::native::Tabl
                          const fs::path &systemLaunch, bool toolkit) {
     const auto *table = &tableCopy;
     const auto edition = systemLaunch.empty() ? selectedVpxRom(state, *table) : LaunchSettings{};
-    if (!editionPluginReady(state, vpx, edition)) return;
     if (editorLaunch) {
         state->vpxLoading = false;
         state->vpxLoadingProgress.close(false);
@@ -837,7 +823,13 @@ void launchSelectedTable(AppState *state) {
     const bool editorLaunch = state->workbench.vpxEditorLaunch;
     if (!prepareNodeLcdBank(state, selectedTableProfileId(state, *table), tableFile, NodeLcdSetup::Table,
         [state] { launchSelectedTable(state); })) return;
-    if (!ensureRomSetForLaunch(state, selectedRomRoot(state, *table))) return;
+    if (state->extractionRunning.load()) return;
+    const auto selected = selectedRomRoot(state, *table);
+    if (_wcsicmp(std::filesystem::path(selected).extension().c_str(), L".zip") == 0) {
+        const auto &root = inspectRootForListing(state, selected);
+        if (root.kind == "rom_set" && root.runtime.platform != "spike2" &&
+            !extendedRomSetRuntimeReady(state)) return;
+    }
     /* The editor shows progress only during save preparation. Once VPX opens,
      * the author decides when to press F5; attachment waits for that process. */
     if (editorLaunch)

@@ -16,10 +16,7 @@ void showExtractionProgress(AppState *state, bool installsRomSet = false);
 void updateExtractionProgress(AppState *state,
                               const kiki::native::extract::Progress &progress);
 void closeExtractionProgress(AppState *state);
-bool romSetRuntimeReady(AppState *state, bool extended = false,
-                        kiki::native::RuntimeProbe *checked = nullptr);
-bool ensureRomSetForLaunch(AppState *state, const std::wstring &root,
-                           kiki::native::RuntimeProbe *checked = nullptr);
+bool extendedRomSetRuntimeReady(AppState *state);
 void convertLegacyLibrary(AppState *state);
 void convertNextLegacyGame(AppState *state);
 void finishRomSetConversion(AppState *state, const ExtractionWorkResult &result);

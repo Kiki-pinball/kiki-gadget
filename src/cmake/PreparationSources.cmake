@@ -75,7 +75,5 @@ set(KIKI_PREP_ROOT_INSPECTION
   "${KIKI_GADGET_SOURCE_DIR}/modules/game_library/inspection/RootRomSetInspection.cpp")
 
 set(KIKI_PREP_SET_INSTALL
-  "${KIKI_GADGET_SOURCE_DIR}/modules/game_import/extraction/VpmuSupport.cpp"
-  "${KIKI_GADGET_SOURCE_DIR}/modules/game_import/extraction/VpmuDownload.cpp"
   "${KIKI_GADGET_SOURCE_DIR}/modules/game_import/extraction/PreparedSetInstallation.cpp"
   "${KIKI_GADGET_SOURCE_DIR}/modules/game_import/extraction/RomSetInstallation.cpp")

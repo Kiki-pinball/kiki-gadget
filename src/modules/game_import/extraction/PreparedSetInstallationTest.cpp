@@ -1,12 +1,12 @@
 // Exercise the publication boundary with synthetic stored ZIPs. No game data,
-// runtime, library cache or network access is needed.
+// runtime or network access is needed.
 #include "RomSetStage.h"
-#include "../archive/rom_set/RomEdition.h"
-#include "../archive/rom_set/VpmuLibraries.h"
+#include "../archive/rom_set/RomSet.h"
 
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <algorithm>
 #include <initializer_list>
 #include <stdexcept>
 
@@ -19,27 +19,10 @@ void require(bool value, const char *reason) {
     if (!value) throw std::runtime_error(reason);
 }
 
-void writeFixture(const std::wstring &path, bool includeLibraries) {
-    std::wstring error;
-    rom_set::Writer writer;
-    require(writer.create(path, &error), "create staged set");
-    for (const auto *name : rom_set::kMutableNamespaces)
-        require(writer.addDirectory(std::string("root/") + name, 0755, 0, &error), "add namespace");
-    const auto add = [&](const std::string &name) {
-        require(writer.addFile(name, 1, 0755, 0, [](const auto &sink, std::wstring *) {
-            const std::uint8_t stub = 1;
-            return sink(&stub, 1);
-        }, &error), "add synthetic member");
-    };
-    add("game");
-    if (includeLibraries)
-        for (const auto &lib : rom_set::vpmuLibraries) add(std::string("root/usr/lib/") + lib.name);
-    require(writer.finish(&error), "finish staged set");
-}
-
 // Only the ELF header and interpreter are real structure. None of these
 // executable bytes or checksums belong to a commercial release.
-void writeGame(const std::wstring &path, bool indexed, bool missingBoot = false) {
+void writeGame(const std::wstring &path, bool indexed, bool missingBoot = false,
+               bool missingLoader = false) {
     rom_set::Writer writer;
     std::wstring error;
     require(writer.create(path, &error), "create ROM fixture");
@@ -59,32 +42,47 @@ void writeGame(const std::wstring &path, bool indexed, bool missingBoot = false)
     const char interpreter[] = "/lib/ld-linux.so.3";
     game[68] = sizeof(interpreter);
     game.append(interpreter, sizeof(interpreter));
+    // A renamed executable can provide its title without an index or a prompt.
+    game.resize(360);
+    game[32] = 128;
+    game[46] = 40;
+    game[48] = 3;
+    game[50] = 1;
+    game[168 + 16] = 248;
+    game[168 + 20] = 9;
+    game[208] = 1;
+    game[208 + 17] = 1;
+    game[208 + 20] = 96;
+    game.replace(249, 7, ".rodata");
+    game.replace(270, 18, "stranger_things_le");
     add("game", game + "modified");
     add("image.bin", "alternative artwork");
     if (indexed) {
         for (const auto *name : rom_set::kMutableNamespaces)
             require(writer.addDirectory(std::string("root/") + name, 0755, 0, &error), "add namespace");
-        std::string index(56, '\0');
-        index.replace(0, 4, "SIDX");
-        index[4] = 48;
-        index.replace(8, 11, "deadpool_le");
-        index[40] = 1;
-        index[41] = 16;
-        index[43] = 2;
-        add("root/games/spk/index/deadpool_le-1_16_0.sidx", index);
+        // A modified full set can have stale index contents. The version in
+        // the member name is enough to import it without reading any records.
+        add("root/games/spk/index/deadpool_le-1_16_0.sidx", "obsolete");
+        add("root/mnt/boot/zImage", "kernel");
+        if (!missingLoader) {
+            add("root/lib/ld-real.so", "loader");
+            require(writer.addSymlink("root/lib/ld-linux.so.3", "ld-real.so", 0777, 0, &error), "loader link");
+        }
+        add("root/usr/lib/libgstreamer-0.10.so.0", "unused");
+        add("root/data/settings", "old settings");
     } else {
         if (!missingBoot) add("boot/zImage", "kernel");
-        add("root/lib/ld-linux.so.3", "loader");
-        add("root/lib/libc.so.6", "libc");
-        add("root/usr/local/spike/VERSION.txt", "SPIKE v2.7.0");
-        for (const auto &lib : rom_set::vpmuLibraries)
-            add(std::string("root/usr/lib/") + lib.name, "library");
+        if (!missingLoader) add("root/lib/ld-linux.so.3", "loader");
     }
+    add("root/lib/libc.so.6", "libc");
     require(writer.finish(&error), "finish ROM fixture");
 }
 
 void recognition(const fs::path &folder) {
     rom_set::SetName parsed;
+    require(rom_set::spike2ProfileGame("turtles_le", "turtles_le") == "tmnt_le" &&
+            rom_set::spike2ProfileGame("custom_title", "custom_le") == "custom_le",
+            "use shared profile aliases and preserve unfamiliar installations");
     require(rom_set::recognizeSetPath(L"KKONG_103H_custom_music.ZIP", &parsed) &&
             parsed.gameDirectory == "king_kong_le" && parsed.version == "1.03.0", "new release");
     require(rom_set::recognizeSetPath(L"tmnt_159h.zip", &parsed) &&
@@ -100,87 +98,61 @@ void recognition(const fs::path &folder) {
                              "dpool_116h_music.zip", "broken.zip"}) {
         const std::string filename(name);
         const bool indexed = filename == "dpool_116h_music.zip";
-        const bool manual = filename == "My Edition.zip";
         const bool broken = filename == "broken.zip";
-        stage::TemporaryImage input{io::name(folder / name)};
+        stage::TemporaryImage input{io::name(folder / filename)};
         writeGame(input.path, indexed, broken);
         rom_set_install::Result game;
-        const bool known = stage::identifySet(input.path, &game, &error);
-        require(known == (!manual && !broken) && game.needsProfile == manual, "recognition");
+        require(stage::identifySet(input.path, &game, &error) == !broken, "recognition");
         if (broken) continue;
-        rom_set_install::AutomaticSupport support;
-        if (manual) support.selectedSet = "stle_113h";
-        require(rom_set_install::installPreparedSet(input.path, io::name(output.path), &game,
-            &error, {}, {}, L"unused", &support), "install modified set");
-        stage::TemporaryImage primary{game.setPath}, system{game.setPath + rom_set::vpmuSuffix};
-        require(io::path(game.setPath).filename() == name, "preserve edition name");
-        require(rom_set::isModifiedSet(game.setPath) == (filename != "stle_113h.zip"),
-                "VPX selects suffixed and manually identified ZIPs explicitly");
+        require(game.vpmu != indexed && !game.gameId.empty(), "identify game automatically");
+        require(rom_set_install::installPreparedSet(input.path, io::name(output.path), &game, &error),
+                "install single ZIP");
+        stage::TemporaryImage primary{game.setPath};
+        require(game.vpmu && io::path(game.setPath).filename() == filename, "edition name");
+        require(std::distance(fs::directory_iterator(output.path), fs::directory_iterator{}) == 1,
+                "only the game ZIP was published");
         rom_set_install::Result reopened;
-        require(stage::identifySet(game.setPath, &reopened, &error) && reopened.vpmu != indexed &&
+        require(stage::identifySet(game.setPath, &reopened, &error) && reopened.vpmu &&
                 reopened.gameId == (indexed ? "deadpool_le" : "stranger_things_le") &&
-                reopened.version == (indexed ? "1.16.0" : "1.13.0"), "reopen installed edition");
+                reopened.version == game.version, "reopen installed edition");
+        std::vector<rom_set::MemberInfo> files;
+        require(rom_set::listRomSet(game.setPath, &files, &error), "inspect installed set");
+        require(files.size() == 5 && std::all_of(files.begin(),files.end(),[](const auto &f) {
+            return !f.symlink && (f.name == "game" || f.name == "image.bin" ||
+                f.name == "boot/zImage" || f.name == "root/lib/ld-linux.so.3" ||
+                f.name == "root/lib/libc.so.6");
+        }), "compact members and resolved library links");
+        require(rom_set::verifyRomSet(game.setPath, &error), "valid published ZIP");
+        require(rom_set_install::installPreparedSet(input.path, io::name(folder), &reopened, &error) &&
+                reopened.setPath == input.path && reopened.vpmu != indexed, "keep installed sets in place");
     }
 }
 
-enum class Case { CancelEarly, CancelPair, CancelPlain, MissingLibraries, BlockSystem, BlockMain, Complete };
-
-void exercise(const fs::path &folder, Case scenario) {
+void publication(const fs::path &folder, bool indexed) {
     std::wstring error;
+    stage::VerificationDirectory output;
+    require(output.reserve(folder, &error), "reserve import folder");
+    stage::TemporaryImage input{io::name(folder / "dpool_116h.zip")};
     rom_set_install::Result game;
-    game.setName = "fixture";
-    game.setPath = io::name(folder / "fixture.zip");
-    game.vpmu = scenario != Case::CancelPlain;
-    stage::TemporaryImage primary{game.setPath}, system{game.setPath + rom_set::vpmuSuffix};
-    stage::TemporaryImage staged{io::name(folder / "set.kiki-verifying")};
-    writeFixture(staged.path, scenario != Case::MissingLibraries);
-    const auto projection = staged.path + rom_set::vpmuSuffix;
-    const auto exists = [](const auto &path) { return fs::exists(io::path(path)); };
-    bool reachedCommit = false, completed = false;
-    const auto progress = [&](const extract::Progress &event) {
-        if (event.percent == 98 && scenario == Case::CancelEarly) return false;
-        if (event.percent == 99) {
-            require(!reachedCommit && !exists(primary.path) && !exists(system.path),
-                    "publication began before the last cancellation check");
-            reachedCommit = true;
-            require(exists(projection) == game.vpmu, "last check must follow companion creation");
-            if (scenario == Case::CancelPair || scenario == Case::CancelPlain) return false;
-            if (scenario == Case::BlockMain || scenario == Case::BlockSystem) {
-                io::File marker;
-                require(marker.create(scenario == Case::BlockMain ? primary.path : system.path) &&
-                        marker.write("X", 1) && marker.flush(), "reserve a conflicting destination");
-            }
-        }
-        if (event.percent == 100) {
-            require(exists(primary.path) && exists(system.path), "incomplete pair at completion");
-            completed = true;
-            return false; // A late cancellation cannot undo publication.
-        }
-        return true;
-    };
-    stage::SetChecks checks;
-    checks.full = false; // Synthetic members exercise structural checks only.
-    const bool ok = stage::verifyAndPublish(staged.path, game, progress, &error, checks);
-    const bool cancel = scenario == Case::CancelEarly || scenario == Case::CancelPair ||
-                        scenario == Case::CancelPlain;
-    require(ok == (scenario == Case::Complete) && completed == ok, "wrong completion state");
-    require(reachedCommit == (scenario != Case::CancelEarly && scenario != Case::MissingLibraries),
-            "wrong cancellation boundary");
-    require(ok || !error.empty(), "missing failure reason");
-    require((error.find(L"cancel") != std::wstring::npos) == cancel, "wrong cancellation status");
-    require(!exists(projection) && !exists(projection + L".kiki-partial"), "leaked companion");
-    require(exists(staged.path) == !ok, "incorrect ownership of the staged primary");
-    require(exists(primary.path) == (ok || scenario == Case::BlockMain), "unexpected primary");
-    require(exists(system.path) == (ok || scenario == Case::BlockSystem), "unexpected system");
-    if (ok) {
-        staged.path.clear();
-        require(rom_set::verifyRomSet(primary.path, &error) && rom_set::verifyRomSet(system.path, &error),
-                "published ZIPs failed verification");
-    } else if (scenario == Case::BlockMain || scenario == Case::BlockSystem) {
-        const auto file = io::path(scenario == Case::BlockMain ? primary.path : system.path);
-        require(fs::file_size(file) == 1 && std::ifstream(file, std::ios::binary).get() == 'X',
-                "replaced an existing destination");
+    {
+        stage::TemporaryImage incomplete{io::name(folder / "dpool_116h_custom.zip")};
+        writeGame(incomplete.path, indexed, false, true);
+        require(!rom_set_install::installPreparedSet(incomplete.path, io::name(output.path), &game, &error) &&
+                fs::is_empty(output.path), "published a set without its loader");
     }
+    writeGame(input.path, indexed);
+    require(!rom_set_install::installPreparedSet(input.path, io::name(output.path), &game, &error,
+                [](const auto &event) { return event.percent == 0; }) && fs::is_empty(output.path),
+            "cancelled publication left files behind");
+    stage::TemporaryImage primary{io::name(output.path / "dpool_116h.zip")};
+    {
+        io::File marker;
+        require(marker.create(primary.path) && marker.write("X", 1) && marker.flush(), "occupy destination");
+    }
+    require(!rom_set_install::installPreparedSet(input.path, io::name(output.path), &game, &error) &&
+            fs::file_size(io::path(primary.path)) == 1 &&
+            std::ifstream(io::path(primary.path), std::ios::binary).get() == 'X',
+            "existing destination modified");
 }
 }  // namespace
 
@@ -190,11 +162,9 @@ int main() {
         std::wstring error;
         require(folder.reserve(fs::temp_directory_path(), &error, L".kiki-publish-test"), "reserve fixture folder");
         recognition(folder.path);
-        for (auto scenario : {Case::CancelEarly, Case::CancelPair, Case::CancelPlain, Case::MissingLibraries,
-                              Case::BlockSystem, Case::BlockMain, Case::Complete}) {
-            exercise(folder.path, scenario);
-            require(fs::is_empty(folder.path), "retry would inherit staging debris");
-        }
+        publication(folder.path, true);
+        publication(folder.path, false);
+        require(fs::is_empty(folder.path), "retry would inherit staging debris");
         return 0;
     } catch (const std::exception &error) {
         std::fprintf(stderr, "FAIL: %s\n", error.what());

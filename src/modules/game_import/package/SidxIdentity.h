@@ -47,6 +47,10 @@ bool dottedVersionsMatch(std::string_view left, std::string_view right);
 bool selectGameIndex(const std::vector<std::string> &names, std::string *selected,
                      std::string *reason);
 
+// SPIKE 2 can use the game and version in a directory entry without
+// opening the package index or reading the file records.
+SidxIdentity versionedIndexHint(std::string_view fileName, std::string *gameDirectory);
+
 SidxIdentity resolveSidxIdentity(std::string_view fileName,
                                  const SidxHeader &header, std::string *reason = nullptr);
 

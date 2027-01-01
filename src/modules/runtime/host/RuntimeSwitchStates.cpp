@@ -118,10 +118,6 @@ bool RuntimeHost::switchStates(std::vector<RuntimeSwitchState> *states,
         if (!sample && error) *error = L"System inventory is not available yet.";
         return sample && sample->switchesAvailable;
     }
-    if (running() && profileId_.empty()) {
-        if (error) *error = L"Profile-free discovery is running. Its switch inventory is not yet exposed to the Switch Matrix; no registered profile is substituted.";
-        return false;
-    }
     if (!running() || profileId_.empty() || !api_.machineProfileGetSwitch ||
         !api_.getSwitchDiagnosticsId) {
         if (error) *error = L"The running profile's switch inventory is unavailable.";

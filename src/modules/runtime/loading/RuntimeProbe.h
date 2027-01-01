@@ -8,7 +8,6 @@ struct RuntimeProbe {
     bool ready = false;
     std::wstring path;
     std::wstring detail;
-    bool spike2RomSets = false;
     bool extendedRomSets = false;
     bool deepValidated = false;
 

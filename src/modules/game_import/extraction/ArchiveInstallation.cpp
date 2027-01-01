@@ -48,12 +48,12 @@ bool archiveSource(const std::wstring &path, Result *identity, std::wstring *err
 
 bool installFromArchive(const std::wstring &source, const std::wstring &imagesDirectory, Result *result,
                         std::wstring *error, const extract::ProgressCallback &progress,
-                        const MemberTransfer *member, const std::wstring &librarySource) {
+                        const MemberTransfer *member) {
     if (error) error->clear();
     if (result) *result = {};
     const bool legacy = rom_bundle::isPackagePath(source);
     if (!legacy && !member)
-        return installPreparedSet(source, imagesDirectory, result, error, progress, {}, librarySource);
+        return installPreparedSet(source, imagesDirectory, result, error, progress);
     return fail(error, unsupportedArchive);
 }
 }  // namespace kiki::native::rom_set_install

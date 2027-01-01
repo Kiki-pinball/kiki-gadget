@@ -218,9 +218,10 @@ enum class TableStorage { Images, States };
 std::wstring resolvedTableStoragePath(const std::wstring &tableFile,
                                       const std::wstring &fallbackProfileId,
                                       TableStorage storage,
-                                      const std::vector<rom_launch::RuntimeProfileCatalogEntry> &profiles = {}) {
+                                      const std::vector<rom_launch::RuntimeProfileCatalogEntry> &profiles = {},
+                                      bool selectedRom = false) {
     if (tableFile.empty()) return {};
-    const std::wstring profileId = resolvedTableProfileId(
+    const std::wstring profileId = selectedRom ? fallbackProfileId : resolvedTableProfileId(
         tableFile, fallbackProfileId);
     const size_t slash = profileId.find(L'/');
     if (slash == std::wstring::npos || slash == 0 ||
@@ -261,6 +262,8 @@ std::wstring resolvedTableStoragePath(const std::wstring &tableFile,
         storageRoot = kikiDirectory / (images ? L"images" : L"states");
     }
 
+    if (images && _wcsicmp(storageRoot.extension().c_str(), L".zip") == 0)
+        return storageRoot.lexically_normal().wstring();
     std::wstring installation = profileId.substr(0, slash);
     std::transform(installation.begin(), installation.end(),
                    installation.begin(), [](wchar_t character) {
@@ -275,8 +278,8 @@ std::wstring resolvedTableStoragePath(const std::wstring &tableFile,
 }  // namespace
 
 std::wstring resolvedTableStatePath(const std::wstring &tableFile,
-                                    const std::wstring &fallbackProfileId) {
-    return resolvedTableStoragePath(tableFile, fallbackProfileId, TableStorage::States);
+                                    const std::wstring &fallbackProfileId, bool selectedRom) {
+    return resolvedTableStoragePath(tableFile, fallbackProfileId, TableStorage::States, {}, selectedRom);
 }
 
 std::wstring resolvedTableImagePath(const std::wstring &tableFile,

@@ -4,10 +4,8 @@
 #include "Widgets.h"
 
 #include "modules/game_library/stern/SternReleaseCatalog.h"
-#include "modules/game_library/inspection/RootInspectionDetail.h"
 #include "platform/ImportFile.h"
 #include "modules/game_import/archive/rom_set/RomSet.h"
-#include "modules/game_import/extraction/RomSetInstallation.h"
 
 #include <FL/Fl.H>
 #include <FL/Fl_Hold_Browser.H>
@@ -17,11 +15,6 @@
 
 namespace kiki::lite::ui {
 using namespace native;
-
-static bool isVpmu(const std::filesystem::path &source) {
-    return io::equalCase(io::name(source.extension()), L".zip") &&
-           inspect::detail::inspectRomSetRoot(io::name(source), inspect::InspectionDepth::Identity).vpmu;
-}
 
 void Wizard::sources() {
     text(left,78,content,38,strings::addGame,28,ink,true);
@@ -50,6 +43,9 @@ void Wizard::sources() {
         if (file.empty()) return;
         request_ = {};
         request_.file = file;
+        if (io::equalCase(io::name(file.extension()), L".zip") &&
+            rom_set::inspectRomSet(io::name(file), nullptr, nullptr))
+            request_.source = Source::RomSet;
         go(Page::Review);
     },Style::SourceCard);
     back(Page::Home);
@@ -62,13 +58,6 @@ void Wizard::chooseGame(GameSource kind) {
     const auto source = setupPicker_(*this,folder ? SetupDialog{title,true}
         : SetupDialog{strings::chooseRomZip,false,strings::romZipFilter,"*.zip"});
     if (source.empty()) return;
-    if (!folder && isVpmu(source) &&
-        rom_set::systemPath(io::name(source)) == io::name(source)) {
-        request_ = {};
-        request_.file = source;
-        go(Page::Review);
-        return;
-    }
     start(strings::checkingGame,Page::Versions,[this,source,kind](Task &task,std::wstring &why) {
         candidates_ = findGames(source,task);
         if (kind == GameSource::TableFolder) {
@@ -190,8 +179,7 @@ void Wizard::catalog() {
 void Wizard::review() {
     const bool download = request_.source == Source::Download;
     const bool secure = card::hasReader && download && request_.download->secure;
-    const bool vpmu = !download && isVpmu(request_.file);
-    title(strings::reviewTitle,vpmu ? strings::vpmuReview : strings::reviewIntro);
+    title(strings::reviewTitle, strings::reviewIntro);
     panel(left,body,content,72);
     std::string source, detail;
     if (download) {
@@ -199,7 +187,7 @@ void Wizard::review() {
         source = utf8(game_download::folderDisplayName(image) + strings::editionSeparator + image.version);
         detail = utf8(game_download::gigabytesText(image.bytes) + strings::downloadSize +
                       image.sizeLabel + strings::cardSize);
-        if (image.profileId.empty()) detail += strings::unconfirmed;
+        if (image.platform != L"spike2" && image.profileId.empty()) detail += strings::unconfirmed;
     } else {
         source = showPath(request_.file.filename());
         detail = showPath(request_.file.parent_path());
@@ -214,22 +202,7 @@ void Wizard::review() {
         static_cast<Wizard *>(data)->request_.name = wide(static_cast<Fl_Input *>(w)->value());
     },this);
     text(left,304,content,21,strings::tableNameHint,13,muted);
-    if (vpmu) {
-        request_.libraryCandidates.clear();
-        for (const auto &game : games_) request_.libraryCandidates.push_back(io::name(game.rom));
-        const auto &libraries = request_.librarySource;
-        const auto label = libraries.empty() ? strings::vpmuNeedFiles : showPath(libraries.filename());
-        text(left,339,content-170,23,strings::vpmuLibraries,14,ink,true);
-        text(left,364,content-170,21,label,13,muted)->copy_tooltip(showPath(libraries).c_str());
-        button(right-145,343,145,strings::vpmuChoose,[this] {
-            const auto file = choose(strings::vpmuLibraries,false,"Kiki ROM ZIP\t*.{zip,ZIP}");
-            if (file.empty()) return;
-            const auto path = rom_set_install::vpmuLibrarySource(io::name(file));
-            if (path.empty()) { fail(strings::noVpmuLibraries); return; }
-            request_.librarySource = io::path(path);
-            go(Page::Review);
-        },Style::Plain,Symbol::Folder);
-    } else if constexpr (card::hasReader) {
+    if (card::hasReader && request_.source != Source::RomSet) {
         const auto label = secure ? strings::keyRequired : strings::keyOptional;
         text(left,339,content-170,23,label,14,ink,true);
         const auto key = request_.key.empty() ? strings::noFile : showPath(request_.key.filename());
@@ -262,7 +235,7 @@ void Wizard::success() {
     std::string message;
     if (!gameSaved_) message = strings::gameSaveWarning;
     else if (romPlugins(host_).empty()) message = strings::supportMissing;
-    if (gameSaved_ && !table_.catalogProfile) message += strings::unknownProfile;
+    if (gameSaved_ && table_.platform != "spike2" && !table_.catalogProfile) message += strings::unknownProfile;
     if (message.empty())
         notice(316,strings::exampleHint);
     else

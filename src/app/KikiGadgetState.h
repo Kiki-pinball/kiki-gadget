@@ -91,7 +91,6 @@ struct VpxSetupResult {
 
 struct PendingCard;
 struct ExtractionWorkResult {
-    bool supportUnavailable = false;
     std::shared_ptr<PendingCard> pendingCard;
     bool systemGame = false;
     bool conversion = false;
@@ -104,7 +103,7 @@ struct ExtractionWorkResult {
 
 struct TableScriptResult {
     std::wstring table, romRoot, profile, error, tableDirectory;
-    bool romSupported = false;
+    bool romSupported = false, spike2RomSet = false;
     std::wstring scriptProfile, scriptPath;
 };
 

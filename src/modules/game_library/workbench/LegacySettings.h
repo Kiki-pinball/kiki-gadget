@@ -71,7 +71,7 @@ inline const wchar_t *legacyOptionName(std::wstring_view canonical) {
 
 // Keys removed from the launch copy of the user's runtime options.
 inline std::vector<std::wstring_view> launchStrippedOptions() {
-    std::vector<std::wstring_view> names{L"KIKI_WINDOWS_TIMER_POLICY"};
+    std::vector<std::wstring_view> names{L"KIKI_WINDOWS_TIMER_POLICY", L"KIKI_SPIKE2_VIDEO"};
     for (const wchar_t *name : kEditionStripped)
         if (name) names.push_back(name);
     return names;

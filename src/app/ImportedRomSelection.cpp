@@ -113,9 +113,21 @@ void offerImportedRomVersion(AppState *state, const std::wstring &requestedDirec
     }
     LaunchSettings launch;
     if (!settingsFromRoot(root, *table, state->paths, &launch,
-                          *kiki::native::runtimeMachineProfiles(state->probe.path))) return;
+                          state->probe.path)) return;
     std::wstring tableFile = selectedTableFile(state, *table);
     if (tableFile.empty() && table->tableFiles.size() == 1) tableFile = table->tableFiles.front();
+    if (launch.spike2RomSet) {
+        // VPX receives the selected ZIP. No script rewrite or runtime catalog
+        // probe is needed to offer an installed version to the player.
+        TableScriptResult result;
+        result.tableDirectory = tableDirectory;
+        result.table = tableFile;
+        result.profile = launch.profileId;
+        result.romRoot = root.path;
+        result.romSupported = result.spike2RomSet = true;
+        finishImportedRomSelection(state, result);
+        return;
+    }
     const auto paths = state->paths;
     const auto runtime = state->probe.path;
     const auto profile = launch.profileId;
@@ -171,10 +183,10 @@ void finishImportedRomSelection(AppState *state, const TableScriptResult &result
     const auto current = selectedRomRoot(state, *table);
     const auto content = kiki::native::library_onboarding::romSelectionSummary({
         result.profile, result.romRoot, current, result.table,
-        result.scriptProfile, result.scriptPath});
+        result.scriptProfile, result.scriptPath, result.spike2RomSet});
     const int action = kiki::native::choice::show(state->window, L"ROM version installed",
         L"Use this ROM version now?", content,
-        {{kUseRom, L"Use this ROM", L"Select " + result.profile + L" for Run ROM"},
+        {{kUseRom, L"Use this ROM", L"Select " + result.profile},
          {kKeep, L"Keep current version", L"Leave this ROM installed for later"}}, kUseRom, dialogTheme(state));
     if (action != kUseRom || selectionBusy(state)) return;
     // The choice dialog can dispatch a library refresh. Never use the old row.
@@ -185,7 +197,7 @@ void finishImportedRomSelection(AppState *state, const TableScriptResult &result
         !samePath(selectedRomRoot(state, *table), current)) return;
     if (!saveRomSelection(state, *table, result.romRoot,
             L"The ROM is installed, but its selection could not be saved.")) return;
-    appendStatus(state, L"Selected " + result.profile + L" for Run ROM. Table scripts were left unchanged.");
+    appendStatus(state, L"Selected " + result.profile + L". Table scripts were left unchanged.");
     refreshSimpleSelection(state);
     synchronizeSelectedGameState(state, GameStateUse::Prepare);
 }

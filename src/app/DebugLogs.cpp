@@ -87,7 +87,7 @@ std::wstring vpxRunLogDirectory(AppState *state,
     const auto romRoot = selectedRomRoot(state, table);
     if (romRoot.empty() || !settingsFromRoot(inspectRootForListing(state, romRoot),
                                             table, state->paths, &launch,
-                                            *kiki::native::runtimeMachineProfiles(state->probe.path)))
+                                            state->probe.path))
         return root;
     return kiki::native::log_locations::vpxSessionDirectory(root, launch.profileId);
 }
@@ -100,7 +100,7 @@ std::wstring localRunsRootForTable(AppState *state,
     if (rootPath.empty()) return {};
     LaunchSettings launch;
     if (!settingsFromRoot(inspectRootForListing(state, rootPath), table,
-                          state->paths, &launch, *kiki::native::runtimeMachineProfiles(state->probe.path)))
+                          state->paths, &launch, state->probe.path))
         return {};
     const std::wstring vpxState = selectedVpxStatePath(state, table);
     if (!vpxState.empty()) launch.statePath = vpxState;

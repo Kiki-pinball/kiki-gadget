@@ -54,6 +54,28 @@ bool openVolume(ext::Volume *volume, const std::wstring &image,
 // package index under spk/index and the game executable's platform.
 bool identify(const ext::Volume &game, const std::string &gameDirectory,
               Result *result, std::wstring *error) {
+    std::vector<ext::ListEntry> folder;
+    if (!game.list("/" + gameDirectory, false, &folder, error)) return false;
+    const auto executable = std::find_if(
+        folder.begin(), folder.end(), [](const ext::ListEntry &entry) {
+            return entry.name == "game" && entry.kind == 'f';
+        });
+    if (executable == folder.end()) {
+        setError(error, L"The card's game folder has no game executable.");
+        return false;
+    }
+    std::vector<std::uint8_t> head;
+    package::ElfIdentity elf;
+    if (!game.readHead(*executable, kElfHeadBytes, &head, error) ||
+        !package::inspectElfHead(head, executable->size, &elf, error))
+        return false;
+    result->platform = elf.platform;
+    if (!card::supports(elf.platform)) {
+        setError(error, L"This game cannot be installed as a ROM set. Detected platform: " +
+                            wide(elf.platform) + L".");
+        return false;
+    }
+
     std::vector<ext::ListEntry> index;
     if (!game.list("/spk/index", false, &index, error)) return false;
     std::vector<std::string> names;
@@ -63,6 +85,15 @@ bool identify(const ext::Volume &game, const std::string &gameDirectory,
     if (!package::selectGameIndex(names, &name, &reason)) {
         setError(error, wide(reason));
         return false;
+    }
+    if (elf.platform == "spike2") {
+        std::string directory;
+        const auto hint = package::versionedIndexHint(name, &directory);
+        if (hint.valid && directory == gameDirectory) {
+            result->gameId = hint.gameId;
+            result->version = hint.version;
+            return true;
+        }
     }
     const auto sidx = std::find_if(index.begin(), index.end(),
         [&](const auto &entry) { return entry.name == name; });
@@ -88,28 +119,6 @@ bool identify(const ext::Volume &game, const std::string &gameDirectory,
     }
     result->gameId = identity.gameId;
     result->version = identity.version;
-
-    std::vector<ext::ListEntry> folder;
-    if (!game.list("/" + gameDirectory, false, &folder, error)) return false;
-    const auto executable = std::find_if(
-        folder.begin(), folder.end(), [](const ext::ListEntry &entry) {
-            return entry.name == "game" && entry.kind == 'f';
-        });
-    if (executable == folder.end()) {
-        setError(error, L"The card's game folder has no game executable.");
-        return false;
-    }
-    std::vector<std::uint8_t> head;
-    package::ElfIdentity elf;
-    if (!game.readHead(*executable, kElfHeadBytes, &head, error) ||
-        !package::inspectElfHead(head, executable->size, &elf, error))
-        return false;
-    result->platform = elf.platform;
-    if (!card::supports(elf.platform)) {
-        setError(error, L"This game cannot be installed as a ROM set. Detected platform: " +
-                            wide(elf.platform) + L".");
-        return false;
-    }
     return true;
 }
 
@@ -136,6 +145,40 @@ std::string normalized(const std::string &name, const std::string &top) {
     std::string result = parts.empty() ? top : std::string();
     for (const std::string &part : parts) result += (result.empty() ? "" : "/") + part;
     return result;
+}
+
+// Read each referenced system directory once. The VPMU names are the
+// loader's sonames, while ext stores most of them as relative links.
+bool planSystemFiles(const ext::Volume &root, std::vector<Planned> *below,
+                     std::wstring *error) {
+    std::map<std::string, std::vector<ext::ListEntry>> folders;
+    for (const auto *name : rom_set::kSpike2RootFiles) {
+        std::string current = name;
+        for (unsigned hop = 0; hop < 16 && current.size() > 5; ++hop) {
+            const auto path = current.substr(4); // remove "root"
+            const auto folder = parentOf(path);
+            auto [it, added] = folders.try_emplace(folder);
+            if (added && !root.list(folder, false, &it->second, error)) return false;
+            const auto &entries = it->second;
+            const auto file = std::find_if(entries.begin(), entries.end(),
+                [&](const auto &entry) { return entry.path == path; });
+            if (file == entries.end()) break;
+            if (file->kind == 'f') {
+                below->push_back({name, &root, *file, {}});
+                break;
+            }
+            if (file->kind != 'l' || file->linkTarget.empty()) break;
+            const auto &link = file->linkTarget;
+            current = normalized(link.front() == '/' ? "root" + link
+                                                      : parentOf(current) + "/" + link, "root");
+        }
+        if (std::string_view(name) == rom_set::kSpike2Loader && (below->empty() ||
+            below->back().name != name || !below->back().entry.size)) {
+            setError(error, L"The card has no SPIKE 2 loader.");
+            return false;
+        }
+    }
+    return true;
 }
 
 // Kiki overlays the state namespaces with the game's writable state, so they
@@ -312,9 +355,7 @@ bool installFromImage(const std::wstring &image,
                         wide(expected->gameDirectory) + L" " + wide(expected->version) + L".");
         return false;
     }
-    // The game folder at the top level; under root/ the root partition, the
-    // rest of the game partition at games/ and the boot partition at
-    // mnt/boot/, where an extracted Kiki root has them.
+    installed.vpmu = installed.platform == "spike2";
     const std::string rootName = rom_set::kRootDirectory;
     const std::string folder = "/" + installed.gameDirectory;
     std::vector<Planned> top, below;
@@ -322,13 +363,17 @@ bool installFromImage(const std::wstring &image,
     if (!game.list(folder, true, &entries, error)) return false;
     for (const ext::ListEntry &entry : entries)
         top.push_back({entry.path.substr(folder.size() + 1), &game, entry, {}});
-    if (!game.list("/", true, &entries, error)) return false;
-    for (const ext::ListEntry &entry : entries)
-        if (entry.path != folder && entry.path.rfind(folder + "/", 0) != 0)
-            below.push_back({rootName + "/games" + entry.path, &game, entry, {}});
-    if (!root.list("/", true, &entries, error)) return false;
-    for (const ext::ListEntry &entry : entries)
-        below.push_back({rootName + entry.path, &root, entry, {}});
+    if (installed.vpmu) {
+        if (!planSystemFiles(root, &below, error)) return false;
+    } else {
+        if (!game.list("/", true, &entries, error)) return false;
+        for (const ext::ListEntry &entry : entries)
+            if (entry.path != folder && entry.path.rfind(folder + "/", 0) != 0)
+                below.push_back({rootName + "/games" + entry.path, &game, entry, {}});
+        if (!root.list("/", true, &entries, error)) return false;
+        for (const ext::ListEntry &entry : entries)
+            below.push_back({rootName + entry.path, &root, entry, {}});
+    }
     std::vector<Planned> kernel;
     if (partitions.boot) {
         std::vector<fat::RootEntry> files;
@@ -345,14 +390,18 @@ bool installFromImage(const std::wstring &image,
             boot.entry.size = file.size;
             boot.entry.mode = kBootFileMode;
             boot.bootFile = file.name;
-            below.push_back(boot);
+            if (!installed.vpmu) below.push_back(boot);
             if (io::equalCase(file.name, L"zImage")) {
                 boot.name = std::string(rom_set::kBootDirectory) + "/zImage";
                 kernel.push_back(boot);
             }
         }
     }
-    materializeNamespaceLinks(&below, rootName);
+    if (installed.vpmu && (kernel.empty() || !kernel.front().entry.size)) {
+        setError(error, L"The card has no boot/zImage.");
+        return false;
+    }
+    if (!installed.vpmu) materializeNamespaceLinks(&below, rootName);
     // Directories the runtime and state seeding expect, as extraction makes
     // them, then any ancestor a listed member lacks.
     std::set<std::string> directories;
@@ -367,7 +416,7 @@ bool installFromImage(const std::wstring &image,
         made.entry.mode = mode;
         list->push_back(made);
     };
-    for (const char *name : rom_set::kMutableNamespaces) {
+    if (!installed.vpmu) for (const char *name : rom_set::kMutableNamespaces) {
         const std::string path = rootName + "/" + name;
         ensure(&below, path, path.size() >= 3 && path.compare(path.size() - 3, 3, "tmp") == 0
                                  ? kScratchDirectoryMode : kDirectoryMode);
@@ -400,9 +449,10 @@ bool installFromImage(const std::wstring &image,
     };
 
     VerificationDirectory verification;
-    if (!verification.reserve(io::path(imagesDirectory), error)) return false;
+    if (!installed.vpmu && !verification.reserve(io::path(imagesDirectory), error)) return false;
     rom_set::Writer writer;
-    const std::wstring verifying = io::name(verification.path / "set.kiki-verifying");
+    const std::wstring verifying = installed.vpmu ? installed.setPath
+        : io::name(verification.path / "set.kiki-verifying");
     if (!writer.create(verifying, error)) return false;
     for (const auto *list : {&top, &below, &kernel}) {
         for (const Planned &item : *list) {
@@ -441,6 +491,11 @@ bool installFromImage(const std::wstring &image,
         }
     }
     if (!writer.finish(error)) return false;
+    if (installed.vpmu) {
+        if (progress) progress({100, L"ROM set complete", wide(installed.setName)});
+        if (result) *result = std::move(installed);
+        return true;
+    }
     TemporaryImage staged;
     staged.path = verifying;
 

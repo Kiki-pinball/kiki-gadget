@@ -45,10 +45,11 @@ std::vector<std::wstring> installedRomChoices(const std::vector<std::wstring> &d
 
 struct RomSelectionReview {
     std::wstring profile, root, currentRoot, table, scriptProfile, scriptPath;
+    bool spike2RomSet = false;
 };
 std::wstring romSelectionSummary(const RomSelectionReview &review);
 
-// Plan a safe path under images. A verified ROM set supplies its own filename.
+// Plan a safe path under images. A ROM set supplies its own filename.
 std::wstring newTableImportDestination(const std::wstring &tablesRoot,
                                        const std::wstring &tableFolderName,
                                        const std::wstring &landingLeaf);

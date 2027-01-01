@@ -52,14 +52,13 @@ kiki::native::achievements::ContextWork captureLibraryContext(
             context.selectedPlayer, identities, context.activePlayer);
         }
         std::vector<kiki::native::achievements::GameProgressSource> games;
-        const auto profiles = kiki::native::runtimeMachineProfiles(sources.empty() ? std::wstring() : runtime);
         for (const auto &source : sources) {
             if (cancel.load()) return context;
             const auto file = kiki::native::regularFile(source.file) ? source.file : std::wstring();
             auto profile = kiki::native::managed_vpx::resolvedTableProfileId(file, source.table.profileId);
             LaunchSettings rootSettings;
             if ((profile.empty() || file.empty()) && !source.root.path.empty()) {
-                if (settingsFromRoot(source.root, source.table, paths, &rootSettings, *profiles) && profile.empty())
+                if (settingsFromRoot(source.root, source.table, paths, &rootSettings, runtime) && profile.empty())
                     profile = rootSettings.profileId;
             }
             if (!source.artwork.empty() && !profile.empty())

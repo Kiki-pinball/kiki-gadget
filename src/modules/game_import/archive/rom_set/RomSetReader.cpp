@@ -4,7 +4,6 @@
 #endif
 
 #include "RomSet.h"
-#include "VpmuLibraries.h"
 
 #include "../zip/ZipDetail.h"
 
@@ -13,9 +12,10 @@
 #include <cstdio>
 #include <filesystem>
 #include <map>
-#include <set>
 #include <string_view>
 #include <system_error>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace kiki::native::rom_set {
@@ -128,15 +128,18 @@ bool dataOffset(const zip::detail::Reader &reader, const zip::detail::Member &me
     return true;
 }
 
+// Both keys and values borrow from the completed central directory.
+using MemberMap = std::unordered_map<std::string_view, const zip::detail::Member *>;
+
 bool storedMembers(const zip::detail::Reader &reader, std::vector<zip::detail::Member> *members,
-                   std::wstring *error) {
+                   std::wstring *error, MemberMap *index = nullptr) {
     if (!zip::detail::readMembers(reader, members, error)) return false;
-    std::map<std::string, bool> names;
+    MemberMap names;
+    names.reserve(members->size());
     for (const auto &member : *members) {
-        std::string name = member.name;
-        const bool directory = !name.empty() && name.back() == '/';
-        if (directory) name.pop_back();
-        if (!validMemberName(member.name) || !names.emplace(name, directory).second) {
+        std::string_view name = member.name;
+        if (!name.empty() && name.back() == '/') name.remove_suffix(1);
+        if (!validMemberName(member.name) || !names.emplace(name, &member).second) {
             setError(error, L"The ROM set contains an unsafe or duplicate member name.");
             return false;
         }
@@ -150,32 +153,22 @@ bool storedMembers(const zip::detail::Reader &reader, std::vector<zip::detail::M
             return false;
         }
     }
-    for (const auto &[name, directory] : names) {
+    for (const auto &entry : names) {
+        const auto name = entry.first;
         for (auto slash = name.find('/'); slash != std::string::npos; slash = name.find('/', slash + 1)) {
             const auto parent = names.find(name.substr(0, slash));
-            if (parent != names.end() && !parent->second) {
+            if (parent != names.end() && parent->second->name.back() != '/') {
                 setError(error, L"The ROM set contains a member below a file or link.");
                 return false;
             }
         }
     }
+    if (index) *index = std::move(names);
     return true;
 }
 
 // Resolve at most 16 links, including directory components such as
 // /lib -> usr/lib. Never resolve these paths on the host filesystem.
-using MemberMap = std::map<std::string, const zip::detail::Member *>;
-
-MemberMap indexMembers(const std::vector<zip::detail::Member> &members) {
-    MemberMap byName;
-    for (const auto &member : members) {
-        std::string name = member.name;
-        if (!name.empty() && name.back() == '/') name.pop_back();
-        byName.emplace(std::move(name), &member);
-    }
-    return byName;
-}
-
 const zip::detail::Member *resolveRootPath(const zip::detail::Reader &reader, const MemberMap &byName,
                                            const std::string &name, std::wstring *error) {
     if (name.rfind("root/", 0) != 0 || !validMemberName(name)) {
@@ -263,15 +256,29 @@ bool inspectRomSet(const std::wstring &path, SetInspection *inspection, std::wst
     std::vector<zip::detail::Member> members;
     if (!reader.open(path, error) || !storedMembers(reader, &members, error)) return false;
     const zip::detail::Member *game = nullptr;
-    std::size_t namespaces = 0;
-    for (const char *name : kMutableNamespaces) {
-        const std::string prefix = std::string(kRootDirectory) + "/" + name + "/";
-        if (std::any_of(members.begin(), members.end(),
-                        [&](const auto &member) { return member.name.rfind(prefix, 0) == 0; }))
-            ++namespaces;
-    }
-    for (const auto &member : members)
+    std::array<bool, std::size(kMutableNamespaces)> namespaces{};
+    if (inspection) *inspection = {};
+    for (const auto &member : members) {
         if (member.name == "game") game = &member;
+        if (!inspection || isSymlink(member)) continue;
+        if (member.name.rfind("root/", 0) == 0) {
+            const auto relative = std::string_view(member.name).substr(5);
+            for (std::size_t i = 0; i < namespaces.size(); ++i) {
+                const std::string_view dir = kMutableNamespaces[i];
+                if (!namespaces[i] && relative.size() > dir.size() && relative[dir.size()] == '/' &&
+                    relative.compare(0, dir.size(), dir) == 0) namespaces[i] = true;
+            }
+        }
+        if (member.name == "boot/zImage" && member.uncompressed) inspection->kernel = true;
+        if (member.name == kSpike2Loader && member.uncompressed) inspection->loader = true;
+        constexpr std::string_view prefix = "root/games/spk/index/";
+        if (member.name.rfind(prefix, 0) == 0) {
+            const auto leaf = member.name.substr(prefix.size());
+            if (leaf.size() > 5 && leaf.find('/') == std::string::npos &&
+                io::equalCase(wide(leaf.substr(leaf.size() - 5)), L".sidx"))
+                inspection->indexes.push_back(leaf);
+        }
+    }
     if (!game) {
         setError(error, L"The ZIP holds no game executable at its top level, so it is not a ROM set.");
         return false;
@@ -282,17 +289,17 @@ bool inspectRomSet(const std::wstring &path, SetInspection *inspection, std::wst
         std::array<std::uint8_t, 20> elf{};
         if (game->uncompressed >= elf.size() &&
             reader.read(gameOffset, elf.data(), elf.size(), error) &&
-            (game->uncompressed != elf.size() ||
-                (updateCrc(0xffffffffU, elf.data(), elf.size()) ^ 0xffffffffU) == game->crc) &&
             elf[0] == 0x7f && elf[1] == 'E' && elf[2] == 'L' && elf[3] == 'F' &&
-            (elf[4] == 1 || elf[4] == 2))
+            (elf[4] == 1 || elf[4] == 2) && elf[5] == 1) {
             *gameElfClass = elf[4];
+            if (inspection) inspection->elfMachine = elf[18] | (unsigned(elf[19]) << 8);
+        }
     }
     if (inspection) {
         inspection->members = members.size();
         inspection->gameOffset = gameOffset;
         inspection->gameBytes = game->uncompressed;
-        inspection->selfContained = namespaces == std::size(kMutableNamespaces);
+        inspection->selfContained = std::find(namespaces.begin(), namespaces.end(), false) == namespaces.end();
     }
     return true;
 }
@@ -377,34 +384,6 @@ bool memberSourceSha256(const std::wstring &path, std::string *hex, std::wstring
     return hash.open() && add(0, receipt.localOffset) && add(directory, receipt.centralOffset) &&
            add(footer, end) && hash.finish(hex);
 }
-
-bool romSetGameSha256(const std::wstring &path, std::string *hex, std::wstring *error) {
-    SetInspection inspection;
-    if (!hex || !inspectRomSet(path, &inspection, error)) return false;
-    zip::detail::Reader reader;
-    Sha256 hash;
-    if (!reader.open(path, error)) return false;
-    if (!hash.open()) {
-        setError(error, L"Windows could not initialize SHA-256.");
-        return false;
-    }
-    std::vector<std::uint8_t> chunk(1024 * 1024);
-    for (std::uint64_t done = 0; done < inspection.gameBytes;) {
-        const std::size_t bytes = static_cast<std::size_t>(
-            std::min<std::uint64_t>(chunk.size(), inspection.gameBytes - done));
-        if (!reader.read(inspection.gameOffset + done, chunk.data(), bytes, error)) return false;
-        if (!hash.add(chunk.data(), bytes)) {
-            setError(error, L"Windows could not hash the game executable.");
-            return false;
-        }
-        done += bytes;
-    }
-    if (!hash.finish(hex)) {
-        setError(error, L"Windows could not finish the game hash.");
-        return false;
-    }
-    return true;
-}
 #endif
 
 bool verifyRomSet(const std::wstring &path, std::wstring *error,
@@ -448,30 +427,76 @@ bool listRomSet(const std::wstring &path, std::vector<MemberInfo> *members, std:
     return true;
 }
 
-std::wstring systemPath(const std::wstring &image) {
-    const auto system = image + vpmuSuffix;
-    std::error_code ec;
-    if (!std::filesystem::is_regular_file(std::filesystem::symlink_status(io::path(system), ec))) return image;
-    SetInspection source, projection;
-    if (!inspectRomSet(image, &source, nullptr) || source.selfContained ||
-        !inspectRomSet(system, &projection, nullptr) || !projection.selfContained) return image;
-    std::vector<MemberInfo> original, projected;
-    if (!listRomSet(image, &original, nullptr) || !listRomSet(system, &projected, nullptr)) return image;
-    for (const auto &lib : vpmuLibraries) {
-        const auto path = std::string("root/usr/lib/") + lib.name;
-        if (std::none_of(projected.begin(), projected.end(), [&](const auto &item) {
-                return item.name == path && item.bytes && !item.symlink;
-            })) return image;
+bool writeCompactSet(const std::wstring &source, const std::wstring &destination,
+                     const Progress &progress, std::wstring *error) {
+    zip::detail::Reader reader;
+    std::vector<zip::detail::Member> members;
+    MemberMap byName;
+    if (!reader.open(source, error) || !storedMembers(reader, &members, error, &byName)) return false;
+    // Check the two required boot files before streaming any game assets.
+    const auto *loader = resolveRootPath(reader, byName, kSpike2Loader, error);
+    if (!loader) return false;
+    const auto boot = byName.find("boot/zImage");
+    const auto *kernel = boot == byName.end()
+        ? resolveRootPath(reader, byName, "root/mnt/boot/zImage", error) : boot->second;
+    if (!kernel) return false;
+    if (!loader->uncompressed || !kernel->uncompressed || isSymlink(*kernel)) {
+        setError(error, L"The SPIKE 2 ZIP needs its kernel and loader.");
+        return false;
     }
-    const auto matches = [&](const char *from, const char *to) {
-        const auto a = std::find_if(original.begin(), original.end(), [&](const auto &m) { return m.name == from; });
-        const auto b = std::find_if(projected.begin(), projected.end(), [&](const auto &m) { return m.name == to; });
-        return a != original.end() && b != projected.end() && !a->symlink && !b->symlink &&
-               a->bytes && a->bytes == b->bytes && a->crc == b->crc;
+    Writer writer;
+    if (!writer.create(destination, error)) return false;
+    std::uint64_t total = 0, done = 0;
+    const auto gameMember = [](const auto &name) {
+        return name.rfind("root/", 0) != 0 && name.rfind("boot/", 0) != 0;
     };
-    return matches("game", "game") && matches("boot/zImage", "root/mnt/boot/zImage") &&
-           matches("root/lib/ld-linux.so.3", "root/lib/ld-linux.so.3") &&
-           matches("root/lib/libc.so.6", "root/lib/libc.so.6") ? system : image;
+    for (const auto &member : members)
+        if (gameMember(member.name)) total += member.uncompressed;
+    std::vector<std::uint8_t> buffer(1024 * 1024);
+    const auto append = [&](const std::string &name, const zip::detail::Member &member) {
+        const auto mode = member.external >> 16;
+        if (name.back() == '/')
+            return writer.addDirectory(name.substr(0, name.size() - 1), mode ? mode : 0755, 0, error);
+        std::uint64_t offset = 0;
+        if (!dataOffset(reader, member, &offset, error)) return false;
+        if (isSymlink(member)) {
+            if (!member.uncompressed || member.uncompressed > 4096) {
+                setError(error, L"Cannot read the ROM link " + wide(name));
+                return false;
+            }
+            std::string link(static_cast<std::size_t>(member.uncompressed), '\0');
+            return reader.read(offset, link.data(), link.size(), error) &&
+                writer.addSymlink(name, link, mode, 0, error);
+        }
+        return writer.addFile(name, member.uncompressed, mode ? mode : 0755, 0,
+            [&](const ByteSink &sink, std::wstring *why) {
+                for (std::uint64_t pos = 0; pos < member.uncompressed;) {
+                    const auto chunk = static_cast<std::size_t>(
+                        std::min<std::uint64_t>(member.uncompressed - pos, buffer.size()));
+                    if (!reader.read(offset + pos, buffer.data(), chunk, why) ||
+                        !sink(buffer.data(), chunk)) return false;
+                    pos += chunk;
+                    if (progress && gameMember(name) && !progress(done += chunk, total)) {
+                        setError(why, L"ROM set installation was cancelled.");
+                        return false;
+                    }
+                }
+                return true;
+            }, error);
+    };
+    for (const auto &m : members)
+        if (gameMember(m.name) && !append(m.name, m)) return false;
+    for (const auto *name : kSpike2RootFiles) {
+        // Different board revisions can omit optional libraries.
+        if (byName.find(name) == byName.end()) continue;
+        const auto *member = std::string_view(name) == kSpike2Loader ? loader :
+            resolveRootPath(reader, byName, name, error);
+        if (!member || !append(name, *member)) return false;
+    }
+    if (!append("boot/zImage", *kernel)) return false;
+    const auto receipt = byName.find(kReceiptName);
+    if (receipt != byName.end() && !append(kReceiptName, *receipt->second)) return false;
+    return writer.finish(error);
 }
 
 bool readRomSetMember(const std::wstring &path, const std::string &name, std::size_t maximumBytes,
@@ -479,15 +504,14 @@ bool readRomSetMember(const std::wstring &path, const std::string &name, std::si
                       std::wstring *error, bool followRootLinks) {
     zip::detail::Reader reader;
     std::vector<zip::detail::Member> members;
-    if (!bytes || !reader.open(path, error) || !storedMembers(reader, &members, error)) return false;
+    MemberMap byName;
+    if (!bytes || !reader.open(path, error) || !storedMembers(reader, &members, error, &byName)) return false;
     const zip::detail::Member *member = nullptr;
     if (followRootLinks) {
-        member = resolveRootPath(reader, indexMembers(members), name, error);
+        member = resolveRootPath(reader, byName, name, error);
         if (!member) return false;
-    } else {
-        const auto found = std::find_if(members.begin(), members.end(),
-                                        [&](const auto &candidate) { return candidate.name == name; });
-        if (found != members.end()) member = &*found;
+    } else if (const auto found = byName.find(name); found != byName.end()) {
+        member = found->second;
     }
     if (!member || isSymlink(*member) || member->name.back() == '/') {
         setError(error, L"The ROM set has no file " + wide(name) + L".");
@@ -510,15 +534,16 @@ bool copyRomSetDirectory(const std::wstring &path, const std::string &relative,
     namespace fs = std::filesystem;
     zip::detail::Reader reader;
     std::vector<zip::detail::Member> members;
-    if (!reader.open(path, error) || !storedMembers(reader, &members, error)) return false;
-    const auto byName = indexMembers(members);
+    MemberMap byName;
+    if (!reader.open(path, error) || !storedMembers(reader, &members, error, &byName)) return false;
     const std::string prefix = std::string(kRootDirectory) + "/" + relative + "/";
     std::vector<const zip::detail::Member *> below;
     for (const auto &member : members)
         if (member.name.rfind(prefix, 0) == 0) below.push_back(&member);
-    if (below.empty()) {
-        setError(error, L"The ROM set " + path + L" has no Stern root folder " + wide(prefix) +
-                            L". Install the game again from its Stern image.");
+    if (below.empty() && std::none_of(members.begin(), members.end(), [](const auto &m) {
+            return m.name == "boot/zImage";
+        })) {
+        setError(error, L"The ROM set has no Stern root folder " + wide(prefix) + L".");
         return false;
     }
     std::sort(below.begin(), below.end(),

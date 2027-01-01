@@ -26,7 +26,8 @@ int main() {
 #ifndef KIKI_RUNTIME_OPTION_CATALOG
     expect(legacy::optionNames(legacy::kTopperOption).size() == 1, "public topper has one name");
     expect(legacy::legacyOptionName(legacy::kTopperOption) == nullptr, "public topper has no alias");
-    expect(legacy::launchStrippedOptions().size() == 1, "public launch strips the timer policy only");
+    expect(legacy::withoutOptions(L"KIKI_SPIKE2_VIDEO=gstreamer", legacy::launchStrippedOptions()).empty(),
+           "retired video backend is not forwarded");
 #endif
     const std::wstring options = L"KIKI_WINDOWS_TIMER_POLICY=1\r\nKIKI_SPIKE2_SERIAL=1";
     expect(legacy::withoutOptions(options, legacy::launchStrippedOptions()) ==

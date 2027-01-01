@@ -35,7 +35,7 @@ bool selectConvertedRoot(AppState *state, const std::wstring &oldRoot, const std
         std::wstring error;
         if (!kiki::native::rom_set_selection::updateSidecar(sidecar, oldRoot,
                 (fs::path(oldRoot) / kiki::native::wide(old.runtime.gameBinary)).wstring(), newRoot, &error)) {
-            kiki::native::notice::show(state->window, (L"The ROM set is verified and retained, but table settings could not be updated. Retry the selection after resolving this error:\r\n\r\n" + error).c_str(),
+            kiki::native::notice::show(state->window, (L"The ROM set was created, but table settings could not be updated. Retry the selection after resolving this error:\r\n\r\n" + error).c_str(),
                                       L"Conversion selection needs attention", MB_OK | MB_ICONWARNING);
             return false;
         }
@@ -49,7 +49,7 @@ bool selectConvertedRoot(AppState *state, const std::wstring &oldRoot, const std
     std::wstring error;
     if (!kiki::native::workbench::saveSettings(state->paths, state->workbench, &error)) {
         state->workbench = previous;
-        kiki::native::notice::show(state->window, (L"The verified ROM set was created, but its selection could not be saved. Choose ROM to select it after restarting.\r\n\r\n" + error).c_str(),
+        kiki::native::notice::show(state->window, (L"The ROM set was created, but its selection could not be saved. Choose ROM to select it after restarting.\r\n\r\n" + error).c_str(),
                                   L"ROM set selection needs attention", MB_OK | MB_ICONWARNING);
         return false;
     }
@@ -90,28 +90,24 @@ void convertFromImage(AppState *state, const std::wstring &root, const std::wstr
 
 }
 
-bool romSetRuntimeReady(AppState *state, bool extended, kiki::native::RuntimeProbe *checked) {
+bool extendedRomSetRuntimeReady(AppState *state) {
     const auto probe = kiki::native::probeRuntime(state->paths, state->setupSelections.selectedRuntimeLibrary,
                                                  state->setupSelections.selectedVpxExecutable);
     const auto plugin = kiki::native::machine_libraries::pluginPath(
         fs::path(state->setupSelections.selectedVpxExecutable).parent_path() / L"plugins/kiki");
     HMODULE module = LoadLibraryExW(plugin.c_str(), nullptr, DONT_RESOLVE_DLL_REFERENCES);
-    const bool pluginReady = module && GetProcAddress(module, extended ? "KikiRomSetsV2" : "KikiRomSetsV1");
+    const bool pluginReady = module && GetProcAddress(module, "KikiRomSetsV2");
     if (module) FreeLibrary(module);
-    if (probe.ready && (extended ? probe.extendedRomSets : probe.spike2RomSets) && pluginReady) {
-        if (checked) *checked = probe;
-        return true;
-    }
+    if (probe.ready && probe.extendedRomSets && pluginReady) return true;
     kiki::native::notice::show(state->window,
-        extended ? L"Update the Kiki runtime and VPX plugin to use this ROM set. Your ROM set and saves are unchanged."
-               : L"Update the installed Kiki runtime and VPX plugin to a release supporting ROM sets before installing or converting games. Your existing folders and saves are unchanged.",
+        L"Update the Kiki runtime and VPX plugin to use this ROM set. Your ROM set and saves are unchanged.",
         L"ROM-set support is not installed", MB_OK | MB_ICONINFORMATION);
     return false;
 }
 
 void convertNextLegacyGame(AppState *state) {
     if (state->conversionQueue.empty()) return;
-    if (conversionBusy(state) || !romSetRuntimeReady(state)) {
+    if (conversionBusy(state)) {
         state->conversionQueue.clear();
         return;
     }
@@ -125,7 +121,7 @@ void convertNextLegacyGame(AppState *state) {
     const int source = kiki::native::choice::show(state->window,
         L"Convert to a ROM set", L"Choose the original SD-card image",
         kiki::native::wide(report.identity.gameId) + L" " + kiki::native::wide(report.identity.version) +
-        L"\r\n\r\nConversion uses the matching original image to preserve all Linux files and metadata. "
+        L"\r\n\r\nConversion creates a compact SPIKE 2 ZIP from the matching card image. "
         L"Your extracted game and saves will be kept. You can cancel and keep playing them.",
         sources,
         1, dialogTheme(state));
@@ -153,7 +149,6 @@ void convertNextLegacyGame(AppState *state) {
                 appendStatus(state, L"Image ready. Finish the running game or installation, then choose Convert with this image in Downloads.");
                 return false;
             }
-            if (!romSetRuntimeReady(state)) return false;
             state->conversionQueue = queue;
             convertFromImage(state, root, image);
             return true;
@@ -179,11 +174,11 @@ void finishRomSetConversion(AppState *state, const ExtractionWorkResult &result)
         state->conversionQueue.clear();
         return;
     }
-    state->log.write(L"Converted and verified: " + result.destination + L"; original retained at " + result.originalRoot);
+    state->log.write(L"Converted: " + result.destination + L"; original retained at " + result.originalRoot);
     if (!state->conversionQueue.empty()) state->conversionQueue.erase(state->conversionQueue.begin());
     if (!state->conversionQueue.empty()) convertNextLegacyGame(state);
     else kiki::native::notice::show(state->window,
-        L"Conversion is complete. The verified ROM set is selected, and the old folder and saves are retained. You can now launch the game.",
+        L"Conversion is complete. The ROM set is selected, and the old folder and saves are retained. You can now launch the game.",
         L"Conversion complete", MB_OK | MB_ICONINFORMATION);
 }
 
@@ -193,7 +188,6 @@ void convertLegacyLibrary(AppState *state) {
                                   L"Library is in use", MB_OK | MB_ICONINFORMATION);
         return;
     }
-    if (!romSetRuntimeReady(state)) return;
     std::set<std::wstring> seen;
     state->conversionQueue.clear();
     for (const auto &table : state->tables) {
@@ -206,7 +200,8 @@ void convertLegacyLibrary(AppState *state) {
             const auto report = kiki::native::inspect::inspectRoot(root);
             std::string name;
             if (report.runtime.platform != "spike2" ||
-                !kiki::native::rom_set::setNameForGame(report.identity.titleDirectory, report.identity.version, &name)) continue;
+                !kiki::native::rom_set::installationName(report.identity.titleDirectory, report.identity.gameId,
+                    report.identity.version, &name)) continue;
             const auto set = (fs::path(root).parent_path() / (kiki::native::wide(name) + L".zip")).wstring();
             if (!kiki::native::regularFile(set)) state->conversionQueue.push_back(root);
         }
@@ -217,18 +212,6 @@ void convertLegacyLibrary(AppState *state) {
         return;
     }
     convertNextLegacyGame(state);
-}
-
-bool ensureRomSetForLaunch(AppState *state, const std::wstring &root,
-                           kiki::native::RuntimeProbe *checked) {
-    if (checked) *checked = {};
-    if (state->extractionRunning.load()) return false;
-    // Only a ZIP needs the ROM-set capability check. No SIDX, loader or
-    // extracted game inspection is needed to choose the plugin marker.
-    if (kiki::native::directoryExists(root)) return true;
-    std::uint8_t elfClass = 0;
-    return !kiki::native::rom_set::inspectRomSet(root, nullptr, nullptr, &elfClass) ||
-           romSetRuntimeReady(state, elfClass == 2, checked);
 }
 
 }  // namespace kiki::gadget_app

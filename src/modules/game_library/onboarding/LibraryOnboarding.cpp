@@ -91,12 +91,12 @@ bool planTableImport(const std::wstring &tableDirectory,
 
 std::wstring tableImportSummary(const TableImportPlan &plan, bool romSet) {
     const std::wstring target = romSet
-        ? L"Install one verified ROM set ZIP in\r\n" + std::filesystem::path(plan.gameDirectory).parent_path().wstring()
+        ? L"Install one ROM set ZIP in\r\n" + std::filesystem::path(plan.gameDirectory).parent_path().wstring()
         : L"Install game files in\r\n" + plan.gameDirectory;
     return L"Table folder " + std::wstring(plan.reusesTable ? L"will be reused:" : L"will be created:") +
         L"\r\n" + plan.tableDirectory + L"\r\n\r\n" + target +
         L"\r\n\r\nExisting tables, scripts, saves and ROM versions stay in place. "
-        L"After verification, you can choose which version to use.\r\n\r\nContinue?";
+        L"After installation, you can choose which version to use.\r\n\r\nContinue?";
 }
 
 std::vector<std::wstring> installedRomChoices(const std::vector<std::wstring> &discovered,
@@ -119,6 +119,8 @@ std::wstring romSelectionSummary(const RomSelectionReview &review) {
     if (!review.currentRoot.empty()) text += L"\r\n\r\nCurrent ROM: " + fs::path(review.currentRoot).filename().wstring();
     if (!review.table.empty()) {
         text += L"\r\n\r\nVPX table: " + fs::path(review.table).filename().wstring();
+        if (review.spike2RomSet)
+            return text + L"\r\n\r\nGadget uses this ROM for Run ROM and passes it to VPX for matching tables. Your table script stays unchanged.";
         if (_wcsicmp(review.scriptProfile.c_str(), review.profile.c_str()) == 0)
             text += L"\r\nIts script already requests this ROM version.";
         else {

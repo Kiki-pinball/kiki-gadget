@@ -16,8 +16,6 @@ const wchar_t *gameRuntimeOptionLabel(
             return L"QR reader";
         case Toggle::Spike2Serialized:
             return L"Serialized scheduling (Spike 2 diagnostic)";
-        case Toggle::Spike2DirectVideo:
-            return L"Video playback (Spike 2)";
     }
     return L"Runtime option";
 }
@@ -56,9 +54,6 @@ std::array<std::wstring, 3> gameRuntimeChoices(
                         (global ? L"Disconnected)" : L"Connected)"),
                     L"Simulate disconnect for this game",
                     L"Report connected for this game"};
-        case Toggle::Spike2DirectVideo:
-            return {L"Use Runtime options setting (default: Direct)", L"Direct video (FFmpeg)",
-                    L"GStreamer video"};
         case Toggle::Spike2Serialized:
             return {L"Use Runtime options setting", L"Serialize for this game",
                     L"Run concurrently for this game"};

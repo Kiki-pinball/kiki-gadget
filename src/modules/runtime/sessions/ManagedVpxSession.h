@@ -30,7 +30,8 @@ std::wstring resolvedTableProfileId(const std::wstring &tableFile,
 // matching table sidecar's StatesPath wins; otherwise the versioned library
 // layout is used, except for an existing legacy kiki/root installation.
 std::wstring resolvedTableStatePath(const std::wstring &tableFile,
-                                    const std::wstring &fallbackProfileId);
+                                    const std::wstring &fallbackProfileId,
+                                    bool selectedRom = false);
 
 // Matching ROM root, including ImagesPath and the legacy kiki/root layout.
 // In the versioned library, prefer the named ROM set, then the installation

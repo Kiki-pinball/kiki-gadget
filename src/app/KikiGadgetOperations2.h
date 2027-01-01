@@ -68,7 +68,7 @@ std::wstring synchronizeSelectedGameState(AppState *state, GameStateUse use = Ga
 bool settingsFromRoot(const kiki::native::inspect::RootReport &root,
                       const kiki::native::TableEntry &table,
                       const PortablePaths &paths,
-                      LaunchSettings *settings, const kiki::native::MachineProfiles &profiles);
+                      LaunchSettings *settings, const std::wstring &runtimePath);
 bool offerTableSidecar(AppState *state, const std::wstring &tableFile,
                        const std::wstring &romRoot = {});
 bool chooseTableFileForSelected(AppState *state);

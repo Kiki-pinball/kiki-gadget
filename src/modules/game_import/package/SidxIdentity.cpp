@@ -132,6 +132,27 @@ bool selectGameIndex(const std::vector<std::string> &names, std::string *selecte
     return false;
 }
 
+static bool safeId(std::string_view value) {
+    return !value.empty() && std::all_of(value.begin(), value.end(), [](unsigned char c) {
+        return std::isalnum(c) || c == '_' || c == '-';
+    });
+}
+
+static std::string indexDirectory(const std::string &gameId) {
+    return gameId == "beatles_diamond" ? "beatles" : gameId;
+}
+
+SidxIdentity versionedIndexHint(std::string_view fileName, std::string *gameDirectory) {
+    SidxIdentity hint;
+    if (!splitSidxFileName(fileName, &hint.gameId, &hint.versionSlug) || !safeId(hint.gameId))
+        return {};
+    hint.version = dottedVersionFromSlug(hint.versionSlug);
+    if (hint.version.empty()) return {};
+    *gameDirectory = indexDirectory(hint.gameId);
+    hint.valid = true;
+    return hint;
+}
+
 SidxIdentity resolveSidxIdentity(std::string_view fileName,
                                  const SidxHeader &header, std::string *reason) {
     if (reason) reason->clear();
@@ -142,18 +163,12 @@ SidxIdentity resolveSidxIdentity(std::string_view fileName,
                               " Select the original SD image for this game.";
         return identity;
     };
-    const auto safeId = [](std::string_view value) {
-        return !value.empty() && std::all_of(value.begin(), value.end(), [](unsigned char c) {
-            return std::isalnum(c) || c == '_' || c == '-';
-        });
-    };
     if (header.packageType != "GAME" || !safeId(header.name))
         return fail("Missing or invalid game name in the package header.");
     if (splitSidxFileName(fileName, &identity.gameId, &identity.versionSlug)) {
         if (!safeId(identity.gameId))
             return fail("The index filename has no usable game ID.");
-        if (identity.gameId != header.name &&
-            !(identity.gameId == "beatles_diamond" && header.name == "beatles"))
+        if (identity.gameId != header.name && indexDirectory(identity.gameId) != header.name)
             return fail("The index names a different game from the header (" + header.name + ").");
         if (!sidxVersionsMatch(identity.versionSlug, header.version))
             return fail("The version conflicts with the package header (" + header.version + ").");

@@ -23,7 +23,6 @@ std::string playfieldForGame(const kiki::native::inspect::RootReport &report,
 // Only the download list and playfield tools need inactive versions.
 template<class Visit>
 void visitLibraryRoms(AppState *state, Visit visit) {
-    const auto &catalog = state->libraryProfiles.forRuntime(state->probe.path);
     for (const auto &table : state->tables) {
         if (cardLink(state, table)) continue;
         // Inactive versions are relevant to these tools only.
@@ -37,7 +36,7 @@ void visitLibraryRoms(AppState *state, Visit visit) {
             const auto &report = inspectRootForListing(state, path);
             if (report.kind == "native_system") continue;
             LaunchSettings launch;
-            const bool runnable = settingsFromRoot(report, table, state->paths, &launch, catalog);
+            const bool runnable = settingsFromRoot(report, table, state->paths, &launch, state->probe.path);
             visit(table, path, report, launch.profileId, runnable);
         }
     }

@@ -195,6 +195,8 @@ static kiki::native::rom_association::Compatibility romCompatibility(
 bool explainAndRejectMismatchedRom(
     AppState *state, const kiki::native::TableEntry &table,
     const kiki::native::inspect::RootReport &root) {
+    // A selected SPIKE 2 ZIP supplies its own machine at launch.
+    if (root.kind == "rom_set" && root.runtime.platform == "spike2") return false;
     using kiki::native::rom_association::Compatibility;
     const Compatibility compatibility = romCompatibility(
         table, root, *kiki::native::runtimeMachineProfiles(state->probe.path));
@@ -206,9 +208,7 @@ bool explainAndRejectMismatchedRom(
         L"/" + kiki::native::wide(root.identity.version);
     std::wstring reason = compatibility == Compatibility::DifferentGame
         ? L"The selected table and ROM identify different games."
-        : compatibility == Compatibility::DifferentVersion
-            ? L"The selected table and ROM identify different software releases."
-            : L"This table's Kiki profile is malformed and cannot be compared safely.";
+        : L"This table's Kiki profile is malformed and cannot be compared safely.";
     const std::wstring profileSource =
         kiki::native::regularFile(table.tableIni)
             ? L"\r\nProfile read from:\r\n" + table.tableIni

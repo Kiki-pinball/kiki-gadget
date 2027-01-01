@@ -24,7 +24,7 @@ void completeImportSuccess(AppState *state,
     const std::wstring tableDirectory =
         state->pendingImportTableDirectory;
     std::wstring destination = publishedDestination;
-    // The verified root is registered per game below. Keep the user's library location.
+    // The imported root is registered per game below. Keep the user's library location.
     state->pendingImportSource.clear();
     state->pendingImportDestination.clear();
     state->pendingImportKey.clear();
@@ -33,7 +33,7 @@ void completeImportSuccess(AppState *state,
     state->pendingImportCreatesStandaloneLibraryItem = false;
     refreshGameRoots(state);
     auto root = kiki::native::inspect::inspectForImport(destination);
-    // Only native packages use a provisional folder. A verified ROM set
+    // Only native packages use a provisional folder. A ROM set
     // already has its final filename.
     if (!tableDirectory.empty() && root.kind == "native_system" &&
         root.layoutStatus == "complete" &&
@@ -173,7 +173,7 @@ bool extractionNeedsKey(const std::wstring &) { return false; }
 // Only an expansion created by this import may live through the key dialog.
 // Cancelling, closing, or completing a retry releases it automatically.
 struct PendingCard : kiki::native::rom_set_install::stage::TemporaryImage {};
-static void applyImportWithCard(AppState *, bool, std::shared_ptr<PendingCard>, std::wstring librarySource = {});
+static void applyImportWithCard(AppState *, bool, std::shared_ptr<PendingCard>);
 
 void finishExtractionWork(AppState *state,
                           std::unique_ptr<ExtractionWorkResult> result) {
@@ -200,22 +200,6 @@ void finishExtractionWork(AppState *state,
         : cancelled ? L"Installation was cancelled safely."
                     : L"Installation failed without an error description.";
     state->log.write(L"Installation failed: " + error);
-    if (result && result->supportUnavailable && !cancelled) {
-        const int choice = native::choice::show(state->window, L"VPMU SPIKE 2 support",
-            L"Could not prepare SPIKE 2 system files", error,
-            {{1, L"Retry", L"Check for local support and retry the download."},
-             {2, L"Choose ZIP", L"Use a complete Kiki SPIKE 2 ZIP from any compatible game."}},
-            1, dialogTheme(state));
-        if (choice == 1) { applyImportWithCard(state, true, {}); return; }
-        if (choice == 2) {
-            const auto file = choosePath(state->window, false, L"Choose a Kiki SPIKE 2 ZIP",
-                                         gameImagePicker(native::directoryOf(state->pendingImportSource)));
-            if (!file.empty()) {
-                applyImportWithCard(state, true, {}, file);
-                return;
-            }
-        }
-    }
     // Release our temporary card before checking for an empty library.
     if (result) result->pendingCard.reset();
     if (result && !state->pendingImportTableDirectory.empty() &&
@@ -223,7 +207,6 @@ void finishExtractionWork(AppState *state,
                  kiki::native::library_onboarding::tableImagesDirectory(state->pendingImportTableDirectory)) &&
         !(GetFileAttributesW(fs::path(result->destination).parent_path().c_str()) & FILE_ATTRIBUTE_REPARSE_POINT))
         removeEmptyImportScaffold(result->destination);
-    if (result && result->supportUnavailable && !cancelled) return;
     kiki::native::notice::show(
         state->window,
         (error + L"\r\n\r\nThe source was not modified. Your source and destination choices were preserved. Review the error above before retrying.").c_str(),
@@ -257,11 +240,17 @@ void previewImport(AppState *state) {
     }
     if (archive || kiki::native::rom_bundle::isPackagePath(source) ||
         isStoredGameZip(source)) {
-        const auto target = fs::path(destination).parent_path() / (kiki::native::wide(identity.setName) + L".zip");
-        const bool ready = archive && !destination.empty() && GetFileAttributesW(target.c_str()) == INVALID_FILE_ATTRIBUTES;
+        const auto folder = fs::path(destination).parent_path();
+        std::error_code ec;
+        const bool installed = archive && identity.platform == "spike2" &&
+            fs::equivalent(fs::path(source).parent_path(), folder, ec);
+        const auto target = installed ? fs::path(source) : folder / (kiki::native::wide(identity.setName) + L".zip");
+        const bool ready = archive && !destination.empty() &&
+            (installed || GetFileAttributesW(target.c_str()) == INVALID_FILE_ATTRIBUTES);
         if (archive && !ready) error = L"Choose an unused ROM set destination.\r\n\r\n" + target.wstring();
         kiki::native::notice::show(state->window, ready
-                ? (L"Kiki will verify and install the ROM set at\r\n\r\n" + target.wstring()).c_str()
+                ? ((installed ? L"Kiki will use the existing ROM set at\r\n\r\n" :
+                                L"Kiki will install the ROM set at\r\n\r\n") + target.wstring()).c_str()
                 : error.c_str(), ready ? L"ROM set is ready" : L"ROM set needs attention",
                 MB_OK | (ready ? MB_ICONINFORMATION : MB_ICONWARNING));
         return;
@@ -269,7 +258,7 @@ void previewImport(AppState *state) {
     const auto report = kiki::native::importplan::planRomSet(
         source, kiki::native::directoryOf(destination), key);
     const std::wstring heading = report.ready
-        ? L"Kiki will identify the game and create one verified ROM set ZIP."
+        ? L"Kiki will identify the game and create one ROM set ZIP."
         : L"Correct the following issue, then retry the import.";
     std::wstring notice = heading;
     if (!report.ready && !report.issues.empty()) {
@@ -283,49 +272,16 @@ void previewImport(AppState *state) {
                 MB_OK | (report.ready ? MB_ICONINFORMATION : MB_ICONWARNING));
 }
 
-// Only offer a profile after the ZIP layout and ARM executable have passed
-// inspection. Never turn a damaged set, a table or a card into a manual match.
-static std::string chooseCompactProfile(AppState *state, const std::wstring &source) {
-    const auto profiles = native::runtimeMachineProfiles(state->probe.path);
-    std::vector<native::choice::Item> items;
-    std::vector<std::string> names;
-    for (const auto &profile : *profiles) {
-        std::string set;
-        if (profile.platform != L"spike2" ||
-            !native::rom_set::setNameForGame(native::utf8(profile.gameDirectory),
-                                             native::utf8(profile.gameVersion), &set)) continue;
-        names.push_back(set);
-        items.push_back({static_cast<int>(names.size()), profile.profileId, native::wide(set)});
-    }
-    if (items.empty()) {
-        native::notice::show(state->window, L"No SPIKE 2 profiles are available in the selected runtime.",
-                             L"ROM profile", MB_OK | MB_ICONWARNING);
-        return {};
-    }
-    const int picked = native::choice::showFileChoices(state->window, L"ROM profile",
-        L"Which game and version is this ROM based on?", fs::path(source).filename().wstring(),
-        L"", items, 0, dialogTheme(state));
-    return picked > 0 && static_cast<size_t>(picked) <= names.size() ? names[picked - 1] : std::string{};
-}
-
 void applyImport(AppState *state, bool skipConfirmation) {
     applyImportWithCard(state, skipConfirmation, {});
 }
 
-static void applyImportWithCard(AppState *state, bool skipConfirmation, std::shared_ptr<PendingCard> card,
-                                std::wstring librarySource) {
+static void applyImportWithCard(AppState *state, bool skipConfirmation, std::shared_ptr<PendingCard> card) {
     const std::wstring source = state->pendingImportSource;
     const std::wstring destination = state->pendingImportDestination;
     std::wstring key = state->pendingImportKey;
     kiki::native::rom_set_install::Result identity;
-    native::rom_set_install::AutomaticSupport support;
-    bool archive = !card && native::rom_set_install::archiveSource(source, &identity, nullptr);
-    if (!archive && identity.needsProfile) {
-        support.selectedSet = chooseCompactProfile(state, source);
-        if (support.selectedSet.empty()) return;
-        archive = native::rom_set_install::stage::identifySet(
-            source, &identity, nullptr, support.selectedSet);
-    }
+    const bool archive = !card && native::rom_set_install::archiveSource(source, &identity, nullptr);
     bool nativePackage = false;
     if (!archive && kiki::native::rom_bundle::isPackagePath(source) &&
         (!kiki::native::rom_bundle::inspectPackage(source, nullptr, &nativePackage) || !nativePackage ||
@@ -337,11 +293,6 @@ static void applyImportWithCard(AppState *state, bool skipConfirmation, std::sha
         previewImport(state);
         return;
     }
-    if (archive && identity.vpmu && librarySource.empty()) {
-        for (const auto &table : state->tables)
-            for (const auto &root : table.extractedRomRoots)
-                support.candidates.push_back(root);
-    }
     bool extended = native::card::extended(identity.platform) || card != nullptr;
     if (!archive && !nativePackage && !card) {
         const auto images = kiki::native::directoryOf(destination);
@@ -349,15 +300,12 @@ static void applyImportWithCard(AppState *state, bool skipConfirmation, std::sha
         if (!report.ready) { previewImport(state); return; }
         extended = native::card::extended(report.platform) || (native::card::hasReader && report.platform.empty() && !key.empty());
     }
-    if (!nativePackage && !romSetRuntimeReady(state, extended)) return;
+    if (extended && !nativePackage && !extendedRomSetRuntimeReady(state)) return;
     const std::wstring prompt = nativePackage
         ? L"Install and verify this native game package?\r\n\r\n" + source
-        : identity.vpmu
-        ? L"Install this VPMU SPIKE 2 ROM for Kiki?\r\n\r\n"
-          L"Kiki downloads 61 MiB of system data from Stern only if needed.\r\n\r\n" + source
         : archive
-        ? L"Install and verify this ROM set?\r\n\r\n" + source
-        : L"Create a verified ROM set ZIP from this SD-card image?\r\n\r\n" + source +
+        ? L"Install this ROM set?\r\n\r\n" + source
+        : L"Create a ROM set ZIP from this SD-card image?\r\n\r\n" + source +
           L"\r\n\r\nThe source stays unchanged.";
     if (!skipConfirmation &&
         kiki::native::notice::show(state->window, prompt.c_str(),
@@ -376,13 +324,12 @@ static void applyImportWithCard(AppState *state, bool skipConfirmation, std::sha
     if (state->extractionWorker.joinable()) state->extractionWorker.join();
     state->extractionCancel.store(false);
     state->extractionInstallsRomSet = true;
-    appendStatus(state, L"Installing and verifying the game...");
+    appendStatus(state, L"Installing the game...");
     showExtractionProgress(state, true);
     const HWND window = state->window;
     auto *cancel = &state->extractionCancel;
     state->extractionWorker = std::thread(
-        [source, destination, key, archive, nativePackage, card, window, cancel, librarySource,
-         vpmu = identity.vpmu, support = std::move(support)]() mutable {
+        [source, destination, key, archive, nativePackage, card, window, cancel]() {
             auto result = std::make_unique<ExtractionWorkResult>();
             result->destination = destination;
             const auto publishProgress = [window, cancel](
@@ -409,11 +356,7 @@ static void applyImportWithCard(AppState *state, bool skipConfirmation, std::sha
                 kiki::native::rom_set_install::stage::TemporaryImage expanded;
                 kiki::native::rom_set_install::Result installed;
                 const auto parent = kiki::native::directoryOf(destination);
-                if (vpmu) {
-                    result->ok = native::rom_set_install::installPreparedSet(
-                        source, parent, &installed, &result->error, publishProgress, {}, librarySource, &support);
-                    result->supportUnavailable = support.unavailable;
-                } else if (archive) {
+                if (archive) {
                     result->ok = native::rom_set_install::installFromArchive(
                         source, parent, &installed, &result->error, publishProgress);
                 } else {

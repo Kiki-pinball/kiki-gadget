@@ -18,6 +18,7 @@
 #include "modules/runtime/sessions/ManagedVpxSession.h"
 #include "modules/game_library/stern/SternGameCode.h"
 #include "modules/game_import/game_download/GameDownloadPlan.h"
+#include "modules/game_import/archive/rom_set/RomSet.h"
 #include "../modules/game_library/paths/NearbyFolder.h"
 
 namespace kiki::gadget_app {
@@ -71,11 +72,10 @@ SelectedGamePreparationResult prepareSelectedGame(
     const auto &paths = request.paths;
     const auto tableFile = kiki::native::regularFile(request.tableFile)
         ? request.tableFile : std::wstring();
-    const auto profiles = kiki::native::runtimeMachineProfiles(request.runtimePath);
     LaunchSettings rootSettings;
     if (!request.romRoot.empty())
         settingsFromRoot(kiki::native::inspect::inspectRoot(request.romRoot),
-                         request.table, paths, &rootSettings, *profiles);
+                         request.table, paths, &rootSettings, request.runtimePath);
     if (cancel.load()) return result;
     const auto preparationPaths = gamePreparationPaths(
         tableFile, request.table.profileId, rootSettings);
@@ -83,12 +83,13 @@ SelectedGamePreparationResult prepareSelectedGame(
     result.profileId = preparationPaths.profile;
     result.statePath = preparationPaths.state;
     const auto image = preparationPaths.forTable && !preparationPaths.useSelectedRom
-        ? kiki::native::managed_vpx::resolvedTableImagePath(tableFile, result.profileId, *profiles)
+        ? kiki::native::managed_vpx::resolvedTableImagePath(tableFile, result.profileId,
+              *native::runtimeMachineProfiles(request.runtimePath))
         : request.romRoot;
     result.toolSettings = rootSettings;
     if (result.toolSettings.profileId.empty() && !image.empty())
         settingsFromRoot(kiki::native::inspect::inspectRoot(image),
-                         request.table, paths, &result.toolSettings, *profiles);
+                         request.table, paths, &result.toolSettings, request.runtimePath);
     if (result.toolSettings.profileId.empty()) result.toolSettings.profileId = result.profileId;
     preparationPaths.useMatchingTableState(result.toolSettings);
     if (cancel.load()) return result;
@@ -251,6 +252,8 @@ void forgetInspectedRoots(AppState *state) {
 std::wstring selectedTableProfileId(
     AppState *state, const kiki::native::TableEntry &table) {
     if (table.integration != TableIntegration::Kiki) return {};
+    const auto edition = selectedVpxRom(state, table);
+    if (!edition.profileId.empty()) return edition.profileId;
     const std::wstring tableFile = selectedTableFile(state, table);
     std::wstring profile =
         kiki::native::managed_vpx::resolvedTableProfileId(
@@ -261,12 +264,14 @@ std::wstring selectedTableProfileId(
     if (rootPath.empty()) return {};
     LaunchSettings selected;
     return settingsFromRoot(inspectRootForListing(state, rootPath), table,
-                            state->paths, &selected, *kiki::native::runtimeMachineProfiles(state->probe.path))
+                            state->paths, &selected, state->probe.path)
         ? selected.profileId : std::wstring();
 }
 
 std::wstring selectedVpxStatePath(
     AppState *state, const kiki::native::TableEntry &table) {
+    const auto selected = selectedVpxRom(state, table);
+    if (!selected.statePath.empty()) return selected.statePath;
     const std::wstring tableFile = selectedTableFile(state, table);
     return kiki::native::managed_vpx::resolvedTableStatePath(
         tableFile, selectedTableProfileId(state, table));
@@ -274,12 +279,13 @@ std::wstring selectedVpxStatePath(
 
 LaunchSettings selectedVpxRom(AppState *state, const native::TableEntry &table) {
     const auto root = selectedRomRoot(state, table);
-    if (!native::rom_set::isModifiedSet(root)) return {};
+    if (root.empty() || _wcsicmp(fs::path(root).extension().c_str(), L".zip") != 0) return {};
     LaunchSettings selected;
     if (!settingsFromRoot(inspectRootForListing(state, root), table, state->paths,
-                          &selected, *native::runtimeMachineProfiles(state->probe.path)) ||
-        _wcsicmp(selected.profileId.c_str(), selectedTableProfileId(state, table).c_str()) != 0)
-        return {};
+                          &selected, state->probe.path)) return {};
+    const auto paths = gamePreparationPaths(selectedTableFile(state, table), table.profileId, selected);
+    if (!paths.useSelectedRom) return {};
+    paths.useMatchingTableState(selected);
     return selected;
 }
 
@@ -503,7 +509,7 @@ embeddedRuntimeProfileCatalog() {
 bool settingsFromRoot(const kiki::native::inspect::RootReport &root,
                       const kiki::native::TableEntry &table,
                       const PortablePaths &paths,
-                      LaunchSettings *settings, const kiki::native::MachineProfiles &profiles) {
+                      LaunchSettings *settings, const std::wstring &runtimePath) {
     const std::wstring installation = lowercase(
         kiki::native::wide(root.identity.gameId)) + L"-" +
         kiki::native::wide(root.identity.version);
@@ -516,6 +522,14 @@ bool settingsFromRoot(const kiki::native::inspect::RootReport &root,
             root, stateDirectory, settings))
         return false;
     if (root.kind == "native_system") return true;
+    if (settings->spike2RomSet) {
+        const auto id = native::rom_set::spike2ProfileGame(root.identity.titleDirectory, root.identity.gameId);
+        settings->profileId = native::wide(id + "/" + root.identity.version);
+        std::transform(settings->profileId.begin(), settings->profileId.end(),
+                       settings->profileId.begin(), [](wchar_t c) { return std::towupper(c); });
+        return true;
+    }
+    const auto profiles = native::runtimeMachineProfiles(runtimePath);
     // An image names its version loosely (a Spike 1 root says 1.17 for the
     // 1.17.0 profile). The state identity marker is written from this id
     // before the runtime resolves it, and the VPX plugin keys the state to
@@ -526,8 +540,8 @@ bool settingsFromRoot(const kiki::native::inspect::RootReport &root,
         ? kiki::native::wide(root.identity.titleDirectory)
         : fs::path(settings->gamePath).parent_path().filename().wstring();
     settings->profileId = kiki::native::rom_launch::resolveCanonicalRuntimeProfileId(
-        settings->profileId, directory, profiles);
-    if (std::none_of(profiles.begin(), profiles.end(), [&](const auto &entry) {
+        settings->profileId, directory, *profiles);
+    if (std::none_of(profiles->begin(), profiles->end(), [&](const auto &entry) {
             return entry.profileId == settings->profileId;
         }))
         settings->profileId = kiki::native::rom_launch::resolveCanonicalRuntimeProfileId(

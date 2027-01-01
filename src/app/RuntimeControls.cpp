@@ -158,8 +158,6 @@ void startRuntime(AppState *state, ULONGLONG requestedAt) {
     if (!prepareNodeLcdBank(state, state->settings.profileId, bankTable, NodeLcdSetup::RunRom, [state, requestedAt] {
         startRuntime(state, requestedAt);
     })) return;
-    kiki::native::RuntimeProbe setProbe;
-    if (!ensureRomSetForLaunch(state, state->settings.sysrootPath, &setProbe)) return;
     appendStatus(state, L"Starting " + state->settings.profileId + L"...");
     if (!state->romLoading.active()) beginRomLoading(state, state->settings.profileId);
     const auto paths = state->paths;
@@ -170,11 +168,10 @@ void startRuntime(AppState *state, ULONGLONG requestedAt) {
     auto *log = &state->log;
     const auto queuedAt = GetTickCount64();
     state->romStart.request([paths, settings, locations, log,
-                             setProbe, requestedAt, queuedAt](const auto &) {
+                             requestedAt, queuedAt](const auto &) {
         AppState::RomStartResult result;
         result.launch = settings;
         const auto checkRuntime = [&](const std::wstring &path) {
-            if (setProbe.validatedFor(path)) return setProbe;
             return kiki::native::probeRuntime(paths, path, locations.selectedVpxExecutable);
         };
         if (_wcsicmp(settings.runtimePath.c_str(), locations.selectedRuntimeLibrary.c_str()) == 0) {
@@ -258,7 +255,7 @@ void finishRuntimeStart(AppState *state) {
         case Category::UnsupportedMachineProfile:
             kiki::native::notice::show(
                 state->window,
-                (L"The configured runtime installation is valid, but it does not support the selected game's exact profile or executable. Changing the runtime location will not help. Check for a runtime update or verify that the ROM matches the selected release.\r\n\r\nRuntime:\r\n" +
+                (L"Kiki could not select a machine for this game. Check the selected ROM and table settings.\r\n\r\nRuntime:\r\n" +
                  state->probe.path + L"\r\n\r\nReason:\r\n" + error).c_str(),
                 L"This game is not supported by the current runtime",
                 MB_OK | MB_ICONWARNING);

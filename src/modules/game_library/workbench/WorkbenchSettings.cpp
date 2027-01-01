@@ -194,7 +194,6 @@ bool loadSettings(const PortablePaths &paths, Settings *settings,
         selection.runtimeOverrides.insiderConnected = overrideValue(prefix + L"insider_connected");
         selection.runtimeOverrides.topper = overrideValue(prefix + L"topper");
         selection.runtimeOverrides.spike2Serialized = overrideValue(prefix + L"spike2_serialized");
-        selection.runtimeOverrides.spike2DirectVideo = overrideValue(prefix + L"spike2_direct_video");
         selection.topperSource = field(prefix + L"topper_source");
         if (!selection.identity.empty())
             settings->gameSelections.push_back(std::move(selection));
@@ -516,9 +515,6 @@ bool saveSettings(const PortablePaths &paths, const Settings &settings,
                       error) ||
             !writeIni(paths, (prefix + L"topper_source").c_str(),
                       selection.topperSource, error) ||
-            !writeIni(paths, (prefix + L"spike2_direct_video").c_str(),
-                      std::to_wstring(selection.runtimeOverrides.spike2DirectVideo),
-                      error) ||
             !writeIni(paths, (prefix + L"spike2_serialized").c_str(),
                       std::to_wstring(selection.runtimeOverrides.spike2Serialized),
                       error) ||

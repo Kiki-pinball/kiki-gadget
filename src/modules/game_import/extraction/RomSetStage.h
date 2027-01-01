@@ -10,8 +10,7 @@
 namespace kiki::native::rom_set_install::stage {
 namespace fs = std::filesystem;
 
-bool identifySet(const std::wstring &path, Result *identity, std::wstring *error,
-                 const std::string &selectedSet = {});
+bool identifySet(const std::wstring &path, Result *identity, std::wstring *error);
 bool chooseName(Result *game, const std::wstring &directory,
                 const SetNameResolver &resolver, std::wstring *error);
 
@@ -24,8 +23,7 @@ struct SetChecks {
 
 bool verifyAndPublish(const std::wstring &staged, Result &game,
                       const extract::ProgressCallback &progress,
-                      std::wstring *error, const SetChecks &checks = {},
-                      const std::wstring &librarySource = {});
+                      std::wstring *error, const SetChecks &checks = {});
 
 inline void setError(std::wstring *error, const std::wstring &message) {
     if (error) *error = message;

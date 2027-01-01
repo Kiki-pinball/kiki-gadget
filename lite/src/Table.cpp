@@ -57,9 +57,11 @@ bool availableName(const fs::path &tables, const std::wstring &title, std::wstri
 bool setProfile(const Identity &game, const Image *image, Table &out, std::wstring &error) {
     // Stern directory names and Kiki profile names are not interchangeable.
     // Keep the detected version even if it is newer than the catalog.
-    std::string id = game.vpmu ? game.gameId : image ? utf8(image->gameId) : game.gameDirectory;
+    const bool spike2 = game.platform == "spike2";
+    std::string id = spike2 ? rom_set::spike2ProfileGame(game.gameDirectory, game.gameId)
+                            : image ? utf8(image->gameId) : game.gameDirectory;
     std::string version = game.version;
-    if (image && !image->profileId.empty()) {
+    if (!spike2 && image && !image->profileId.empty()) {
         const auto profile = utf8(image->profileId);
         const auto slash = profile.find('/');
         id = profile.substr(0, slash);
@@ -89,7 +91,7 @@ bool planTable(const Installation &host, const Request &request, const Identity 
         error = strings::wrongCard;
         return false;
     }
-    const Image *image = catalogImage(game);
+    const Image *image = game.platform == "spike2" && !request.name.empty() ? nullptr : catalogImage(game);
     auto title = request.name;
     if (title.empty()) title = image ? suggestedName(*image) : wide(game.gameDirectory) + strings::fallbackTableSuffix;
     if (!availableName(host.tables, title, error)) return false;
@@ -98,11 +100,11 @@ bool planTable(const Installation &host, const Request &request, const Identity 
     if (!setProfile(game, image, out, error)) return false;
     auto id = out.gameId();
     const auto version = out.profile.substr(id.size()+1);
-    if (!rom_set::installationName(game.gameDirectory, id, version, &setName)) {
+    if (setName.empty() && !rom_set::installationName(game.gameDirectory, id, version, &setName)) {
         error = strings::invalidGame;
         return false;
     }
-    out.rom = out.folder / "kiki" / "images" / (setName + ".zip");
+    out.rom = out.folder / "kiki" / "images" / io::path(wide(setName) + L".zip");
     out.vpx = out.folder / io::path(title + L".vpx");
     if (!validLaunchInfo(out)) { error = strings::invalidGame; return false; }
     return true;
@@ -205,9 +207,7 @@ std::vector<Table> findGames(const fs::path &selected, Task &task) {
             : inspect::detail::inspectExtractedRoot(io::name(path),inspect::InspectionDepth::Identity);
         if (root.layoutStatus != "complete" || root.identity.gameId.empty() ||
             root.runtime.gameBinary.empty()) continue;
-        if (root.vpmu && rom_set::systemPath(root.path) == root.path) continue;
         Identity game;
-        game.vpmu = root.vpmu;
         game.gameId = root.identity.gameId;
         game.version = root.identity.version;
         game.gameDirectory = root.identity.titleDirectory;
@@ -217,7 +217,8 @@ std::vector<Table> findGames(const fs::path &selected, Task &task) {
         item.rom = path;
         if (!zip) item.binary = root.runtime.gameBinary;
         std::wstring why;
-        if (!setProfile(game,catalogImage(game),item,why) || !validLaunchInfo(item)) continue;
+        const auto *image = game.platform == "spike2" ? nullptr : catalogImage(game);
+        if (!setProfile(game, image, item, why) || !validLaunchInfo(item)) continue;
         if (tables.size() == 1) item.vpx = tables.front();
         else for (const auto &vpx : tables)
             if (vpx.stem() == path.stem() || vpx.stem() == table.filename()) {
@@ -305,15 +306,9 @@ bool addGame(const Installation &host, const Request &request, Table &result, Ta
         return planTable(host, request, game, table, *set, *why);
     };
     Identity installed;
-    if (request.source != Source::Download && io::equalCase(io::name(input.extension()), L".zip") &&
-        rom_set::inspectRomSet(io::name(input), nullptr, nullptr)) {
-        rom_set_install::AutomaticSupport support{request.libraryCandidates};
+    if (request.source == Source::RomSet) {
         if (!rom_set_install::installPreparedSet(io::name(input), io::name(images), &installed,
-                                                &error, progress, resolve, io::name(request.librarySource), &support)) {
-            if (support.unavailable && !task.cancelled)
-                error += L" Go back to retry or choose a local Kiki SPIKE 2 ZIP.";
-            return false;
-        }
+                                                &error, progress, resolve)) return false;
     } else if (!rom_set_install::installFromImage(io::name(input), io::name(images), &installed,
                                                  &error, progress, nullptr, nullptr, io::name(request.key), resolve)) {
         return false;

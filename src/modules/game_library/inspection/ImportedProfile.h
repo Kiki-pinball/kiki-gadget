@@ -3,8 +3,8 @@
 #include "platform/windows/PortableEnvironment.h"
 
 namespace kiki::native::inspect {
-// Full native inspection verifies the profile and bundled files. A separate
-// installed module is resolved at launch. Only machine ROMs need a catalog probe.
+// Native inspection already verified the package. SPIKE 2 ZIPs skip this
+// catalog probe and select a machine when the runtime opens the ROM.
 template<class MachineCheck>
 bool importedProfileSupported(const RootReport &root, const std::wstring &profile,
                               MachineCheck checkMachine) {

@@ -26,7 +26,6 @@ enum class RuntimeToggle {
     InsiderConnected,
     Topper,
     Spike2Serialized,
-    Spike2DirectVideo,
 };
 
 struct RuntimeOverrides {
@@ -36,7 +35,6 @@ struct RuntimeOverrides {
     int insiderConnected = -1;
     int topper = -1;
     int spike2Serialized = -1;
-    int spike2DirectVideo = -1;
 };
 
 struct GameSelection {
@@ -163,8 +161,6 @@ inline int runtimeOverride(const RuntimeOverrides &overrides,
             return overrides.topper;
         case RuntimeToggle::Spike2Serialized:
             return overrides.spike2Serialized;
-        case RuntimeToggle::Spike2DirectVideo:
-            return overrides.spike2DirectVideo;
     }
     return -1;
 }
@@ -188,9 +184,6 @@ inline void setRuntimeOverride(RuntimeOverrides *overrides,
             break;
         case RuntimeToggle::Spike2Serialized:
             overrides->spike2Serialized = value;
-            break;
-        case RuntimeToggle::Spike2DirectVideo:
-            overrides->spike2DirectVideo = value;
             break;
     }
 }
@@ -274,7 +267,6 @@ inline bool globalRuntimeToggle(const Settings &settings,
         case RuntimeToggle::FactoryConfigInvalid:
         case RuntimeToggle::QrReaderDisconnected:
         case RuntimeToggle::Spike2Serialized:
-        case RuntimeToggle::Spike2DirectVideo:
             return false;
     }
     return false;

@@ -70,9 +70,10 @@ RuntimeProbe probeRuntime(const PortablePaths &paths,
         return result;
     }
     for (const auto& machine : host.catalog()) {
-        if (!(machine.formats & KIKI_HOST_ROM_SET)) continue;
-        if (machine.system == "spike2") result.spike2RomSets = true;
-        else result.extendedRomSets = true;
+        if (machine.system != "spike2" && (machine.formats & KIKI_HOST_ROM_SET)) {
+            result.extendedRomSets = true;
+            break;
+        }
     }
     result.ready = result.deepValidated = true;
     result.detail = L"Verified engine and catalog";

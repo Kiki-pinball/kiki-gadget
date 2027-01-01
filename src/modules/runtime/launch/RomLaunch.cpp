@@ -95,8 +95,6 @@ RuntimeOptionNames runtimeOptionNames(RuntimeOption option) {
                     workbench::legacy::legacyOptionName(workbench::legacy::kTopperOption)};
         case RuntimeOption::Spike2Serialized:
             return {L"KIKI_SPIKE2_SERIAL", nullptr};
-        case RuntimeOption::Spike2DirectVideo:
-            return {L"KIKI_SPIKE2_VIDEO", nullptr};
     }
     return {};
 }
@@ -167,7 +165,7 @@ void saveAndSetEnvironmentValue(const std::wstring &name,
 
 bool runtimeOptionEnabled(const std::wstring &text, RuntimeOption option) {
     const RuntimeOptionNames names = runtimeOptionNames(option);
-    bool enabled = option == RuntimeOption::Spike2DirectVideo;
+    bool enabled = false;
     size_t begin = 0;
     while (begin < text.size()) {
         while (begin < text.size() && runtimeOptionSeparator(text[begin]))
@@ -181,9 +179,7 @@ bool runtimeOptionEnabled(const std::wstring &text, RuntimeOption option) {
                 text.substr(begin, nameEnd - begin), names)) {
             const auto value = equals < end
                 ? text.substr(equals + 1, end - equals - 1) : L"1";
-            const int state =
-                option == RuntimeOption::Spike2DirectVideo
-                ? (value == L"gstreamer" ? 0 : 1) : option == RuntimeOption::Spike2Serialized
+            const int state = option == RuntimeOption::Spike2Serialized
                 ? (value == L"1" ? 1 : 0) : runtimeOptionValueState(value);
             if (state >= 0) enabled = state != 0;
         }
@@ -217,9 +213,7 @@ std::wstring setRuntimeOption(const std::wstring &text, RuntimeOption option,
         result.pop_back();
     if (!result.empty()) result += L"\r\n";
     result += names.canonical;
-    result +=
-        option == RuntimeOption::Spike2DirectVideo
-        ? (enabled ? L"=direct" : L"=gstreamer") : (enabled ? L"=1" : L"=0");
+    result += enabled ? L"=1" : L"=0";
     return result;
 }
 
@@ -257,7 +251,6 @@ bool effectiveRuntimeOption(const workbench::Settings &settings,
     if (overrideValue >= 0) return overrideValue != 0;
     switch (option) {
         case RuntimeOption::Spike2Serialized:
-        case RuntimeOption::Spike2DirectVideo:
             return runtimeOptionEnabled(settings.runtimeOptions, option);
         default:
             return workbench::globalRuntimeToggle(settings, option);
@@ -279,7 +272,7 @@ std::wstring effectiveRuntimeOptions(
              RuntimeOption::QrReaderDisconnected,
              RuntimeOption::InsiderConnected,
              RuntimeOption::Topper,
-             RuntimeOption::Spike2Serialized, RuntimeOption::Spike2DirectVideo})
+             RuntimeOption::Spike2Serialized})
         result = setRuntimeOption(
             result, option, effectiveRuntimeOption(settings, game, option));
     return withoutUnsupportedOptions(std::move(result));
@@ -294,8 +287,6 @@ std::wstring effectiveVpxRuntimeOptions(
         effectiveRuntimeOption(settings, game, RuntimeOption::InsiderConnected));
     result = setRuntimeOption(result, RuntimeOption::Topper,
         effectiveRuntimeOption(settings, game, RuntimeOption::Topper));
-    result = setRuntimeOption(result, RuntimeOption::Spike2DirectVideo,
-        effectiveRuntimeOption(settings, game, RuntimeOption::Spike2DirectVideo));
     result = setRuntimeOption(result, RuntimeOption::Spike2Serialized,
         effectiveRuntimeOption(settings, game, RuntimeOption::Spike2Serialized));
     return withoutUnsupportedOptions(std::move(result));
@@ -306,9 +297,6 @@ std::wstring runtimeOptionsForPlatform(
     std::vector<RuntimeOption> *dropped) {
     std::wstring result = text;
     result = withoutUnsupportedOptions(std::move(result));
-    if (platform != "spike2" &&
-        runtimeOptionEnabled(result, RuntimeOption::Spike2DirectVideo))
-        result = setRuntimeOption(result, RuntimeOption::Spike2DirectVideo, false);
     if (platform != "spike2" &&
         runtimeOptionEnabled(result, RuntimeOption::Spike2Serialized)) {
         result = setRuntimeOption(result, RuntimeOption::Spike2Serialized, false);
@@ -339,8 +327,6 @@ const wchar_t *runtimeOptionLabel(RuntimeOption option) {
         case RuntimeOption::Topper: return L"Topper";
         case RuntimeOption::Spike2Serialized:
             return L"Serialized scheduling (Spike 2 diagnostic)";
-        case RuntimeOption::Spike2DirectVideo:
-            return L"Direct video (FFmpeg, Spike 2 default)";
     }
     return L"Runtime option";
 }
@@ -404,6 +390,7 @@ bool prepareLaunchSettingsFromExtractedRoot(
         ? root.path
         : (fs::path(root.path) / fs::path(wide(root.runtime.gameBinary))).wstring();
     settings->sysrootPath = root.path;
+    settings->spike2RomSet = root.kind == "rom_set" && root.runtime.platform == "spike2";
     settings->statePath = stateDirectory;
     settings->profileId = profile + L"/" + exactVersion;
     return true;

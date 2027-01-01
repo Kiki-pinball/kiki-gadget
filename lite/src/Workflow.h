@@ -69,15 +69,13 @@ bool updateSupport(const UpdateOffer &offer, Installation &host, bool &changed,
 const wchar_t *hostSelectionHint();
 std::wstring hostFolderName();
 
-enum class Source { Download, Card };
+enum class Source { Download, Card, RomSet };
 struct Request {
     Source source = Source::Card;
     fs::path file;
     fs::path key;  // Optional, used only while reading an encrypted card.
     const Image *download = nullptr;
     std::wstring name;  // Empty uses the exact release in Gadget's catalog.
-    fs::path librarySource; // Optional manual override.
-    std::vector<std::wstring> libraryCandidates;
 };
 
 struct Table {

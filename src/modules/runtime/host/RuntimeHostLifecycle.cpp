@@ -39,26 +39,22 @@ using namespace detail;
 
 namespace {
 
-// Inspect the actual game, including a compact set whose system is in
-// a different file. Leave full validation and execution to the runtime.
-const linked::Platform *launchPlatform(const std::wstring &path, bool archive,
+// ZIP inspection already read the ELF identification and machine fields.
+const linked::Platform *launchPlatform(const std::wstring &path, const SternRootInfo &root,
                                        const linked::Platform &external) {
-    std::array<std::uint8_t, 20> header{};
-    if (archive) {
-        std::vector<std::uint8_t> bytes;
-        std::uint64_t size = 0;
-        if (!rom_set::readRomSetMember(path, "game", header.size(), &bytes, &size, nullptr) ||
-            bytes.size() != header.size()) return nullptr;
-        std::copy(bytes.begin(), bytes.end(), header.begin());
-    } else {
+    auto elfClass = root.elfClass;
+    unsigned machine = root.elfMachine;
+    if (!root.usesSet) {
+        std::array<std::uint8_t, 20> header{};
         std::ifstream game(std::filesystem::path(extendedLengthPath(path)), std::ios::binary);
-        if (!game.read(reinterpret_cast<char *>(header.data()), header.size())) return nullptr;
+        if (!game.read(reinterpret_cast<char *>(header.data()), header.size()) ||
+            header[0] != 0x7f || header[1] != 'E' || header[2] != 'L' ||
+            header[3] != 'F' || header[5] != 1) return nullptr;
+        elfClass = header[4];
+        machine = header[18] | (unsigned(header[19]) << 8);
     }
-    if (header[0] != 0x7f || header[1] != 'E' || header[2] != 'L' ||
-        header[3] != 'F' || header[5] != 1) return nullptr;
-    const auto machine = header[18] | (unsigned(header[19]) << 8);
-    if (header[4] == 1 && machine == 40) return linked::find("spike2");
-    if (card::extendedElf(header[4], machine)) {
+    if (elfClass == 1 && machine == 40) return linked::find("spike2");
+    if (card::extendedElf(elfClass, machine)) {
         if (const auto *builtIn = linked::find(card::additional.platform)) return builtIn;
         return &external;
     }
@@ -104,8 +100,7 @@ bool RuntimeHost::start(const PortablePaths &paths,
     }
     stopFailed_ = false;
     auto settings = requested;
-    if (settings.sysrootPath == settings.gamePath)
-        settings.sysrootPath = rom_set::systemPath(settings.gamePath);
+    if (settings.sysrootPath.empty()) settings.sysrootPath = settings.gamePath;
     log_ = log;
     const auto hostAt = settings.debugLogs ? GetTickCount64() : 0;
     runRomRequestedAt_ = settings.debugLogs ? preflight.requestedAt : 0;
@@ -114,19 +109,7 @@ bool RuntimeHost::start(const PortablePaths &paths,
     SternRootInfo rootInfo;
     const bool rootPresent = sternSystemRootPresent(settings.sysrootPath, &rootInfo);
     const bool usesSet = rootInfo.usesSet;
-    auto checked = preflight.probe;
-    if (usesSet) {
-        if (!rootInfo.elfClass) {
-            if (error) *error = L"The ROM set has no valid game executable.";
-            return false;
-        }
-        if (!checked.validatedFor(settings.runtimePath))
-            checked = probeRuntime(paths, settings.runtimePath);
-        if (!checked.ready || !(rootInfo.elfClass == 2 ? checked.extendedRomSets : checked.spike2RomSets)) {
-            if (error) *error = L"Update the selected runtime to launch this ROM set. Your saves have not been changed.";
-            return false;
-        }
-    }
+    const auto &checked = preflight.probe;
     if (!regularFile(settings.gamePath)) {
         if (error) *error = L"Select an existing game executable.";
         return false;
@@ -135,25 +118,21 @@ bool RuntimeHost::start(const PortablePaths &paths,
         if (error) *error = L"Select an existing Stern system root.";
         return false;
     }
-    if (settings.profileId.empty()) {
-        if (error) *error = L"An exact machine profile ID is required.";
-        return false;
-    }
-    if (runtimeRootIsDirectoryLink(settings.sysrootPath)) {
+    if (!usesSet && runtimeRootIsDirectoryLink(settings.sysrootPath)) {
         if (error)
             *error =
                 L"Kiki cannot start from this ROM root because it is a Windows directory link (reparse point), not the extracted directory itself. This can happen when an older table workspace links to an extracted image stored somewhere else. The runtime pins real roots so a moved or replaced link cannot redirect game files while they are in use. Move the extracted root into the table's kiki\\images\\<game-version> folder, or select the original extracted root directly.\r\n\r\nLinked ROM root:\r\n" +
                 settings.sysrootPath;
         return false;
     }
-    if (settings.statePath.empty() || pathsOverlap(extendedLengthPath(settings.sysrootPath),
-                                                   extendedLengthPath(settings.statePath))) {
+    if (settings.statePath.empty() || (!usesSet && pathsOverlap(extendedLengthPath(settings.sysrootPath),
+                                                               extendedLengthPath(settings.statePath)))) {
         if (error) *error = L"Writable state must be outside the ROM root.";
         return false;
     }
 
     const linked::Platform unsupported{};
-    const auto *gamePlatform = launchPlatform(settings.gamePath, usesSet, unsupported);
+    const auto *gamePlatform = launchPlatform(settings.gamePath, rootInfo, unsupported);
     if (gamePlatform == &unsupported) gamePlatform = nullptr;
     if (!gamePlatform || (usesSet && (rootInfo.elfClass == 2) != gamePlatform->extraOptions)) {
         if (error) *error = L"The game executable uses an unavailable or mismatched platform.";
@@ -187,25 +166,32 @@ bool RuntimeHost::start(const PortablePaths &paths,
     }
 
 
-    const std::wstring canonicalProfileId = settings.profileId;
     const uint32_t profilePlatform = gamePlatform->id;
-    const auto requestedId = utf8(canonicalProfileId);
+    const auto requestedId = utf8(settings.profileId);
+    const std::string game = utf8(settings.gamePath);
     auto machine = engine::record<kiki_host_profile>();
-    if (engine_->api().find_profile(nullptr, requestedId.c_str(), &machine) != KIKI_HOST_OK ||
+    const auto resolved = usesSet && gamePlatform->name == "spike2"
+        ? engine_->api().spike_resolve_rom(game.c_str(), requestedId.c_str(), &machine)
+        : engine_->api().find_profile(nullptr, requestedId.c_str(), &machine);
+    if (resolved != KIKI_HOST_OK || !machine.system_id || !machine.profile_id ||
         gamePlatform->name != machine.system_id ||
         !(machine.formats & (usesSet ? KIKI_HOST_ROM_SET : KIKI_HOST_EXTRACTED))) {
         if (error) *error = L"The selected machine or image format is unavailable.";
         stop();
         return false;
     }
+    const auto canonicalProfileId = wide(machine.profile_id);
+    // Save identity follows the installed version even when a nearby runtime
+    // profile was selected to run it.
+    const auto &saveProfile = settings.profileId.empty() ? canonicalProfileId : settings.profileId;
     // The library reviews upgrades before launching. Only seed missing
     // namespaces for existing saves, without scanning older progress again.
     std::wstring progressNotice;
     const bool ready = std::filesystem::exists(settings.statePath)
         ? ensureDirectory(settings.statePath, error) &&
-          seedStateNamespaces(settings.sysrootPath, settings.statePath, error)
+          seedStateNamespaces(settings.sysrootPath, rootInfo.compact, settings.statePath, error)
         : prepareGameStateForLaunch(settings.sysrootPath, settings.statePath,
-                                    canonicalProfileId, error, &progressNotice);
+                                    saveProfile, error, &progressNotice, &rootInfo);
     if (!ready) {
         stop();
         return false;
@@ -257,20 +243,15 @@ bool RuntimeHost::start(const PortablePaths &paths,
             log_->write(L"[runtime] " + std::wstring(rom_launch::runtimeOptionLabel(option)) +
                         L" is unavailable for this game. Starting without it.");
     }
-    // The VPX plugin keys a state to the canonical profile's installation
-    // id, so stamp the state with that id, not the image-derived one. A
-    // state the plugin would not adopt only costs a log line here; Gadget
-    // never refuses to start over the marker.
     {
         std::wstring markerNote;
-        if (!ensureStateIdentityMarker(settings.statePath, canonicalProfileId,
+        if (!ensureStateIdentityMarker(settings.statePath, saveProfile,
                                        &markerNote) && log_)
             log_->write(L"[runtime] state identity marker: " + markerNote);
     }
 
     // The runtime opens and validates the executable. Do not read it again here
     // just to supply a redundant host digest or diagnostic provenance.
-    const std::string game = utf8(settings.gamePath);
     const std::string sysroot = utf8(settings.sysrootPath);
     const std::string state = utf8(settings.statePath);
     const std::string profile = utf8(canonicalProfileId);
@@ -531,7 +512,7 @@ std::wstring RuntimeHost::stateText(bool *failed) const {
     switch (state) {
         case KIKI_RUNTIME_CREATED: return L"Created";
         case KIKI_RUNTIME_LOADED: return L"Loaded";
-        case KIKI_RUNTIME_RUNNING: return profileId_.empty() ? L"Running (profile-free)" : L"Running";
+        case KIKI_RUNTIME_RUNNING: return L"Running";
         case KIKI_RUNTIME_STOPPED: return L"Stopped";
         case KIKI_RUNTIME_FAILED:
             return L"Failed: " + runtimeError(KIKI_STATUS_INTERNAL_ERROR);

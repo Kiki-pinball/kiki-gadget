@@ -39,9 +39,6 @@ void validateRuntimeLayout(const std::filesystem::path &root,
 bool emptyIdentity(const Identity &value);
 bool emptyRuntime(const Runtime &value);
 RootReport inspectExtractedRoot(const std::wstring &path, InspectionDepth depth);
-// A self-contained Spike 2 ROM set file (kind "rom_set"); see
-// RootRomSetInspection.cpp.
-RootReport inspectRomSetRoot(const std::wstring &path, InspectionDepth depth,
-                             const std::string &compactSet = {});
+RootReport inspectRomSetRoot(const std::wstring &path, InspectionDepth depth);
 
 }  // namespace kiki::native::inspect::detail

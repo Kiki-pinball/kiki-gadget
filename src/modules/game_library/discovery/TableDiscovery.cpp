@@ -97,36 +97,6 @@ bool containsGameExecutable(const std::wstring &root) {
     return false;
 }
 
-// The shape of a PinMAME Spike 2 set file name, <stem>_<digits>[h|e].zip
-// (dpool_116h.zip). Only a cheap filter: inspection reads the set itself.
-bool romSetFileName(std::wstring name) {
-    std::transform(name.begin(), name.end(), name.begin(),
-                   [](wchar_t c) { return static_cast<wchar_t>(std::towlower(c)); });
-    if (name.size() < 9 || name.compare(name.size() - 4, 4, L".zip") != 0) return false;
-    std::wstring stem = name.substr(0, name.size() - 4);
-    rom_set::SetName edition;
-    if (rom_set::recognizeSetPath(name, &edition)) return true;
-    // Canonical <profile>-M.mm.p.zip also covers developer releases.
-    const auto dash = stem.rfind(L'-');
-    if (dash != std::wstring::npos) {
-        if (!dash || stem.find_first_not_of(L"abcdefghijklmnopqrstuvwxyz0123456789_") != dash)
-            return false;
-        const auto version = stem.substr(dash + 1);
-        return !version.empty() && version.front() != L'.' && version.back() != L'.' &&
-               version.find(L"..") == std::wstring::npos &&
-               version.find_first_not_of(L"0123456789.") == std::wstring::npos &&
-               std::count(version.begin(), version.end(), L'.') == 2;
-    }
-    if (stem.back() == L'h' || stem.back() == L'e') stem.pop_back();
-    const std::size_t underscore = stem.rfind(L'_');
-    if (underscore == std::wstring::npos || underscore == 0) return false;
-    const std::wstring digits = stem.substr(underscore + 1);
-    return (digits.size() == 3 || digits.size() == 4) &&
-           std::all_of(digits.begin(), digits.end(), [](wchar_t c) { return c >= L'0' && c <= L'9'; }) &&
-           std::all_of(stem.begin(), stem.begin() + static_cast<std::ptrdiff_t>(underscore),
-                       [](wchar_t c) { return (c >= L'a' && c <= L'z') || (c >= L'0' && c <= L'9'); });
-}
-
 void populateExtractedRomRoots(TableEntry *entry) {
     const std::wstring images =
         library_onboarding::plannedStorageDirectory(entry->directory, L"images", {});
@@ -136,10 +106,7 @@ void populateExtractedRomRoots(TableEntry *entry) {
          item.increment(failure)) {
         std::error_code kind;
         if ((item->is_directory(kind) && containsGameExecutable(item->path().wstring())) ||
-            (item->is_regular_file(kind) &&
-             (romSetFileName(item->path().filename().wstring()) ||
-              (_wcsicmp(item->path().extension().c_str(), L".zip") == 0 &&
-               regularFile(item->path().wstring() + rom_set::vpmuSuffix)))))
+            (item->is_regular_file(kind) && _wcsicmp(item->path().extension().c_str(), L".zip") == 0))
             entry->extractedRomRoots.push_back(item->path().wstring());
     }
     std::sort(entry->extractedRomRoots.begin(),

@@ -1,7 +1,6 @@
 #pragma once
 
 #include "modules/runtime/sessions/ManagedVpxSession.h"
-#include "modules/game_import/archive/rom_set/RomEdition.h"
 
 namespace kiki::gadget_app {
 
@@ -24,11 +23,16 @@ inline GamePreparationPaths gamePreparationPaths(
     using namespace kiki::native::managed_vpx;
     const auto profile = tableFile.empty() ? std::wstring()
         : resolvedTableProfileId(tableFile, tableProfile);
-    if (!profile.empty()) {
-        const bool useSelectedRom = _wcsicmp(profile.c_str(), rootSettings.profileId.c_str()) == 0 &&
-            native::rom_set::isModifiedSet(rootSettings.gamePath);
-        return {profile, resolvedTableStatePath(tableFile, profile), true, useSelectedRom};
+    if (!tableFile.empty() && rootSettings.spike2RomSet && !rootSettings.profileId.empty()) {
+        const auto game = profile.substr(0, profile.find(L'/'));
+        const auto selected = rootSettings.profileId.substr(0, rootSettings.profileId.find(L'/'));
+        if (profile.empty() || _wcsicmp(game.c_str(), selected.c_str()) == 0) {
+            const auto &id = rootSettings.profileId;
+            return {id, resolvedTableStatePath(tableFile, id, true), true, true};
+        }
     }
+    if (!profile.empty())
+        return {profile, resolvedTableStatePath(tableFile, profile), true, false};
     // A ROM selected for authoring does not configure the table. In particular,
     // profile aliases and normalized versions need not name its actual folder.
     return {rootSettings.profileId, rootSettings.statePath, false};
