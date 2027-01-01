@@ -3,10 +3,8 @@
 #include <algorithm>
 
 namespace kiki::native::zip::detail {
-namespace {
-
-bool expandMember(const Reader &reader, const Member &member,
-                  Output *output, std::wstring *error) {
+bool memberOffset(const Reader &reader, const Member &member,
+                  std::uint64_t *offset, std::wstring *error) {
     if ((member.flags & 1) || (member.method != 0 && member.method != 8)) {
         setError(error, L"The ZIP member is encrypted or uses unsupported compression.");
         return false;
@@ -31,6 +29,15 @@ bool expandMember(const Reader &reader, const Member &member,
         setError(error, L"A ZIP member's data is outside the archive.");
         return false;
     }
+    *offset = dataOffset;
+    return true;
+}
+
+namespace {
+bool expandMember(const Reader &reader, const Member &member,
+                  Output *output, std::wstring *error) {
+    std::uint64_t dataOffset = 0;
+    if (!memberOffset(reader, member, &dataOffset, error)) return false;
     bool ok = true;
     if (member.method == 0) {
         if (member.compressed != member.uncompressed) {

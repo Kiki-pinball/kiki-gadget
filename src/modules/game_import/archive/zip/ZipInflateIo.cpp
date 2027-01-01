@@ -114,8 +114,6 @@ bool Output::finish(std::uint64_t expected, std::uint32_t crc,
     return true;
 }
 
-std::uint64_t Output::total() const { return total_; }
-
 void Output::close() {
     file_.close();
 }

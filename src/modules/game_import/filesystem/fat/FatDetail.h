@@ -17,13 +17,13 @@ void setError(std::wstring *out, const std::wstring &message);
 class Reader {
 public:
     ~Reader() = default;
-    bool open(const std::wstring &path, std::uint64_t offset,
+    bool open(const image::CardSource &path, std::uint64_t offset,
               std::uint64_t bytes, std::wstring *error);
     bool read(std::uint64_t offset, void *output, std::size_t bytes,
               std::wstring *error) const;
 
 private:
-    io::File file_;
+    image::CardReader file_;
     std::uint64_t offset_ = 0;
     std::uint64_t bytes_ = 0;
 };
@@ -37,7 +37,7 @@ struct Entry {
 
 class FileSystem {
 public:
-    bool open(const std::wstring &path, std::uint64_t offset,
+    bool open(const image::CardSource &path, std::uint64_t offset,
               std::uint64_t bytes, std::wstring *error);
     bool directory(std::uint32_t cluster, std::vector<Entry> *entries,
                    std::wstring *error) const;

@@ -5,11 +5,6 @@
 namespace kiki::native::zip::detail {
 namespace {
 
-struct Huffman {
-    std::array<unsigned, 16> count{};
-    std::vector<unsigned> symbols;
-};
-
 bool construct(const std::vector<unsigned> &lengths, Huffman *table,
                bool allowIncomplete, std::wstring *error) {
     table->count.fill(0);
@@ -66,8 +61,8 @@ bool decode(Bits *bits, const Huffman &table, unsigned *symbol,
 }
 
 bool compressedBlock(Bits *bits, const Huffman &literal,
-                     const Huffman &distance, Output *output,
-                     std::wstring *error) {
+                     const Huffman &distance, Output *output, bool last,
+                     DeflateIndex *index, std::uint64_t end, std::wstring *error) {
     static constexpr unsigned lengthBase[] = {
         3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,
         115,131,163,195,227,258};
@@ -79,7 +74,18 @@ bool compressedBlock(Bits *bits, const Huffman &literal,
     static constexpr unsigned distanceExtra[] = {
         0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,
         12,12,13,13};
+    auto boundary = index ? index->back().position + pointSpacing : end;
     for (;;) {
+        if (output->total() >= boundary) {
+            if (!index) return true;
+            auto &point = index->emplace_back();
+            bits->save(point);
+            output->save(point);
+            point.last = last;
+            point.literal = literal;
+            point.distance = distance;
+            boundary = point.position + pointSpacing;
+        }
         unsigned symbol = 0;
         if (!decode(bits, literal, &symbol, error)) return false;
         if (symbol < 256) {
@@ -190,11 +196,31 @@ bool dynamicTables(Bits *bits, Huffman *literal, Huffman *distance,
 }  // namespace
 
 bool inflate(const Reader &reader, std::uint64_t offset, std::uint64_t bytes,
-             Output *output, std::wstring *error) {
+             Output *output, std::wstring *error, DeflateIndex *index,
+             const DeflatePoint *start, std::uint64_t end) {
+    if (index) {
+        index->emplace_back();
+        index->back().input = offset;
+    }
+    if (start) {
+        if (start->input < offset || start->input - offset > bytes) return false;
+        bytes -= start->input - offset;
+        offset = start->input;
+        output->resume(*start);
+    }
     CompressedInput input(reader, offset, bytes);
     Bits bits(input);
     bool final = false;
-    while (!final) {
+    if (start) {
+        unsigned ignored = 0;
+        if (!bits.take(start->skipBits, &ignored, error)) return false;
+        if (!start->literal.symbols.empty()) {
+            final = start->last;
+            if (!compressedBlock(&bits, start->literal, start->distance, output, final, nullptr, end, error))
+                return false;
+        }
+    }
+    while (!final && output->total() < end) {
         unsigned last = 0, type = 0;
         if (!bits.take(1, &last, error) || !bits.take(2, &type, error))
             return false;
@@ -215,12 +241,17 @@ bool inflate(const Reader &reader, std::uint64_t offset, std::uint64_t bytes,
                 if (!input.byte(&value, error) || !output->emit(value, error))
                     return false;
             }
+            if (index && !final && output->total() - index->back().position >= pointSpacing) {
+                auto &point = index->emplace_back();
+                bits.save(point);
+                output->save(point);
+            }
         } else if (type == 1 || type == 2) {
             Huffman literal, distance;
             if ((type == 1 && !fixedTables(&literal, &distance, error)) ||
                 (type == 2 &&
                  !dynamicTables(&bits, &literal, &distance, error)) ||
-                !compressedBlock(&bits, literal, distance, output, error))
+                !compressedBlock(&bits, literal, distance, output, final, index, end, error))
                 return false;
         } else {
             setError(error,

@@ -4,7 +4,26 @@
 
 namespace kiki::native::extract::detail {
 
-bool identifyPartitions(const std::wstring &sourceImage,
+namespace {
+class PartitionView final : public ext::RandomAccessSource {
+public:
+    PartitionView(const ext::RandomAccessSource &card, std::uint64_t offset, std::uint64_t bytes)
+        : card_(card), offset_(offset), bytes_(bytes) {}
+    std::uint64_t size() const override { return bytes_; }
+    bool read(std::uint64_t at, void *out, size_t count, std::wstring *error) const override {
+        if (at > bytes_ || count > bytes_ - at) {
+            setError(error, L"Read outside the SD-card partition.");
+            return false;
+        }
+        return card_.read(offset_ + at, out, count, error);
+    }
+private:
+    const ext::RandomAccessSource &card_;
+    std::uint64_t offset_, bytes_;
+};
+}
+
+bool identifyPartitions(const image::CardSource &sourceImage,
                         const image::Inventory &inventory,
                         const std::wstring &keyPath,
                         PartitionSelection *selection,
@@ -39,14 +58,18 @@ bool identifyPartitions(const std::wstring &sourceImage,
         const std::uint64_t bytes = partition.sectorCount * 512;
         ext::RandomAccessSource *source = nullptr;
         if (partition.fileSystem == image::FileSystem::Luks2) {
-            auto decrypted = card::open(sourceImage, offset, bytes, keyPath, error);
+            auto decrypted = card::open(sourceImage.path, offset, bytes, keyPath, error);
             if (!decrypted) return false;
             source = decrypted.get();
-            selection->decryptedSources.push_back(std::move(decrypted));
+            selection->partitionSources.push_back(std::move(decrypted));
+        } else if (sourceImage.stream) {
+            auto view = std::make_unique<PartitionView>(*sourceImage.stream, offset, bytes);
+            source = view.get();
+            selection->partitionSources.push_back(std::move(view));
         }
         const bool isRoot = source
             ? ext::pathExists(*source, "/etc/init.d", true, nullptr)
-            : ext::pathExists(sourceImage, offset, bytes, "/etc/init.d", true,
+            : ext::pathExists(sourceImage.path, offset, bytes, "/etc/init.d", true,
                               nullptr);
         if (!selection->root && isRoot) {
             selection->root = &partition;
@@ -55,19 +78,19 @@ bool identifyPartitions(const std::wstring &sourceImage,
         std::vector<std::string> entries;
         const bool listed = source
             ? ext::rootEntries(*source, &entries, nullptr)
-            : ext::rootEntries(sourceImage, offset, bytes, &entries, nullptr);
+            : ext::rootEntries(sourceImage.path, offset, bytes, &entries, nullptr);
         if (!listed)
             continue;
         const bool hasPackageIndex = source
             ? ext::pathExists(*source, "/spk/index", true, nullptr)
-            : ext::pathExists(sourceImage, offset, bytes, "/spk/index", true,
+            : ext::pathExists(sourceImage.path, offset, bytes, "/spk/index", true,
                               nullptr);
         for (const std::string &name : entries) {
             if (name == "lost+found" || name == "spk") continue;
             const std::string gamePath = "/" + name + "/game";
             const bool isGame = source
                 ? ext::pathExists(*source, gamePath, false, nullptr)
-                : ext::pathExists(sourceImage, offset, bytes, gamePath, false,
+                : ext::pathExists(sourceImage.path, offset, bytes, gamePath, false,
                                   nullptr);
             if (isGame && !hasPackageIndex)
                 missingIndex = L"Found a game folder but no spk/index metadata. "

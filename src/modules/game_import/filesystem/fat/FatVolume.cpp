@@ -20,7 +20,7 @@ void setError(std::wstring *out, const std::wstring &message) {
     if (out) *out = message;
 }
 
-bool Reader::open(const std::wstring &path, std::uint64_t offset,
+bool Reader::open(const image::CardSource &path, std::uint64_t offset,
                   std::uint64_t bytes, std::wstring *error) {
     if (!file_.open(path)) {
         setError(error, L"Cannot open FAT image: " + io::lastError());
@@ -46,7 +46,7 @@ bool Reader::read(std::uint64_t offset, void *output, std::size_t bytes,
     return false;
 }
 
-bool FileSystem::open(const std::wstring &path, std::uint64_t offset,
+bool FileSystem::open(const image::CardSource &path, std::uint64_t offset,
                       std::uint64_t bytes, std::wstring *error) {
     if (!reader_.open(path, offset, bytes, error)) return false;
     std::array<std::uint8_t, 512> boot{};

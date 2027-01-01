@@ -7,7 +7,7 @@
 namespace kiki::native::importplan::detail {
 
 void planArchiveSource(Report *report, const std::wstring &rawCache,
-                       const std::string &imageMember) {
+                       const std::string &imageMember, bool romSet) {
     report->sourceKind = "zip-archive";
     report->cacheMode = "deferred";
     std::wstring archiveError;
@@ -54,6 +54,12 @@ void planArchiveSource(Report *report, const std::wstring &rawCache,
         });
     report->selectedIdentity = *selected;
     report->hasSelectedIdentity = true;
+    if (romSet && selected->size <= zip::maxIndexedCardBytes) {
+        report->cacheMode = "stream";
+        add(report, "raw_cache", "satisfied",
+            "Read the card directly from the ZIP. Encrypted cards require temporary storage.");
+        return;
+    }
     if (rawCache.empty()) {
         report->cacheMode = "temporary";
         add(report, "raw_cache", "satisfied",

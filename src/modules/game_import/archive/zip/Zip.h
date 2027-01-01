@@ -13,6 +13,9 @@ struct ExtractResult {
     std::uint64_t bytes = 0;
 };
 
+// Larger cards keep the disk-backed path to bound the in-memory seek index.
+inline constexpr std::uint64_t maxIndexedCardBytes = 64ULL << 30;
+
 struct ImageMember {
     std::string name;
     std::uint64_t size = 0;

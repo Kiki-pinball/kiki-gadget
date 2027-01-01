@@ -16,7 +16,7 @@ std::uint32_t little32(const std::uint8_t *bytes) {
            static_cast<std::uint32_t>(bytes[3]) << 24;
 }
 
-FileSystem identify(const io::File &file, const Partition &partition) {
+FileSystem identify(const CardReader &file, const Partition &partition) {
     const std::uint64_t offset = partition.firstLba * 512;
     std::array<std::uint8_t, 512> boot{};
     if (!file.read(offset, boot.data(), boot.size()))
@@ -56,7 +56,7 @@ bool clampToImage(Partition *partition, std::uint64_t imageSectors) {
     return true;
 }
 
-bool readTable(const io::File &file, std::uint64_t lba,
+bool readTable(const CardReader &file, std::uint64_t lba,
                std::array<std::uint8_t, 512> *sector) {
     return lba <= std::numeric_limits<std::uint64_t>::max() / 512 &&
         file.read(lba * 512, sector->data(), sector->size()) &&
@@ -74,13 +74,13 @@ const wchar_t *fileSystemName(FileSystem fileSystem) {
     }
 }
 
-bool inspectRawImage(const std::wstring &path, Inventory *inventory,
+bool inspectRawImage(const CardSource &path, Inventory *inventory,
                      std::wstring *error) {
     if (!inventory) return false;
     *inventory = {};
-    io::File file;
+    CardReader file;
     if (!file.open(path)) {
-        if (error) *error = L"Cannot open disk image " + path + L": " + io::lastError();
+        if (error) *error = L"Cannot open disk image " + path.path + L": " + io::lastError();
         return false;
     }
     std::array<std::uint8_t, 512> mbr{};

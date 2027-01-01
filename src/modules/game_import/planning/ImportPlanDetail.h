@@ -15,6 +15,6 @@ std::string crc32(std::uint32_t value);
 bool cacheMatches(const std::wstring &cache, const std::wstring &manifest,
                   const zip::ImageMember &identity);
 void planArchiveSource(Report *report, const std::wstring &rawCache,
-                       const std::string &imageMember);
+                       const std::string &imageMember, bool romSet);
 
 }  // namespace kiki::native::importplan::detail

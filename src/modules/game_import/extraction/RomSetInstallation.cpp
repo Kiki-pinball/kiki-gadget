@@ -4,7 +4,7 @@
 #include "RawImageExtractionDetail.h"
 
 #include "../archive/rom_set/RomSet.h"
-#include "../archive/zip/Zip.h"
+#include "../archive/zip/ZipCard.h"
 #include "../filesystem/ext/Ext.h"
 #include "../filesystem/fat/Fat.h"
 #include "../images/Image.h"
@@ -223,10 +223,12 @@ bool installFromImage(const std::wstring &image,
         return false;
     };
 
-    // A card read from a ZIP needs random access, so it is expanded once.
     TemporaryImage expanded;
-    std::wstring sourceImage = image;
+    image::CardSource sourceImage(image);
+    image::Inventory inventory;
+    std::unique_ptr<zip::CardImage> archive;
     unsigned writeStart = 1;
+    bool useTemporaryFile = false;
     if (extract::detail::zipPath(io::path(image))) {
         std::vector<zip::ImageMember> images;
         if (!zip::inspectImageMembers(image, &images, error)) return false;
@@ -234,7 +236,20 @@ bool installFromImage(const std::wstring &image,
             setError(error, L"Select a ZIP containing exactly one SD-card image.");
             return false;
         }
-        if (!checkSpace(imagesDirectory, images.front().size, error)) return false;
+        useTemporaryFile = images.front().size > zip::maxIndexedCardBytes;
+        if (!useTemporaryFile) archive = std::make_unique<zip::CardImage>();
+    }
+    if (archive) {
+        if (!archive->open(image, [&](std::uint64_t done, std::uint64_t total, const std::string &member) {
+                return report(static_cast<unsigned>(done * 35 / total), L"Checking the SD-card ZIP", wide(member));
+            }, error)) return false;
+        sourceImage.stream = archive.get();
+        writeStart = 36;
+    }
+    if (!useTemporaryFile && !image::inspectRawImage(sourceImage, &inventory, error)) return false;
+    // Encrypted card readers require a real file, also retained for a key retry.
+    if (useTemporaryFile || (archive && inventory.encrypted)) {
+        if (inventory.encrypted && !card::readable(true, error)) return false;
         const auto candidate = io::path(imagesDirectory) /
             (".kiki-set-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".raw");
         if (fs::exists(candidate, ec) || ec) {
@@ -245,13 +260,15 @@ bool installFromImage(const std::wstring &image,
         if (!zip::extractSingleImage(
                 image, io::name(candidate), &unpacked, error,
                 [&](std::uint64_t done, std::uint64_t total, const std::string &member) {
-                    return report(total ? static_cast<unsigned>(done * 35 / total) : 0,
+                    return report(writeStart + (total ? static_cast<unsigned>(done * 15 / total) : 0),
                                   L"Expanding the SD-card image", wide(member));
                 }))
             return false;
         expanded.path = io::name(candidate);
-        sourceImage = expanded.path;
-        writeStart = 36;
+        sourceImage = image::CardSource(expanded.path);
+        archive.reset();
+        writeStart += 15;
+        if (!image::inspectRawImage(sourceImage, &inventory, error)) return false;
     }
     if (!report(writeStart, L"Identifying the game", io::name(io::path(image).filename())))
         return false;
@@ -265,8 +282,6 @@ bool installFromImage(const std::wstring &image,
         if (result) *result = installed;
         return false;
     };
-    image::Inventory inventory;
-    if (!image::inspectRawImage(sourceImage, &inventory, error)) return false;
     if (inventory.encrypted) {
         if (!card::readable(true, error)) return false;
         installed.platform = card::additional.platform;
@@ -278,8 +293,8 @@ bool installFromImage(const std::wstring &image,
         return cardPlatform.empty() ? false : retryWithKey();
     installed.gameDirectory = partitions.gameDirectory;
     ext::Volume root, game;
-    if (!openVolume(&root, sourceImage, partitions.root, partitions.rootSource, error) ||
-        !openVolume(&game, sourceImage, partitions.game, partitions.gameSource, error) ||
+    if (!openVolume(&root, sourceImage.path, partitions.root, partitions.rootSource, error) ||
+        !openVolume(&game, sourceImage.path, partitions.game, partitions.gameSource, error) ||
         !identify(game, installed.gameDirectory, &installed, error)) {
         if (result) *result = installed;
         return false;

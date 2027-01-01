@@ -3,6 +3,7 @@
 #include "../../../../platform/ImportFile.h"
 
 #include "Zip.h"
+#include "DeflateIndex.h"
 
 #include <array>
 #include <cstdint>
@@ -60,6 +61,7 @@ public:
     CompressedInput(const Reader &reader, std::uint64_t offset,
                     std::uint64_t bytes);
     bool byte(std::uint8_t *value, std::wstring *error);
+    std::uint64_t nextByte() const { return offset_ - (available_ - position_); }
 
 private:
     const Reader &reader_;
@@ -75,6 +77,10 @@ public:
     explicit Bits(CompressedInput &input);
     bool take(unsigned count, unsigned *value, std::wstring *error);
     void align();
+    void save(DeflatePoint &point) const {
+        point.input = input_.nextByte() - (bits_ ? 1 : 0);
+        point.skipBits = bits_ ? 8 - bits_ : 0;
+    }
 
 private:
     CompressedInput &input_;
@@ -96,7 +102,17 @@ public:
     bool copy(unsigned distance, unsigned length, std::wstring *error);
     bool finish(std::uint64_t expected, std::uint32_t crc,
                 std::wstring *error);
-    std::uint64_t total() const;
+    std::uint64_t total() const { return total_; }
+    void save(DeflatePoint &point) const {
+        point.position = total_;
+        if (std::any_of(window_.begin(), window_.end(), [](auto b) { return b != 0; }))
+            point.history.assign(window_.begin(), window_.end());
+    }
+    void resume(const DeflatePoint &point) {
+        total_ = point.position;
+        std::copy(point.history.begin(), point.history.end(), window_.begin());
+    }
+    bool finishRange(std::wstring *error) { return flush(error); }
     void close();
 
 private:
@@ -116,7 +132,11 @@ private:
 };
 
 bool inflate(const Reader &reader, std::uint64_t offset,
-             std::uint64_t bytes, Output *output, std::wstring *error);
+             std::uint64_t bytes, Output *output, std::wstring *error,
+             DeflateIndex *index = nullptr, const DeflatePoint *start = nullptr,
+             std::uint64_t end = UINT64_MAX);
+bool memberOffset(const Reader &reader, const Member &member,
+                  std::uint64_t *offset, std::wstring *error);
 bool safeMemberPath(const std::wstring &destination, const std::string &name,
                     std::wstring *path, bool *directory,
                     std::wstring *error);

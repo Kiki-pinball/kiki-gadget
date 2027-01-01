@@ -65,7 +65,7 @@ void detectPlatform(Report *report, const std::wstring &detectionPath) {
     if (!report->selectedMember.empty())
         message = report->cacheMode == "metadata_match_unverified"
             ? "The platform cannot be trusted until the retained raw cache content is verified against the archive member."
-            : "The platform is determined after expanding the selected archive member.";
+            : "The platform is determined when reading the selected archive member.";
     else
         message = "The platform cannot be determined until an eligible archive member is selected.";
     detail::add(report, "platform", "deferred", message);
@@ -131,7 +131,7 @@ Report planImport(const std::wstring &source, const std::wstring &destination,
     const std::wstring sourceLower = lower(report.sourcePath);
     if (sourceAvailable && sourceLower.size() >= 4 &&
         sourceLower.compare(sourceLower.size() - 4, 4, L".zip") == 0) {
-        detail::planArchiveSource(&report, rawCache, imageMember);
+        detail::planArchiveSource(&report, rawCache, imageMember, target == Destination::RomSetFolder);
     } else if (sourceAvailable) {
         report.sourceKind = "raw-image";
         if (!imageMember.empty())

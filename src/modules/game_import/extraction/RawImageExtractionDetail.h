@@ -47,11 +47,11 @@ struct PartitionSelection {
     const image::Partition *boot = nullptr;
     ext::RandomAccessSource *rootSource = nullptr;
     ext::RandomAccessSource *gameSource = nullptr;
-    std::vector<std::unique_ptr<ext::RandomAccessSource>> decryptedSources;
+    std::vector<std::unique_ptr<ext::RandomAccessSource>> partitionSources;
     std::string gameDirectory;
 };
 
-bool identifyPartitions(const std::wstring &sourceImage,
+bool identifyPartitions(const image::CardSource &sourceImage,
                         const image::Inventory &inventory,
                         const std::wstring &keyPath,
                         PartitionSelection *selection,

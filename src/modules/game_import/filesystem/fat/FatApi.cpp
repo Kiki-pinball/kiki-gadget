@@ -5,7 +5,7 @@
 
 namespace kiki::native::fat {
 
-bool hasRootFile(const std::wstring &imagePath,
+bool hasRootFile(const image::CardSource &imagePath,
                  std::uint64_t partitionOffset,
                  std::uint64_t partitionBytes, std::wstring_view name,
                  std::wstring *error) {
@@ -21,7 +21,7 @@ bool hasRootFile(const std::wstring &imagePath,
     });
 }
 
-bool listRoot(const std::wstring &imagePath, std::uint64_t partitionOffset,
+bool listRoot(const image::CardSource &imagePath, std::uint64_t partitionOffset,
               std::uint64_t partitionBytes,
               std::vector<RootEntry> *entries, std::wstring *error) {
     if (!entries) return false;
@@ -38,7 +38,7 @@ bool listRoot(const std::wstring &imagePath, std::uint64_t partitionOffset,
 }
 
 #ifdef _WIN32
-bool streamRootFile(const std::wstring &imagePath,
+bool streamRootFile(const image::CardSource &imagePath,
                     std::uint64_t partitionOffset,
                     std::uint64_t partitionBytes, std::wstring_view name,
                     void *outputHandle, std::uint64_t *bytes,
@@ -61,7 +61,7 @@ bool streamRootFile(const std::wstring &imagePath,
 }
 #endif
 
-bool streamRootFile(const std::wstring &imagePath,
+bool streamRootFile(const image::CardSource &imagePath,
                     std::uint64_t partitionOffset,
                     std::uint64_t partitionBytes, std::wstring_view name,
                     const ByteSink &sink, std::uint64_t *bytes,

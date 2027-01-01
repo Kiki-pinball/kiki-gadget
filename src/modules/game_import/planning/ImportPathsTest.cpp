@@ -55,7 +55,7 @@ void exercise(const fs::path &parent) {
     const auto directory = folder.path.native();
     require(stage::checkSpace(directory, image.size(), &error), "check destination space");
     const auto plan = importplan::planRomSet(archive.path, directory);
-    require(plan.ready && plan.selectedMember == "nested/card.raw", "plan ZIP import");
+    require(plan.ready && plan.cacheMode == "stream" && plan.selectedMember == "nested/card.raw", "plan ZIP import");
     std::wstring expanded;
     {
         ImageInput input;

@@ -53,6 +53,7 @@ set(KIKI_PREP_PACKAGE
   "${KIKI_GADGET_SOURCE_DIR}/modules/game_import/package/SidxParsing.cpp")
 
 set(KIKI_PREP_ZIP
+  "${KIKI_GADGET_SOURCE_DIR}/modules/game_import/archive/zip/ZipCard.cpp"
   "${KIKI_GADGET_SOURCE_DIR}/modules/game_import/archive/zip/ZipDeflate.cpp"
   "${KIKI_GADGET_SOURCE_DIR}/modules/game_import/archive/zip/ZipDirectory.cpp"
   "${KIKI_GADGET_SOURCE_DIR}/modules/game_import/archive/zip/ZipFilesystem.cpp"

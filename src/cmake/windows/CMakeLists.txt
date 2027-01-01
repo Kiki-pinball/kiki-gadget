@@ -80,6 +80,14 @@ if(BUILD_TESTING)
   target_link_libraries(import_paths_test PRIVATE prepared_set_test_support
     bcrypt crypt32 winhttp shell32 ole32 uuid version)
   add_test(NAME import_paths COMMAND import_paths_test)
+  add_executable(zip_card_test "${KIKI_GADGET_SOURCE_DIR}/modules/game_import/archive/zip/ZipCardTest.cpp")
+  target_include_directories(zip_card_test PRIVATE "${KIKI_GADGET_SOURCE_DIR}" "${KIKI_RUNTIME_INCLUDE_DIR}")
+  target_compile_features(zip_card_test PRIVATE cxx_std_17)
+  target_link_options(zip_card_test PRIVATE -static -static-libgcc -static-libstdc++)
+  target_link_libraries(zip_card_test PRIVATE prepared_set_test_support
+    bcrypt crypt32 winhttp shell32 ole32 uuid version)
+  add_test(NAME zip_card COMMAND "${Python3_EXECUTABLE}" -B
+    "${KIKI_GADGET_SOURCE_DIR}/modules/game_import/archive/zip/ZipCardTest.py" "$<TARGET_FILE:zip_card_test>")
 
   add_executable(remote_diagnostics_test
     "${KIKI_GADGET_SOURCE_DIR}/modules/runtime/sessions/remote/RemoteDiagnosticsTest.cpp"

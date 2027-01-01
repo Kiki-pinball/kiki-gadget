@@ -1,5 +1,7 @@
 #pragma once
 
+#include "CardSource.h"
+
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -25,7 +27,7 @@ struct Inventory {
     std::vector<Partition> partitions;
 };
 
-bool inspectRawImage(const std::wstring &path, Inventory *inventory,
+bool inspectRawImage(const CardSource &path, Inventory *inventory,
                      std::wstring *error = nullptr);
 const wchar_t *fileSystemName(FileSystem fileSystem);
 

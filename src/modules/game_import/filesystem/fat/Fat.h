@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../../images/CardSource.h"
+
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -23,21 +25,21 @@ struct RootEntry {
     bool directory = false;
 };
 
-bool hasRootFile(const std::wstring &imagePath, std::uint64_t partitionOffset,
+bool hasRootFile(const image::CardSource &imagePath, std::uint64_t partitionOffset,
                  std::uint64_t partitionBytes, std::wstring_view name,
                  std::wstring *error = nullptr);
-bool listRoot(const std::wstring &imagePath, std::uint64_t partitionOffset,
+bool listRoot(const image::CardSource &imagePath, std::uint64_t partitionOffset,
               std::uint64_t partitionBytes,
               std::vector<RootEntry> *entries,
               std::wstring *error = nullptr);
-bool streamRootFile(const std::wstring &imagePath,
+bool streamRootFile(const image::CardSource &imagePath,
                     std::uint64_t partitionOffset,
                     std::uint64_t partitionBytes, std::wstring_view name,
                     void *outputHandle, std::uint64_t *bytes,
                     std::wstring *error = nullptr);
 // Receives a file's bytes in order; returning false stops the read.
 using ByteSink = std::function<bool(const std::uint8_t *data, std::size_t bytes)>;
-bool streamRootFile(const std::wstring &imagePath,
+bool streamRootFile(const image::CardSource &imagePath,
                     std::uint64_t partitionOffset,
                     std::uint64_t partitionBytes, std::wstring_view name,
                     const ByteSink &sink, std::uint64_t *bytes,
