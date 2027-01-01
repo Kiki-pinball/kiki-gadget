@@ -280,15 +280,16 @@ bool installFromImage(const std::wstring &image,
             setError(error, L"Select a ZIP containing exactly one SD-card image.");
             return false;
         }
-        useTemporaryFile = images.front().size > zip::maxIndexedCardBytes;
+        useTemporaryFile = !zip::canStreamCard(images.front().size, images.front().stored);
         if (!useTemporaryFile) archive = std::make_unique<zip::CardImage>();
     }
     if (archive) {
         if (!archive->open(image, [&](std::uint64_t done, std::uint64_t total, const std::string &member) {
-                return report(static_cast<unsigned>(done * 35 / total), L"Checking the SD-card ZIP", wide(member));
+                const auto percent = static_cast<unsigned>(done * 35 / total);
+                writeStart = percent + 1;
+                return report(percent, L"Reading the SD-card image", wide(member));
             }, error)) return false;
         sourceImage.stream = archive.get();
-        writeStart = 36;
     }
     if (!useTemporaryFile && !image::inspectRawImage(sourceImage, &inventory, error)) return false;
     // Encrypted card readers require a real file, also retained for a key retry.

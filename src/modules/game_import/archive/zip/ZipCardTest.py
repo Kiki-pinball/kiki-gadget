@@ -36,10 +36,15 @@ def main(worker):
             with zipfile.ZipFile(archive, "w", method) as z:
                 with z.open("nested/card.raw", "w", force_zip64=True) as out:
                     out.write(data)
-            run("read")
+            run("stored" if method == zipfile.ZIP_STORED else "indexed")
             run("cancel")
             damaged = bytearray(archive.read_bytes())
             damaged[damaged.rindex(b"PK\x01\x02") + 16] ^= 1
+            archive.write_bytes(damaged)
+            # A stale central-directory CRC must not block a usable card.
+            run("read")
+            central = damaged.rindex(b"PK\x01\x02")
+            struct.pack_into("<I", damaged, central + 24, len(data) + 1)
             archive.write_bytes(damaged)
             run("reject")
         with zipfile.ZipFile(archive, "w") as z:

@@ -78,7 +78,6 @@ bool Output::emit(std::uint8_t value, std::wstring *error) {
     window_[total_ & 32767] = value;
     buffer_[used_++] = value;
     ++total_;
-    crc_ = crcTable()[(crc_ ^ value) & 0xff] ^ (crc_ >> 8);
     return used_ < buffer_.size() || flush(error);
 }
 
@@ -102,7 +101,11 @@ bool Output::finish(std::uint64_t expected, std::uint32_t crc,
                             io::lastError());
         return false;
     }
-    if (total_ != expected || (crc_ ^ 0xffffffffU) != crc) {
+    if (total_ != expected) {
+        setError(error, L"The expanded ZIP member does not match its declared size.");
+        return false;
+    }
+    if (check_ == Check::SizeAndCrc && (crc_ ^ 0xffffffffU) != crc) {
         setError(error, L"The extracted raw image fails its ZIP size or CRC check (" +
                             std::to_wstring(total_) + L"/" +
                             std::to_wstring(expected) + L" bytes, CRC " +
@@ -134,6 +137,11 @@ const std::array<std::uint32_t, 256> &Output::crcTable() {
 
 bool Output::flush(std::wstring *error) {
     if (!used_) return true;
+    if (check_ == Check::SizeAndCrc) {
+        const auto &table = crcTable();
+        for (size_t i = 0; i < used_; ++i)
+            crc_ = table[(crc_ ^ buffer_[i]) & 0xff] ^ (crc_ >> 8);
+    }
     if (sink_) {
         if (!sink_(buffer_.data(), used_)) {
             if (error && error->empty()) *error = L"ZIP member transfer was interrupted.";

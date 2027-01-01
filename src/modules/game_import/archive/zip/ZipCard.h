@@ -5,7 +5,7 @@
 #include <list>
 
 namespace kiki::native::zip {
-// Single import worker. The ZIP stays open from the CRC pass through publication.
+// Single import worker. The ZIP stays open from initial lookup through publication.
 class CardImage final : public ext::RandomAccessSource {
 public:
     bool open(const std::wstring &path, const ImageProgress &progress, std::wstring *error);

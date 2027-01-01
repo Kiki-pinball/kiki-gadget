@@ -92,6 +92,8 @@ using ByteSink = std::function<bool(const std::uint8_t *, std::size_t)>;
 
 class Output {
 public:
+    enum class Check { SizeAndCrc, SizeOnly };
+    explicit Output(Check check = Check::SizeAndCrc) : check_(check) {}
     ~Output() = default;
     bool open(const std::wstring &path, std::uint64_t maximum,
               std::wstring *error, const ImageProgress &progress = {},
@@ -125,6 +127,7 @@ private:
     std::array<std::uint8_t, 65536> buffer_{};
     std::size_t used_ = 0;
     std::uint64_t total_ = 0;
+    const Check check_;
     std::uint32_t crc_ = 0xffffffffU;
     std::uint64_t maximum_ = 0;
     ImageProgress progress_;

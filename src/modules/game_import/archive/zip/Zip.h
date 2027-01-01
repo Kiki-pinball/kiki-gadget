@@ -13,13 +13,18 @@ struct ExtractResult {
     std::uint64_t bytes = 0;
 };
 
-// Larger cards keep the disk-backed path to bound the in-memory seek index.
+// Only compressed cards need a seek index.
 inline constexpr std::uint64_t maxIndexedCardBytes = 64ULL << 30;
+
+inline constexpr bool canStreamCard(std::uint64_t size, bool stored) {
+    return stored || size <= maxIndexedCardBytes;
+}
 
 struct ImageMember {
     std::string name;
     std::uint64_t size = 0;
     std::uint32_t crc32 = 0;
+    bool stored = false;
 };
 
 struct ArchiveMember {

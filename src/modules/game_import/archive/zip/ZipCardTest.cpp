@@ -7,6 +7,9 @@
 
 using namespace kiki::native;
 
+static_assert(zip::canStreamCard(zip::maxIndexedCardBytes + 1, true));
+static_assert(!zip::canStreamCard(zip::maxIndexedCardBytes + 1, false));
+
 int main(int argc, char **argv) {
     if (argc != 4) return 2;
     std::wstring error;
@@ -29,10 +32,12 @@ int main(int argc, char **argv) {
         return mode != "cancel";
     }, &error);
     if (mode == "reject") return !opened && !error.empty() ? 0 : 1;
-    if (mode == "cancel") return !opened && last && error.find(L"cancel") != error.npos ? 0 : 1;
+    if (mode == "cancel") return !opened && error.find(L"cancel") != error.npos ? 0 : 1;
     if (!opened) return fail();
+    if (mode == "stored" && last != 0) return 1;
+    if (mode == "indexed" && last != card.size()) return 1;
     io::File raw;
-    if (!raw.open(wide(argv[2])) || raw.size() != card.size() || last != raw.size()) return 1;
+    if (!raw.open(wide(argv[2])) || raw.size() != card.size() || (last && last != raw.size())) return 1;
     std::vector<std::uint8_t> expected(193123), actual(expected.size());
     if (card.read(raw.size(), actual.data(), 1) || card.read(UINT64_MAX, actual.data(), 2)) return 1;
     const auto check = [&](std::uint64_t at) {

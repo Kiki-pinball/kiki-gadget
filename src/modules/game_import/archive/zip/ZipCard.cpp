@@ -6,12 +6,23 @@ namespace kiki::native::zip {
 bool CardImage::open(const std::wstring &path, const ImageProgress &progress, std::wstring *error) {
     if (!reader_.open(path, error) || !detail::findImportMember(reader_, {}, &member_, error) ||
         !detail::memberOffset(reader_, member_, &offset_, error)) return false;
-    if (size() < 512 || size() > maxIndexedCardBytes) {
-        detail::setError(error, L"Expected an SD-card image between 512 bytes and 64 GiB.");
+    if (size() < 512 || !canStreamCard(size(), member_.method == 0)) {
+        detail::setError(error, L"The SD-card image is too small or exceeds the compressed card index limit.");
         return false;
     }
 
-    // Check every byte, including unallocated sectors, before using the image.
+    // A stored card is already seekable. Bound reads to its actual payload.
+    if (!member_.method) {
+        if (member_.compressed != size()) {
+            detail::setError(error, L"A stored SD-card image has inconsistent sizes.");
+            return false;
+        }
+        if (!progress || progress(0, size(), member_.name)) return true;
+        detail::setError(error, L"SD-card import was cancelled.");
+        return false;
+    }
+
+    // DEFLATE needs a sequential pass to build restart points.
     std::uint64_t done = 0;
     const auto consume = [&](const std::uint8_t *, std::size_t bytes) {
         done += bytes;
@@ -19,10 +30,9 @@ bool CardImage::open(const std::wstring &path, const ImageProgress &progress, st
         detail::setError(error, L"SD-card import was cancelled.");
         return false;
     };
-    if (!member_.method) return detail::streamMember(reader_, member_, consume, error);
 
     index_.reserve(static_cast<size_t>(size() / detail::pointSpacing) + 1);
-    detail::Output output;
+    detail::Output output(detail::Output::Check::SizeOnly);
     output.open(consume, size());
     return detail::inflate(reader_, offset_, member_.compressed, &output, error, &index_) &&
            output.finish(size(), member_.crc, error);
@@ -45,7 +55,7 @@ const CardImage::Page *CardImage::page(std::uint64_t offset, std::wstring *error
     Page decoded{start.position, {}};
     const auto length = static_cast<size_t>(end - start.position);
     decoded.data.reserve(length);
-    detail::Output output;
+    detail::Output output(detail::Output::Check::SizeOnly);
     output.open([&](const std::uint8_t *bytes, size_t count) {
         if (count > length - decoded.data.size()) return false;
         decoded.data.insert(decoded.data.end(), bytes, bytes + count);
@@ -53,7 +63,7 @@ const CardImage::Page *CardImage::page(std::uint64_t offset, std::wstring *error
     }, end);
     if (!detail::inflate(reader_, offset_, member_.compressed, &output, error, nullptr, &start, end) ||
         !output.finishRange(error) || decoded.data.size() != length) {
-        detail::setError(error, L"Could not read a verified SD-card range from the ZIP.");
+        detail::setError(error, L"Could not read an SD-card range from the ZIP.");
         return nullptr;
     }
     pages_.push_front(std::move(decoded));

@@ -54,7 +54,7 @@ void planArchiveSource(Report *report, const std::wstring &rawCache,
         });
     report->selectedIdentity = *selected;
     report->hasSelectedIdentity = true;
-    if (romSet && selected->size <= zip::maxIndexedCardBytes) {
+    if (romSet && zip::canStreamCard(selected->size, selected->stored)) {
         report->cacheMode = "stream";
         add(report, "raw_cache", "satisfied",
             "Read the card directly from the ZIP. Encrypted cards require temporary storage.");

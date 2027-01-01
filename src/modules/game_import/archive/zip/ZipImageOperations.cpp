@@ -19,7 +19,7 @@ bool inspectImageMembers(const std::wstring &archivePath,
     for (const Member &member : parsed)
         if (importImageName(member.name))
             members->push_back(
-                {member.name, member.uncompressed, member.crc});
+                {member.name, member.uncompressed, member.crc, member.method == 0});
     if (error) error->clear();
     return true;
 }
@@ -78,7 +78,9 @@ bool extractImageMember(const std::wstring &archivePath,
                  L"There is not enough free space to expand the raw image.");
         return false;
     }
-    Output output;
+    // Single-card installs consume the image directly. Named extractions
+    // can populate a persistent raw cache and retain their CRC check.
+    Output output(requestedMember.empty() ? Output::Check::SizeOnly : Output::Check::SizeAndCrc);
     if (!output.open(outputPath, member.uncompressed, error, progress,
                      member.name))
         return false;
