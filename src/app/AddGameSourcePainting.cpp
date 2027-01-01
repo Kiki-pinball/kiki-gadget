@@ -23,14 +23,15 @@ void drawAddGameSourceButton(const DRAWITEMSTRUCT *item, const AddGameSourceCont
     const auto face = primary ? native::tool_theme::featuredActionButton(
         state ? state->workbench.launchpadPalette : L"purple", pressed, highContrastEnabled())
         : native::tool_theme::ButtonColors{pressed ? colors.selected : colors.group, colors.line, colors.text};
-    wchar_t value[256]{};
-    GetWindowTextW(item->hwndItem, value, static_cast<int>(std::size(value)));
-    const std::wstring_view caption(value);
+    const auto *button = add_game_sources::findButton(item->CtlID);
+    if (!button) return;
+    const style::form::ChoiceIcon icon{button->mark, colors, false, true};
+    const std::wstring_view caption(button->text);
     const auto split = caption.find(L'\n');
     const auto title = caption.substr(0, split);
     const auto detail = split == caption.npos ? std::wstring_view{} : caption.substr(split+1);
     if (style::form::choice(*item, dpi, title, detail, colors.bottom, face.fill, face.edge,
-                            face.text, primary ? face.text : colors.muted)) return;
+                            face.text, primary ? face.text : colors.muted, false, &icon)) return;
 
     const int saved = SaveDC(item->hDC);
     style::fillSurface(item->hDC, item->rcItem, face.fill, face.edge,
@@ -40,7 +41,8 @@ void drawAddGameSourceButton(const DRAWITEMSTRUCT *item, const AddGameSourceCont
     if (context && context->font) SelectObject(item->hDC, context->font);
     RECT bounds = item->rcItem;
     InflateRect(&bounds, -dpiPixels(dpi, 14), -dpiPixels(dpi, 10));
-    DrawTextW(item->hDC, value, -1, &bounds, DT_LEFT | DT_END_ELLIPSIS | DT_NOPREFIX);
+    const UINT align = detail.empty() ? DT_SINGLELINE | DT_VCENTER : 0;
+    DrawTextW(item->hDC, button->text, -1, &bounds, DT_LEFT | DT_END_ELLIPSIS | DT_NOPREFIX | align);
     if (native::owner_draw_button::focusVisible(*item)) DrawFocusRect(item->hDC, &bounds);
     RestoreDC(item->hDC, saved);
 }
@@ -49,22 +51,27 @@ void paintAddGameSourceWindow(HWND window, const AddGameSourceContext *context) 
     const auto colors = launchpadColors(context ? context->state : nullptr);
     const auto dpi = GetDpiForWindow(window);
     native::tool_chrome::paintBuffered(window, [&](HDC dc, const RECT &client) {
-        constexpr auto hint = L"Choose a table on this computer, install a file or find a download.";
+        using namespace add_game_sources;
+        constexpr struct { const wchar_t *text; int y; } headings[] = {
+            {L"Games and updates", gamesTop - 22}, {L"VPX tables", tablesTop - 22}
+        };
         if (style::drawControl(dc, client, dpi, colors.bottom, [&](auto &s, float w, float) {
-            constexpr int pad = add_game_sources::margin;
-            s.text(pad, 36, L"Add a game", style::surface_style::title, colors.text, true);
-            s.line(pad, 70, w-pad, 70, colors.line, 1);
-            s.text(pad, 94, L"Choose a source", style::surface_style::item, colors.text, true);
-            s.text(pad, 119, hint, style::surface_style::secondary, colors.muted, false,
-                   DWRITE_TEXT_ALIGNMENT_LEADING, w-2*pad);
+            s.text(margin, 36, L"Add a game", style::surface_style::title, colors.text, true);
+            s.line(margin, 70, w-margin, 70, colors.line, 1);
+            for (const auto &heading : headings)
+                s.text(margin, heading.y, heading.text, style::surface_style::secondary, colors.muted, true);
         })) return;
         SetDCBrushColor(dc, colors.bottom);
         FillRect(dc, &client, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
         SetTextColor(dc, colors.text);
         SetBkMode(dc, TRANSPARENT);
-        RECT title = client;
-        InflateRect(&title, -dpiPixels(dpi, 24), -dpiPixels(dpi, 24));
-        DrawTextW(dc, L"Add a game\n\nChoose a source", -1, &title, DT_LEFT | DT_NOPREFIX);
+        const auto label = [&](const wchar_t *text, int y) {
+            RECT bounds{dpiPixels(dpi, margin), dpiPixels(dpi, y - 16),
+                        client.right - dpiPixels(dpi, margin), dpiPixels(dpi, y + 16)};
+            DrawTextW(dc, text, -1, &bounds, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+        };
+        label(L"Add a game", 36);
+        for (const auto &heading : headings) label(heading.text, heading.y);
     });
 }
 }  // namespace kiki::gadget_app

@@ -28,21 +28,22 @@ bool validSetupDefaults() {
 bool validSources() {
     using namespace gadget_app;
     using namespace add_game_sources;
-    constexpr int choices[]{kAddExistingTable, kAddArchive, kAddGameDownload,
-                            kAddSearchVps, IDCANCEL};
+    constexpr int choices[]{kAddGameDownload, kAddArchive, kAddSearchVps,
+                            kAddExistingTable, IDCANCEL};
     static_assert(std::size(buttons) == std::size(choices));
     for (size_t i = 0; i < std::size(buttons); ++i) {
         const auto &a = buttons[i];
-        if (a.id != IDCANCEL && (a.x != margin || a.width != full)) return false;
-        if (a.id != choices[i] || !isChoice(a.id) || a.x < margin || a.x + a.width > width - margin ||
-            a.y < 0 || a.height <= 0 || a.width <= 0) return false;
+        if (a.id != IDCANCEL && (!a.mark || a.x != margin || a.width != full)) return false;
+        if (i && a.id != IDCANCEL && a.y <= buttons[i-1].y) return false;
+        if (a.id != choices[i] || findButton(a.id) != &a || a.x < margin || a.x + a.width > width - margin ||
+            a.y < 0 || a.y + a.height > height - margin || a.height <= 0 || a.width <= 0) return false;
         for (size_t j = 0; j < i; ++j) {
             const auto &b = buttons[j];
             if (b.id == a.id || (a.x < b.x + b.width && b.x < a.x + a.width &&
                                  a.y < b.y + b.height && b.y < a.y + a.height)) return false;
         }
     }
-    return !isChoice(-1) && primary == kAddExistingTable;
+    return !findButton(-1) && primary == kAddGameDownload;
 }
 
 bool validVpmuRoutes() {

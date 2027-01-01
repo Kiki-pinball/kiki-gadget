@@ -56,7 +56,7 @@ int chooseAddGameSource(HWND owner) {
 
     const UINT dpi = owner ? GetDpiForWindow(owner) : 96;
     const int width = dpiPixels(dpi, add_game_sources::width);
-    const int height = dpiPixels(dpi, 522);
+    const int height = dpiPixels(dpi, add_game_sources::height);
     const POINT origin =
         kiki::native::custom_window_chrome::centeredOverOwner(owner, width,
                                                               height);

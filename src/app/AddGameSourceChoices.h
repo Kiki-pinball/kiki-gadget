@@ -1,7 +1,9 @@
 #pragma once
 
 #include "platform/windows/DpiScaling.h"
+#include "platform/windows/style/SetupMark.h"
 #include "modules/game_import/game_download/GameDownloadCommands.h"
+#include <optional>
 
 namespace kiki::gadget_app {
 inline constexpr int kAddArchive = 6101;
@@ -9,26 +11,37 @@ inline constexpr int kAddExistingTable = 6103;
 inline constexpr int kAddSearchVps = 6105;
 
 namespace add_game_sources {
+using native::ui_style::setup::Mark;
+
 // Creation order also determines the keyboard tab order.
 struct SourceButton {
     int id;
     const wchar_t *text;
     int x, y, width, height;
+    std::optional<Mark> mark;
 };
-inline constexpr int width = 620, margin = 24;
-inline constexpr int full = width - 2*margin;
+inline constexpr int width = 540, margin = 24;
+inline constexpr int full = width - 2*margin, gap = 12;
+inline constexpr int onlineHeight = 56, localHeight = 68;
+inline constexpr int groupHeight = onlineHeight + gap + localHeight;
+inline constexpr int gamesTop = 116, tablesTop = gamesTop + groupHeight + 60;
+inline constexpr int height = tablesTop + groupHeight + margin;
 inline constexpr SourceButton buttons[] = {
-    {kAddExistingTable, L"Add an existing VPX table\nChoose the folder containing your .vpx file.", margin, 148, full, 76},
-    {kAddArchive, L"Install from a file\nTable ZIPs, ROM sets and SD images. Some need a 61 MiB download.", margin, 238, full, 76},
-    {kAddGameDownload, L"Download a game or update\nBrowse games and versions", margin, 328, full, 76},
-    {kAddSearchVps, L"Search VPS\nFind and download a VPX table", margin, 418, full, 76},
-    {IDCANCEL, L"\u00d7", width - margin - 42, 18, 42, 36},
+    {kAddGameDownload, L"Download a game or update",
+        margin, gamesTop, full, onlineHeight, Mark::Download},
+    {kAddArchive, L"Install from a file\nTable ZIP, ROM set, SD image or game package",
+        margin, gamesTop + onlineHeight + gap, full, localHeight, Mark::Archive},
+    {kAddSearchVps, L"Search VPS for a table",
+        margin, tablesTop, full, onlineHeight, Mark::Search},
+    {kAddExistingTable, L"Add an existing VPX table\nChoose the folder with your .vpx file",
+        margin, tablesTop + onlineHeight + gap, full, localHeight, Mark::Folder},
+    {IDCANCEL, L"\u00d7", width - margin - 42, 18, 42, 36, std::nullopt},
 };
 inline constexpr int primary = buttons[0].id;
-inline constexpr bool isChoice(int id) {
+inline constexpr const SourceButton *findButton(int id) {
     for (const auto &button : buttons)
-        if (button.id == id) return true;
-    return false;
+        if (button.id == id) return &button;
+    return nullptr;
 }
 
 inline void layout(HWND window, UINT dpi) {
