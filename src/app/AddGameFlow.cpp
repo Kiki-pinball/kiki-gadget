@@ -153,10 +153,6 @@ void importGameVersion(AppState *state, const std::wstring &source, const Archiv
 void beginAddGame(AppState *state) {
     const int sourceKind = chooseAddGameSource(state->window);
     if (sourceKind == IDCANCEL) return;
-    if (sourceKind == kAddTableSync) {
-        beginTableFolderSync(state);
-        return;
-    }
     if (sourceKind == kAddSearchVps) {
         beginVpsSearch(state);
         return;

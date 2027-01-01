@@ -29,10 +29,11 @@ bool validSources() {
     using namespace gadget_app;
     using namespace add_game_sources;
     constexpr int choices[]{kAddExistingTable, kAddArchive, kAddGameDownload,
-                            kAddSearchVps, kAddTableSync, IDCANCEL};
+                            kAddSearchVps, IDCANCEL};
     static_assert(std::size(buttons) == std::size(choices));
     for (size_t i = 0; i < std::size(buttons); ++i) {
         const auto &a = buttons[i];
+        if (a.id != IDCANCEL && (a.x != margin || a.width != full)) return false;
         if (a.id != choices[i] || !isChoice(a.id) || a.x < margin || a.x + a.width > width - margin ||
             a.y < 0 || a.height <= 0 || a.width <= 0) return false;
         for (size_t j = 0; j < i; ++j) {

@@ -334,7 +334,7 @@ void createPage(Context *c) {
         section(f, L"ROM display and Toolkit windows", y);
         for (int id : {RememberPlacement, ShowFps, ToolkitTopmost})
             addToggle(c, f, id, y);
-    } else if (c->category == 1) {
+    } else if (c->category == filesPage) {
         section(f, L"File locations", y);
         path(f, L"Visual Pinball executable", VpxPath,
              c->state->setupSelections.selectedVpxExecutable, VpxBrowse, VpxSave, y);

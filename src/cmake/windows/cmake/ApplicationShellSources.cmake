@@ -37,7 +37,6 @@ set(KIKI_APPLICATION_SHELL_SOURCES
   ../../app/AddGameNaming.cpp
   ../../app/AddGameSourcePainting.cpp
   ../../app/AddGameSourceWindow.cpp
-  ../../app/AddGameTableSync.cpp
   ../../app/ApplicationDiagnostics.cpp
   ../../app/ApplicationRun.cpp
   ../../app/ApplicationSettings.cpp
@@ -57,6 +56,7 @@ set(KIKI_APPLICATION_SHELL_SOURCES
   ../../app/InputBindingCommands.cpp
   ../../app/OptionsWindow.cpp
   ../../app/OptionsPages.cpp
+  ../../app/OptionsTableSync.cpp
   ../../app/MachineSetup.cpp
   ../../app/vpx/TableLoading.cpp
   ../../platform/windows/InputCapture.cpp

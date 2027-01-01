@@ -88,7 +88,6 @@ void offerImportedRomVersion(AppState *state, const std::wstring &tableDirectory
 void finishImportedRomSelection(AppState *state, const TableScriptResult &result);
 bool samePath(const std::wstring &left, const std::wstring &right);
 bool registerTableDirectory(AppState *state, const std::wstring &directory);
-void beginTableFolderSync(AppState *state);
 void finishTableFolderSync(AppState *state);
 bool selectTableDirectory(AppState *state, const std::wstring &directory);
 void refreshTableReadiness(AppState *state);

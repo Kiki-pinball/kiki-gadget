@@ -10,7 +10,8 @@ namespace kiki::gadget_app::options {
 constexpr int kCategories = 7800, kRows = 7801, kKeyboard = 7802, kGamepad = 7803,
               kClearKeyboard = 7804, kClearGamepad = 7805, kPlayer = 7806, kHint = 7808,
               kTestAction = 7813, kClose = 7809, kHeaderClose = 7810, kMinimize = 7811, kMaximize = 7812;
-inline constexpr int kSection = 7814, kDescription = 7815;
+inline constexpr int kSection = 7814, kDescription = 7815, kTableSync = 7816;
+inline constexpr wchar_t tableSyncTitle[] = L"Sync table folders once";
 enum Field {
     Minimize = 7900,
     RememberPlacement,
@@ -53,7 +54,7 @@ enum Field {
     NewerTables,
     TableFilenames
 };
-inline constexpr int vpxPage = 6, notificationPage = 7, sharedLibraryPage = 8;
+inline constexpr int filesPage = 1, vpxPage = 6, notificationPage = 7, sharedLibraryPage = 8;
 // Shared Library is the last page and exists only in builds that configure it.
 inline int visiblePageCount() {
     return *kiki::native::google_drive::kGatewayUrl ? sharedLibraryPage + 1 : sharedLibraryPage;
@@ -78,6 +79,7 @@ struct Context {
 HWND createControl(Context *context, HWND parent, const wchar_t *kind, const wchar_t *text,
                    DWORD style, int id);
 void status(Context *context, const std::wstring &text);
+void beginTableFolderSync(Context *context);
 void createPage(Context *context);
 void section(kiki::native::options_form::Form &form, const wchar_t *title, int &y);
 void createNotificationOptions(Context *context, kiki::native::options_form::Form &form);

@@ -7,7 +7,6 @@ namespace kiki::gadget_app {
 inline constexpr int kAddArchive = 6101;
 inline constexpr int kAddExistingTable = 6103;
 inline constexpr int kAddSearchVps = 6105;
-inline constexpr int kAddTableSync = 6106;
 
 namespace add_game_sources {
 // Creation order also determines the keyboard tab order.
@@ -16,15 +15,13 @@ struct SourceButton {
     const wchar_t *text;
     int x, y, width, height;
 };
-inline constexpr int width = 620, margin = 24, gap = 16;
-inline constexpr int full = width - 2*margin, half = (full - gap)/2;
-inline constexpr int second = margin + half + gap;
+inline constexpr int width = 620, margin = 24;
+inline constexpr int full = width - 2*margin;
 inline constexpr SourceButton buttons[] = {
     {kAddExistingTable, L"Add an existing VPX table\nChoose the folder containing your .vpx file.", margin, 148, full, 76},
     {kAddArchive, L"Install from a file\nTable ZIPs, ROM sets and SD images. Some need a 61 MiB download.", margin, 238, full, 76},
     {kAddGameDownload, L"Download a game or update\nBrowse games and versions", margin, 328, full, 76},
-    {kAddSearchVps, L"Search VPS\nFind and download a VPX table", margin, 418, half, 76},
-    {kAddTableSync, L"Sync table folders once\nReconnect a moved Tables folder", second, 418, half, 76},
+    {kAddSearchVps, L"Search VPS\nFind and download a VPX table", margin, 418, full, 76},
     {IDCANCEL, L"\u00d7", width - margin - 42, 18, 42, 36},
 };
 inline constexpr int primary = buttons[0].id;

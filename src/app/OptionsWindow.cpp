@@ -27,7 +27,8 @@ constexpr PageTitle pages[] = {
     {L"Shared Library", L"Manage access to files shared with your Google account."},
 };
 static_assert(std::size(pages) == sharedLibraryPage + 1);
-constexpr int railEnd = 216, footerHeight = 92;
+constexpr int railEnd = 216, railLeft = 18, railWidth = railEnd - railLeft - 12;
+constexpr int syncGap = 14, footerHeight = 92;
 
 
 HWND createControl(Context *c, HWND parent, const wchar_t *kind, const wchar_t *text, DWORD style,
@@ -207,7 +208,10 @@ void layout(Context *c) {
     const int bottom = b.bottom - px(footerHeight), height = std::max(px(120), bottom - top);
     // The list box rounds each row separately at fractional display scales.
     const int rows = visiblePageCount() * px(native::ui_style::form::categoryHeight);
-    MoveWindow(GetDlgItem(c->window, kCategories), px(18), top + px(12), px(186), rows, TRUE);
+    const int listTop = top + px(12);
+    MoveWindow(GetDlgItem(c->window, kCategories), px(railLeft), listTop, px(railWidth), rows, TRUE);
+    MoveWindow(GetDlgItem(c->window, kTableSync), px(railLeft), listTop + rows + 2 * px(syncGap),
+               px(railWidth), px(dialog::actionHeight), TRUE);
     for (auto &form : c->forms)
         if (form) {
             MoveWindow(form->window, left, top, width, height, TRUE);
@@ -283,6 +287,11 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wParam, LPARAM lPar
             dialog::paintHeader(window, dc, client, c->chromeTheme, page.name, page.description, 3);
             const auto px = [window](int n) { return native::dpi_scaling::scaled(window, n); };
             const int bottom = client.bottom - px(footerHeight);
+            RECT sync{};
+            GetWindowRect(GetDlgItem(window, kTableSync), &sync);
+            MapWindowPoints(nullptr, window, reinterpret_cast<POINT *>(&sync), 2);
+            const int divider = sync.top - px(syncGap);
+            dialog::rule(dc, {sync.left, divider, sync.right, divider + px(1)}, c->chromeTheme);
             dialog::rule(dc, {px(railEnd), px(104), px(railEnd) + px(1), bottom - px(12)}, c->chromeTheme);
             dialog::rule(dc, {px(dialog::inset), bottom, client.right - px(dialog::inset), bottom + px(1)},
                          c->chromeTheme);
@@ -300,6 +309,10 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wParam, LPARAM lPar
         }
         if (notification(GetDlgItem(window, kMaximize), wParam, lParam, BN_CLICKED)) {
             ShowWindow(window, IsZoomed(window) ? SW_RESTORE : SW_MAXIMIZE);
+            return 0;
+        }
+        if (notification(GetDlgItem(window, kTableSync), wParam, lParam, BN_CLICKED)) {
+            beginTableFolderSync(c);
             return 0;
         }
         if (notification(GetDlgItem(window, kCategories), wParam, lParam, LBN_SELCHANGE)) {
@@ -478,6 +491,7 @@ void showOptions(AppState *state, bool keybindings) {
     SendMessageW(categories, LB_SETITEMHEIGHT, 0, kiki::native::dpi_scaling::pixels(dpi, native::ui_style::form::categoryHeight));
     for (int page = 0; page < visiblePageCount(); ++page)
         SendMessageW(categories, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(pages[page].name));
+    add(L"BUTTON", tableSyncTitle, WS_TABSTOP | BS_OWNERDRAW, kTableSync);
     c.rows =
         add(WC_LISTVIEWW, L"", WS_TABSTOP | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS, kRows);
     ListView_SetExtendedListViewStyle(c.rows, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
