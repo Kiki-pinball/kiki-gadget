@@ -241,7 +241,7 @@ void refreshSimpleSelection(AppState *state) {
         state->achievements.followSelectedGame();
         refreshDebugLogsControl(state, nullptr);
         setControlText(state->window, IdSimpleTableDetail,
-                       L"Your Kiki library is empty. Choose Add game to register an existing table folder, use an existing extraction, or import an archive or image.\r\n\r\nKiki no longer adds folders merely because they are present under Tables.");
+                       L"Your Kiki library is empty. Choose Add game to register an existing table folder or import an archive or image.\r\n\r\nKiki no longer adds folders merely because they are present under Tables.");
         refreshRunInVpxAction(state);
         EnableWindow(GetDlgItem(state->window, IdSimplePlay), FALSE);
         EnableWindow(GetDlgItem(state->window, IdSimpleRunRom), FALSE);

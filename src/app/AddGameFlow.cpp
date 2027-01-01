@@ -215,45 +215,6 @@ void beginAddGame(AppState *state) {
         selectTableDirectory(state, directory);
         return;
     }
-    if (sourceKind == kAddExtraction) {
-        const std::wstring source = choosePath(
-            state->window, true, L"Choose the extracted game folder",
-            folderPicker(nearby::folder(
-                {state->setupSelections.selectedTablesDirectory,
-                 state->workbench.libraryRoot})));
-        if (source.empty()) return;
-        const auto root = kiki::native::inspect::inspectForImport(source);
-        if (root.layoutStatus != "complete" ||
-            root.identity.gameId.empty() ||
-            root.identity.version.empty() ||
-            root.runtime.gameBinary.empty()) {
-            kiki::native::notice::show(
-                state->window,
-                kiki::native::inspect::importProblem(root).c_str(),
-                L"Existing extraction was not added",
-                MB_OK | MB_ICONWARNING);
-            return;
-        }
-        const bool added = registerTableDirectory(state, root.path);
-        refreshSimpleTables(state, [state, root] {
-            if (!selectTableDirectory(state, root.path)) return;
-            if (const auto *table = selectedSimpleTable(state)) {
-                gameSelection(state, *table, true)->romRoot = root.path;
-                kiki::native::workbench::saveSettings(state->paths, state->workbench, nullptr);
-                refreshSimpleSelection(state);
-                highlightVpxNextStep(state);
-            }
-        });
-        selectTableDirectory(state, root.path);
-        state->log.write(L"[launchpad] registered standalone extracted root " +
-                         root.path);
-        if (added)
-            appendStatus(state, L"Added the game in place. Choose Install a VPX table to add a playfield.");
-        else
-            kiki::native::notice::show(state->window, L"This game folder is already in your library.",
-                                       L"Game already added", MB_OK | MB_ICONINFORMATION);
-        return;
-    }
     if (sourceKind == kAddArchive) {
         const std::wstring source = choosePath(
             state->window, false,

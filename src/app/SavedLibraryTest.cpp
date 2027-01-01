@@ -29,7 +29,7 @@ bool validSources() {
     using namespace gadget_app;
     using namespace add_game_sources;
     constexpr int choices[]{kAddExistingTable, kAddArchive, kAddGameDownload,
-                            kAddExtraction, kAddSearchVps, kAddTableSync, IDCANCEL};
+                            kAddSearchVps, kAddTableSync, IDCANCEL};
     static_assert(std::size(buttons) == std::size(choices));
     for (size_t i = 0; i < std::size(buttons); ++i) {
         const auto &a = buttons[i];
