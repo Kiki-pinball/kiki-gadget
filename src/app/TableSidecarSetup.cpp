@@ -22,7 +22,10 @@ bool offerTableSidecar(AppState *state, const std::wstring &tableFile,
         {kiki::native::companion_files::namedPath(tableFile,
             kiki::native::companion_files::Kind::Ini, kiki::native::companion_files::Mode::Shared).wstring()});
     const auto mode = companionChoice.mode;
-    if (mode == kiki::native::companion_files::Mode::Leave) return false;
+    if (mode == kiki::native::companion_files::Mode::Leave) {
+        appendStatus(state, L"Launch cancelled. This table needs an INI. Check Table files, then choose Set up & launch in VPX.");
+        return false;
+    }
     const bool shared = mode == kiki::native::companion_files::Mode::Shared;
     std::string initialSettings; std::wstring preparationError;
     if(!kiki::native::machine_defaults::starter(state->paths.dataRoot,vpxSettingsIniPath(state),state->workbench.machineType,
@@ -31,7 +34,7 @@ bool offerTableSidecar(AppState *state, const std::wstring &tableFile,
         return false;
     }
     applyStorageToStarter(fs::path(tableFile).parent_path(), &initialSettings);
-    // The shared/per-table choice already authorizes creating the missing INI.
+    // Set up & launch creates the missing INI. Existing files are never replaced.
     std::wstring created, error;
     const bool saved = kiki::native::maintenance::createProfileSidecar(
         tableFile, gameId, version, &created, &error, shared, initialSettings);

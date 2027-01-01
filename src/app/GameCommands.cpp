@@ -64,7 +64,7 @@ void refreshRunInVpxAction(AppState *state) {
         state->workbench.vpxEditorLaunch, !path.empty(), selectedVpxReady(state));
     const auto step = kiki::native::vpx_next_step::describe(table != nullptr,
         selectedTableUsesKiki(state), !needsTable, selectedVpxReady(state),
-        editorBypass, unidentified, state->tableIntegrationScan.busy());
+        editorBypass, unidentified, state->tableIntegrationScan.busy(), selectedRomReady(state));
     const auto label = state->vpxLaunchPreparation.busy() ? L"Preparing game..."
         : state->vpxSaveSnapshot.busy() ? L"Preparing game saves..."
         : state->gamePreparationStatus.loading() ? L"Loading game data..."

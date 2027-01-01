@@ -80,7 +80,7 @@ struct GameSelection {
 };
 
 struct Settings {
-    std::wstring machineSetupStatus; // empty, deferred, or complete
+    std::wstring machineSetupStatus; // empty (VPX), ask, deferred, or complete
     std::wstring machineType; // Empty: not established; desktop or cabinet.
     bool automaticTableDefaults = true; // Only when creating a missing INI.
     notifications::Preferences notifications;

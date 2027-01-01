@@ -84,7 +84,7 @@ void offerLibraryMove(AppState *state, const std::wstring &images, const std::ws
     }
     if (moves.empty()) { appendStatus(state, L"The installed table folders already use these locations."); return; }
     const auto summary = L"Apply the saved locations to " + std::to_wstring(moves.size()) +
-        L" ROM or save folders?\r\n\r\nROMs: " + label(images) + L"\r\nSaves: " + label(states) +
+        L" ROM or save folders?\r\n\r\nROMs: " + label(images) + L"\r\nSaves: " + (states.empty() ? L"Shared Kiki saves" : states) +
         L"\r\n\r\nClose VPX first. Each folder is copied and verified before the original is removed.";
     if (native::notice::show(state->window, summary.c_str(), L"Move installed game files?",
             MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES) startMoves(state, std::move(moves));

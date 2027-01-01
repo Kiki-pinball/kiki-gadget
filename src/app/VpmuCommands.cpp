@@ -88,7 +88,7 @@ void choosePackage(AppState *state, const std::wstring &source, const packages::
     auto name = files.front().name.stem().wstring();
     native::text_entry::Options options;
     options.acceptLabel = L"Install table";
-    options.detail = L"Use a trusted ZIP. A new folder will be created under:\r\n" + parent + L"\r\n";
+    options.detail = L"Use a trusted ZIP. Keep existing versions by installing in a new folder under\r\n" + parent + L"\r\n";
     for (const auto &file : files) options.detail += L"\r\n" + file.name.wstring();
     options.problemWith = [parent](const std::wstring &value) -> std::wstring {
         auto problem = native::vps_import::folderProblem(value);

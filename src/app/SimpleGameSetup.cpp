@@ -126,7 +126,30 @@ void setupSelectedRom(AppState *state) {
     }
 }
 
-void setupSelectedGame(AppState *state) {
+// Only the setup started by Launch carries a table through the import workers.
+void resumeTableLaunch(AppState *state, const std::wstring &launchTable, const std::wstring &romRoot) {
+    if (launchTable.empty() || romRoot.empty()) return;
+    const auto stillSelected = [state, launchTable, romRoot] {
+        const auto *table = selectedSimpleTable(state);
+        return table && !state->closeDeadline && !state->closeAccepted &&
+            !state->managedVpxProcess && !state->runtime->running() && !state->remoteSession.running() &&
+            !state->extractionRunning && selectedTableUsesKiki(state) &&
+            samePath(selectedTableFile(state, *table), launchTable) &&
+            samePath(selectedRomRoot(state, *table), romRoot);
+    };
+    if (!stillSelected()) return;
+    const auto resume = [state, stillSelected] {
+        if (!stillSelected()) return;
+        if (!selectedRomReady(state) || !state->gamePreparationStatus.error().empty()) {
+            appendStatus(state, L"Check the selected ROM, then choose Set up & launch in VPX.");
+            return;
+        }
+        runInVpxAction(state);
+    };
+    if (!waitForSelectedGamePreparation(state, resume)) resume();
+}
+
+void setupSelectedGame(AppState *state, const std::wstring &launchTable) {
     const auto *table = selectedSimpleTable(state);
     if (!table) return;
     // Never dead-end on the cached folder scan: it can lag a .vpx the user
@@ -158,18 +181,24 @@ void setupSelectedGame(AppState *state) {
     const std::wstring rootPath = selectedRomRoot(state, *table);
     if (!kiki::native::rom_launch::extractedRootCanRun(
             inspectRootForListing(state, rootPath))) {
-        const int answer = kiki::native::notice::show(
-            state->window,
-            L"This game needs ROM files.\r\n\r\nYes: install a ROM set from an archive or SD card image.\r\n\r\nNo: select an existing installation.\r\n\r\nCancel: leave the game unchanged.",
-            L"How should Kiki set up the game files?",
-            MB_YESNOCANCEL | MB_ICONQUESTION | MB_DEFBUTTON1);
-        if (answer == IDYES) {
-            beginManualExtractionForSelected(state);
+        const int answer = kiki::native::choice::show(state->window, L"Game files",
+            L"Where are the ROM files for this table?",
+            launchTable.empty() ? L"Choose the ROM that matches this table."
+                                : L"Setup will continue to VPX after Kiki checks the ROM.",
+            {{1, L"Install from a file", L"Choose a ROM set, SD card image or game package"},
+             {2, L"Use an existing ROM", L"Select game files already on this computer"}},
+            1, dialogTheme(state));
+        const auto *selected = selectedSimpleTable(state);
+        if (!selected || !samePath(selectedTableFile(state, *selected), tableFile)) return;
+        if (answer == 1) {
+            beginManualExtractionForSelected(state, launchTable);
             return;
         }
-        if (answer != IDNO || !chooseRomRootForSelected(state)) return;
+        if (answer != 2 || !chooseRomRootForSelected(state)) return;
     }
     refreshSimpleSelection(state);
+    if (const auto *selected = selectedSimpleTable(state))
+        resumeTableLaunch(state, launchTable, selectedRomRoot(state, *selected));
 }
 
 }  // namespace kiki::gadget_app

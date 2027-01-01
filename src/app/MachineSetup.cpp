@@ -38,7 +38,7 @@ enum Action { Inherit = 1, Template, OneTable, Ask };
 
 bool saveChoice(AppState *state, bool automatic, std::wstring *error, bool ask = false) {
     const auto before = state->workbench;
-    state->workbench.machineSetupStatus = ask ? L"" : L"complete";
+    state->workbench.machineSetupStatus = ask ? L"ask" : L"complete";
     state->workbench.automaticTableDefaults = automatic;
     if (native::workbench::saveSettings(state->paths, state->workbench, error)) return true;
     state->workbench = before;
@@ -172,9 +172,10 @@ void showMachineSetup(AppState *state, HWND owner) {
     if (!state->setupReady() || state->guidedSetupActive) return;
     if (!owner) owner = state->window;
     const auto &prefs = state->workbench;
-    const auto current = setup::askForLayout(prefs.machineSetupStatus)
+    const auto current = setup::askForLayout(prefs.machineSetupStatus, prefs.automaticTableDefaults)
         ? L"Gadget asks when you install a new table."
-        : prefs.automaticTableDefaults ? L"New tables use your saved layout." : L"New tables follow VPX.";
+        : prefs.automaticTableDefaults && prefs.machineSetupStatus == L"complete"
+            ? L"New tables use your saved layout." : L"New tables follow VPX.";
     const int action = native::choice::showFileChoices(owner,L"Table Setup",L"Table Setup",
         L"Camera and display settings", current,
         {fileAction(Ask,Mark::Monitor,L"Ask for each new table",L"Choose a layout when you install a table."),
@@ -197,7 +198,7 @@ void offerInstalledTableLayout(AppState *state, const std::wstring &table, bool 
     const bool configured = !native::managed_vpx::existingTableSidecar(table).empty();
     const auto &prefs = state->workbench;
     std::wstring error;
-    if (!setup::askForLayout(prefs.machineSetupStatus)) {
+    if (!setup::askForLayout(prefs.machineSetupStatus, prefs.automaticTableDefaults)) {
         // Kiki's normal sidecar creation applies the saved profile at first launch.
         if (configured || kikiTable || !prefs.automaticTableDefaults || prefs.machineSetupStatus != L"complete") return;
         std::string profile;

@@ -16,7 +16,7 @@
 namespace kiki::gadget_app {
 
 void completeImportSuccess(AppState *state,
-                           const std::wstring &publishedDestination) {
+                           const std::wstring &publishedDestination, const std::wstring &launchTable) {
     const bool registerStandalone =
         state->pendingImportCreatesStandaloneLibraryItem;
     const std::wstring requestedDashboardName =
@@ -134,20 +134,20 @@ void completeImportSuccess(AppState *state,
             L"Game registration failed", MB_OK | MB_ICONWARNING);
         return;
     }
-    refreshSimpleTables(state, [state, libraryDirectory, root, registerStandalone] {
+    const auto *selected = selectedSimpleTable(state);
+    const bool resume = !launchTable.empty() && selected &&
+        samePath(selectedTableFile(state, *selected), launchTable);
+    refreshSimpleTables(state, [state, libraryDirectory, root, registerStandalone, resume, launchTable] {
         if (!selectTableDirectory(state, libraryDirectory)) return;
         if (!registerStandalone) {
-            offerImportedRomVersion(state, libraryDirectory, root);
+            offerImportedRomVersion(state, libraryDirectory, root, resume ? launchTable : std::wstring{});
             highlightVpxNextStep(state);
             return;
         }
         if (root.kind != "native_system") highlightVpxNextStep(state);
-        native::notice::show(
-            state->window,
-            root.kind == "native_system"
-                ? L"The game and its native engine were verified and added to your dashboard. Choose Run ROM to open its displays and toolkit. No VPX table is needed."
-                : L"The game was added to your dashboard. Choose Install a VPX table on the game card to download or select its playfield.",
-            L"Game added", MB_OK | MB_ICONINFORMATION);
+        appendStatus(state, root.kind == "native_system"
+            ? L"Game verified. Choose Run ROM to open the displays and toolkit."
+            : L"Game added. Choose Install a VPX table to download or select a playfield.");
     }, libraryDirectory);
     selectTableDirectory(state, libraryDirectory);
 }
@@ -173,7 +173,7 @@ bool extractionNeedsKey(const std::wstring &) { return false; }
 // Only an expansion created by this import may live through the key dialog.
 // Cancelling, closing, or completing a retry releases it automatically.
 struct PendingCard : kiki::native::rom_set_install::stage::TemporaryImage {};
-static void applyImportWithCard(AppState *, bool, std::shared_ptr<PendingCard>);
+static void applyImportWithCard(AppState *, bool, std::shared_ptr<PendingCard>, const std::wstring &);
 
 void finishExtractionWork(AppState *state,
                           std::unique_ptr<ExtractionWorkResult> result) {
@@ -189,9 +189,10 @@ void finishExtractionWork(AppState *state,
         const auto root = kiki::native::inspect::inspectRoot(result->destination);
         const auto profile = kiki::native::node_lcd_bank::profileForImage(root.identity.gameId, root.identity.version);
         const auto destination = result->destination;
+        const auto launchTable = state->extractionCancel.load() ? std::wstring{} : result->launchTable;
         if (!prepareNodeLcdBank(state, profile, {}, NodeLcdSetup::Extraction,
-            [state, destination] { completeImportSuccess(state, destination); })) return;
-        completeImportSuccess(state, result->destination);
+            [state, destination, launchTable] { completeImportSuccess(state, destination, launchTable); })) return;
+        completeImportSuccess(state, destination, launchTable);
         return;
     }
     const bool cancelled = result && result->cancelled;
@@ -276,11 +277,12 @@ void previewImport(AppState *state) {
                 MB_OK | (report.ready ? MB_ICONINFORMATION : MB_ICONWARNING));
 }
 
-void applyImport(AppState *state, bool skipConfirmation) {
-    applyImportWithCard(state, skipConfirmation, {});
+void applyImport(AppState *state, bool skipConfirmation, const std::wstring &launchTable) {
+    applyImportWithCard(state, skipConfirmation, {}, launchTable);
 }
 
-static void applyImportWithCard(AppState *state, bool skipConfirmation, std::shared_ptr<PendingCard> card) {
+static void applyImportWithCard(AppState *state, bool skipConfirmation, std::shared_ptr<PendingCard> card,
+                                const std::wstring &launchTable) {
     const std::wstring source = state->pendingImportSource;
     const std::wstring destination = state->pendingImportDestination;
     std::wstring key = state->pendingImportKey;
@@ -333,10 +335,11 @@ static void applyImportWithCard(AppState *state, bool skipConfirmation, std::sha
     const HWND window = state->window;
     auto *cancel = &state->extractionCancel;
     state->extractionWorker = std::thread(
-        [source, destination, key, archive, nativePackage, card, window, cancel,
+        [source, destination, key, archive, nativePackage, card, window, cancel, launchTable,
          table = state->pendingImportTableDirectory, spike2 = identity.platform == "spike2"]() {
             auto result = std::make_unique<ExtractionWorkResult>();
             result->destination = destination;
+            result->launchTable = launchTable;
             const auto publishProgress = [window, cancel](
                 const kiki::native::extract::Progress &progress) {
                     if (cancel->load()) return false;

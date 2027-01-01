@@ -44,7 +44,7 @@ struct PreparationResult {
 };
 
 // Remembered override consent does not suppress errors or display migrations.
-bool needsReview(const Plan &plan, bool modeWasAsked, OverridePolicy policy);
+bool needsReview(const Plan &plan, OverridePolicy policy);
 
 // Plan without writing. Preserve originals and every existing destination.
 Plan plan(const std::wstring &previousTable, const std::wstring &newTable,

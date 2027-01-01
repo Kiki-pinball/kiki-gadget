@@ -19,7 +19,8 @@ bool build(const std::string &source, const std::string &global, bool selectSave
 bool compose(const std::string &profile, const Review &, std::string *, std::wstring *error);
 
 // Preserve saved choices, including the old setup dialog's "don't ask again".
-inline bool askForLayout(const std::wstring &status) {
-    return status.empty();
+inline bool askForLayout(const std::wstring &status, bool automatic) {
+    // Older explicit Ask choices cleared the status and disabled automatic layouts.
+    return status == L"ask" || (status.empty() && !automatic);
 }
 }

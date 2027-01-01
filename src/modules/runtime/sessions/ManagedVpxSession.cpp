@@ -1,4 +1,5 @@
 #define WIN32_LEAN_AND_MEAN
+#include <kiki/kiki_save_paths.h>
 #include "ManagedVpxSession.h"
 #include "modules/updates/installation/IniFileDetail.h"
 #include "modules/vpx/table_script/TableScript.h"
@@ -270,6 +271,7 @@ std::wstring resolvedTableStoragePath(const std::wstring &tableFile,
         storageRoot = kikiDirectory / (images ? L"images" : L"states");
     }
 
+    if (!images) storageRoot = kiki::saves::tableRoot(tableDirectory, configuredRoot);
     if (images && _wcsicmp(storageRoot.extension().c_str(), L".zip") == 0)
         return storageRoot.lexically_normal().wstring();
     std::wstring installation = profileId.substr(0, slash);

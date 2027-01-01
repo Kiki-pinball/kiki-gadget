@@ -1,4 +1,5 @@
 #include "SavedLibrary.h"
+#include <kiki/kiki_save_paths.h>
 #include "KikiGadgetOperations.h"
 #include "modules/runtime/packages/SystemTableSetup.h"
 #include "modules/vpx/table_script/PinMameRoms.h"
@@ -101,6 +102,18 @@ SelectedGamePreparationResult prepareSelectedGame(
     const std::lock_guard<std::mutex> preparing(gamePreparationMutex());
     if (cancel.load()) return result;
     std::wstring error;
+    try {
+        const fs::path save(result.statePath);
+        if (save.parent_path() == kiki::saves::root()) {
+            if (!tableFile.empty()) kiki::saves::importTable(fs::path(tableFile).parent_path(), save);
+            else if (!request.table.standaloneExtractedRoot)
+                kiki::saves::importTable(request.table.directory, save);
+            kiki::saves::adopt(fs::path(paths.dataRoot) / L"states" / save.filename(), save);
+        }
+    } catch (const std::exception &e) {
+        result.error = L"Could not move existing saves. " + native::wide(e.what());
+        return result;
+    }
     if (preparationPaths.forTable) {
         const auto existing = kiki::native::managed_vpx::existingTableStatePaths(
             tableFile, result.profileId, &error);
@@ -169,7 +182,7 @@ SelectedGamePreparationResult prepareSelectedGame(
             return result;
         }
         if (!progressNotice.empty()) result.logLines.push_back(progressNotice);
-        if (request.reviewSaves && result.saveReview.options.empty() &&
+        if (request.reviewSaves &&
             !kiki::native::detail::inspectSaveUpgrade(rootSettings.statePath, rootSettings.profileId,
                 &result.saveReview, &error)) {
             result.error = error; return result;
@@ -426,47 +439,6 @@ void finishSelectedGamePreparation(AppState *state) {
         return;
     }
     if (!result || !state->gamePreparationStatus.matches(result->request)) return;
-    if (result->savesReady && !result->saveReview.options.empty()) {
-        std::vector<kiki::native::choice::Item> choices;
-        for (size_t index = 0; index < result->saveReview.options.size(); ++index) {
-            const auto &option = result->saveReview.options[index];
-            choices.push_back({static_cast<int>(index + 1), L"Continue with " + option.version + L" progress", option.summary});
-        }
-        const int picked = kiki::native::choice::show(state->window, L"Saved progress",
-            L"Which save would you like to continue?",
-            L"These versions contain conflicting player records. Choose the progress to continue. Recovery copies are kept, and the game handles its save format.",
-            choices, 1, dialogTheme(state));
-        if (picked <= 0 || static_cast<size_t>(picked) > choices.size()) {
-            state->gamePreparationStatus.finish(result->request,
-                L"Saved progress was not chosen. Retry the action or refresh this game to choose it before starting the ROM.");
-            state->selectedGamePreparationContinuation = {};
-            appendStatus(state, state->gamePreparationStatus.error());
-            refreshSimpleSelection(state);
-            return;
-        }
-        GamePreparationRequest request;
-        const auto *table = selectedSimpleTable(state);
-        if (!table) return;
-        request.table = *table; request.paths = state->paths;
-        request.runtimePath = state->probe.path;
-        request.debugLogs = state->settings.debugLogs;
-        request.tableFile = selectedTableFile(state, *table);
-        request.romRoot = selectedRomRoot(state, *table);
-        request.key = result->request;
-        state->selectedGamePreparation.request([request, review = result->saveReview, picked](const auto &cancel) {
-            std::wstring error;
-            {
-                const std::lock_guard<std::mutex> preparing(gamePreparationMutex());
-                if (cancel.load()) return SelectedGamePreparationResult{};
-                if (!kiki::native::detail::applySaveUpgradeChoice(review, static_cast<size_t>(picked - 1), &error)) {
-                    SelectedGamePreparationResult failed;
-                    failed.request = request.key; failed.error = error; return failed;
-                }
-            }
-            return prepareSelectedGame(request, cancel);
-        });
-        return;
-    }
     const bool failed = result->failed();
     state->gamePreparationStatus.finish(result->request, failed
         ? (result->error.empty() ? L"Game data could not be prepared." : result->error) +
@@ -508,25 +480,29 @@ embeddedRuntimeProfileCatalog() {
 
 bool settingsFromRoot(const kiki::native::inspect::RootReport &root,
                       const kiki::native::TableEntry &table,
-                      const PortablePaths &paths,
+                      const PortablePaths &,
                       LaunchSettings *settings, const std::wstring &runtimePath) {
     const std::wstring installation = lowercase(
         kiki::native::wide(root.identity.gameId)) + L"-" +
         kiki::native::wide(root.identity.version);
-    const std::wstring stateDirectory = table.standaloneExtractedRoot
-        ? (fs::path(paths.dataRoot) / L"states" / installation).wstring()
-        : kiki::native::joinPath(
-              kiki::native::library_onboarding::plannedStorageDirectory(
-                  table.directory, L"states", {}), installation);
+    const auto stateRoot = table.standaloneExtractedRoot
+        ? kiki::saves::root() : kiki::saves::tableRoot(table.directory);
+    const auto stateDirectory = (stateRoot / installation).wstring();
     if (!kiki::native::rom_launch::prepareLaunchSettingsFromExtractedRoot(
             root, stateDirectory, settings))
         return false;
     if (root.kind == "native_system") return true;
+    const auto canonicalState = [&] {
+        std::string id;
+        if (native::detail::installationIdFromProfileId(settings->profileId, &id, nullptr))
+            settings->statePath = (stateRoot / id).wstring();
+    };
     if (settings->spike2RomSet) {
         const auto id = native::rom_set::spike2ProfileGame(root.identity.titleDirectory, root.identity.gameId);
         settings->profileId = native::wide(id + "/" + root.identity.version);
         std::transform(settings->profileId.begin(), settings->profileId.end(),
                        settings->profileId.begin(), [](wchar_t c) { return std::towupper(c); });
+        canonicalState();
         return true;
     }
     const auto profiles = native::runtimeMachineProfiles(runtimePath);
@@ -546,6 +522,7 @@ bool settingsFromRoot(const kiki::native::inspect::RootReport &root,
         }))
         settings->profileId = kiki::native::rom_launch::resolveCanonicalRuntimeProfileId(
             settings->profileId, directory, embeddedRuntimeProfileCatalog());
+    canonicalState();
     return true;
 }
 
@@ -644,7 +621,7 @@ void refreshSelectedGameTables(AppState *state) {
          fileAction(5, Mark::Folder, L"Apply DIF patch", L"Create and select a verified copy of the table."),
          fileAction(2, Mark::Folder, L"Match filename to folder", L"Review the new name and backups before renaming."),
          fileAction(3, Mark::Settings, L"Automatic filename settings", L"Choose how to name tables you select or download."),
-         fileAction(4, Mark::Save, L"Review saved progress", L"Compare earlier saves and carry over compatible progress.")},
+         fileAction(4, Mark::Save, L"Import earlier progress", L"Bring forward compatible progress from earlier versions.")},
         1, dialogTheme(state));
     if (action == 5) return applyTableDif(state);
     if (action == 4) {

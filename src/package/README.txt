@@ -12,9 +12,10 @@ FIRST RUN
    folders. Use the gear menu to customize ROM and save folders.
    Use a separate VPX folder for each Kiki edition.
    To add ordinary VPX games or change settings first, choose Open Library.
-3. Add your own matching game image. Keep the prepared Spike 2 ZIP intact.
-   Existing extracted games also work.
-4. Use Run ROM to check startup. Stop the game before opening the table in VPX.
+3. Choose Add Game. Select the folder containing your .vpx table or install
+   from a file. Keep prepared SPIKE 2 ROM sets zipped.
+4. Choose Launch in VPX. If the table needs a ROM, choose Set up & launch
+   in VPX and select the matching game files. Run ROM is optional.
 
 MANUAL PLUGIN INSTALLATION
 
@@ -26,8 +27,9 @@ Select the ZIP and review the destination.
 DATA AND DIAGNOSTICS
 
 Gadget stores settings, logs, player data and caches in
-%LOCALAPPDATA%\Kiki\KikiData. Game images and saves use the folders selected
-in Gadget. Run kiki-gadget.exe --diagnose to check runtime and log locations.
+%LOCALAPPDATA%\Kiki\KikiData. By default, saves for each game revision are in
+%LOCALAPPDATA%\Kiki\Saves. Existing table saves move there on first use.
+Custom save locations still apply. Run kiki-gadget.exe --diagnose to check runtime and log locations.
 
 TOPPER VIDEOS AND MEDIA RECORDS
 

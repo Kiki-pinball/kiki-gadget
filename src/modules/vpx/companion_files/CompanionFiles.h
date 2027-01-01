@@ -55,6 +55,17 @@ inline bool samePath(const std::filesystem::path &a, const std::filesystem::path
         if (std::towlower(left[i]) != std::towlower(right[i])) return false;
     return true;
 }
+inline bool anotherTableInFolder(const std::filesystem::path &table,
+                                 const std::vector<std::wstring> &versions,
+                                 const std::filesystem::path &previous) {
+    const auto other = [&](const std::filesystem::path &file) {
+        return !file.empty() && !samePath(file, table) && samePath(file.parent_path(), table.parent_path());
+    };
+    if (other(previous)) return true;
+    for (const auto &version : versions)
+        if (other(version)) return true;
+    return false;
+}
 inline std::filesystem::path namedPath(const std::filesystem::path &table, Kind kind,
                                       Mode mode = Mode::PerTable) {
     if (table.empty()) return {};

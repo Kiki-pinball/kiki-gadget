@@ -140,11 +140,11 @@ OverridePolicy parseOverridePolicy(std::wstring_view stored) {
     return OverridePolicy::Ask;
 }
 
-bool needsReview(const Plan &plan, bool modeWasAsked, OverridePolicy policy) {
-    return modeWasAsked || !plan.errors.empty() ||
+bool needsReview(const Plan &plan, OverridePolicy policy) {
+    return !plan.errors.empty() ||
         (!plan.overrides.empty() && (!plan.shared || policy == OverridePolicy::Ask)) ||
         std::any_of(plan.actions.begin(), plan.actions.end(), [](const auto &action) {
-            return action.kind == ActionKind::ConvertScv || action.kind == ActionKind::NixieIni;
+            return action.kind != ActionKind::Copy;
         });
 }
 

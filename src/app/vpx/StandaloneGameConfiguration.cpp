@@ -120,7 +120,7 @@ void configureSelectedStandaloneRootForVpx(AppState *state, bool chooseExistingO
         const std::wstring preview =
             L"Kiki will configure this extracted game for VPX at:\r\n\r\n" +
             plan.tableDirectory +
-            L"\r\n\r\nIt will create a same-named .vpx file using the same template as File > New > Completely Blank Table in VPinballX_BGFX64.exe, plus kiki\\images, kiki\\states, a table sidecar, and author notes. The images entry is a directory link to the exact extracted root, so the source is not moved, copied, or modified. Writable runtime state is kept separate.\r\n\r\nContinue?";
+            L"\r\n\r\nIt will create a same-named .vpx file using the same template as File > New > Completely Blank Table in VPinballX_BGFX64.exe, plus kiki\\images, a table sidecar, and author notes. The images entry is a directory link to the exact extracted root, so the source is not moved, copied, or modified. This game will use your shared Kiki saves.\r\n\r\nContinue?";
         if (kiki::native::notice::show(state->window, preview.c_str(),
                         L"Configure for VPX",
                         MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON1) != IDYES)

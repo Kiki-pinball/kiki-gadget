@@ -211,8 +211,16 @@ static bool prepareGameStateWithPolicy(const std::wstring &sysrootInput, const s
     // Reject a foreign identity before touching its namespaces.
     if (fs::exists(fs::path(state) / L".kiki-state-v1") &&
         !ensureStateIdentityMarker(state, profile, error)) return false;
-    return seedStateNamespaces(sysroot, root->compact, state, error) &&
-           ensureStateIdentityMarker(state, profile, error);
+    if (!seedStateNamespaces(sysroot, root->compact, state, error) ||
+        !ensureStateIdentityMarker(state, profile, error)) return false;
+    // Multiple older versions may each contain different players. Combine
+    // them on first use, even when no one opens Review saved progress.
+    if (!exists) {
+        SaveUpgradeReview review;
+        if (!inspectSaveUpgrade(state, profile, &review, error)) return false;
+        if (progressNotice && !review.notice.empty()) *progressNotice = review.notice;
+    }
+    return true;
 }
 
 bool prepareGameState(const std::wstring &sysroot, const std::wstring &state,

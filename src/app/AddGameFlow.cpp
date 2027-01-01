@@ -241,18 +241,17 @@ void beginAddGame(AppState *state) {
                 gameSelection(state, *table, true)->romRoot = root.path;
                 kiki::native::workbench::saveSettings(state->paths, state->workbench, nullptr);
                 refreshSimpleSelection(state);
+                highlightVpxNextStep(state);
             }
         });
         selectTableDirectory(state, root.path);
         state->log.write(L"[launchpad] registered standalone extracted root " +
                          root.path);
-        kiki::native::notice::show(
-            state->window,
-            added
-                ? L"The extracted game was added without moving or copying it. ROM Test and the authoring tools can use it now.\r\n\r\nIt is not configured for VPX yet. The red corner on its card marks that state; right-click the card and choose Configure for VPX when you are ready."
-                : L"That extracted root is already in this Kiki library.",
-            added ? L"Standalone ROM added" : L"Game already added",
-            MB_OK | MB_ICONINFORMATION);
+        if (added)
+            appendStatus(state, L"Added the game in place. Choose Install a VPX table to add a playfield.");
+        else
+            kiki::native::notice::show(state->window, L"This game folder is already in your library.",
+                                       L"Game already added", MB_OK | MB_ICONINFORMATION);
         return;
     }
     if (sourceKind == kAddArchive) {

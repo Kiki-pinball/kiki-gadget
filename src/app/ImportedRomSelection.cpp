@@ -1,4 +1,5 @@
 #include "KikiGadgetOperations.h"
+#include <algorithm>
 #include "modules/game_library/inspection/ImportedProfile.h"
 #include "../modules/game_library/paths/NearbyFolder.h"
 #include "modules/runtime/host/RuntimeHost.h"
@@ -81,7 +82,8 @@ bool chooseRomRootForTable(AppState *state, const kiki::native::TableEntry &tabl
 }
 
 void offerImportedRomVersion(AppState *state, const std::wstring &requestedDirectory,
-                             const kiki::native::inspect::RootReport &root) {
+                             const kiki::native::inspect::RootReport &root,
+                             const std::wstring &launchTable) {
     const auto tableDirectory = requestedDirectory;
     const auto *table = selectedSimpleTable(state);
     if (!table || !samePath(table->directory, tableDirectory) ||
@@ -120,6 +122,7 @@ void offerImportedRomVersion(AppState *state, const std::wstring &requestedDirec
         // VPX receives the selected ZIP. No script rewrite or runtime catalog
         // probe is needed to offer an installed version to the player.
         TableScriptResult result;
+        result.launchTable = launchTable;
         result.tableDirectory = tableDirectory;
         result.table = tableFile;
         result.profile = launch.profileId;
@@ -136,8 +139,9 @@ void offerImportedRomVersion(AppState *state, const std::wstring &requestedDirec
     if (state->tableScriptWorker.joinable()) state->tableScriptWorker.join();
     state->tableScriptRunning = true;
     try {
-        state->tableScriptWorker = std::thread([paths, runtime, profile, destination, tableDirectory, tableFile, window, root]() {
+        state->tableScriptWorker = std::thread([paths, runtime, profile, destination, tableDirectory, tableFile, window, root, launchTable]() {
             auto result = std::make_unique<TableScriptResult>();
+            result->launchTable = launchTable;
             result->tableDirectory = tableDirectory; result->table = tableFile;
             result->profile = profile; result->romRoot = destination;
             try {
@@ -181,14 +185,20 @@ void finishImportedRomSelection(AppState *state, const TableScriptResult &result
     }
     const auto identity = gameSelectionIdentity(*table);
     const auto current = selectedRomRoot(state, *table);
-    const auto content = kiki::native::library_onboarding::romSelectionSummary({
-        result.profile, result.romRoot, current, result.table,
-        result.scriptProfile, result.scriptPath, result.spike2RomSet});
-    const int action = kiki::native::choice::show(state->window, L"ROM version installed",
-        L"Use this ROM version now?", content,
-        {{kUseRom, L"Use this ROM", L"Select " + result.profile},
-         {kKeep, L"Keep current version", L"Leave this ROM installed for later"}}, kUseRom, dialogTheme(state));
-    if (action != kUseRom || selectionBusy(state)) return;
+    const bool otherVersion = (!current.empty() && !samePath(current, result.romRoot)) ||
+        std::any_of(table->extractedRomRoots.begin(), table->extractedRomRoots.end(),
+            [&](const auto &path) { return !samePath(path, result.romRoot); });
+    if (!native::inspect::canSelectImport(otherVersion, result.spike2RomSet, !result.table.empty(),
+                                          result.profile, result.scriptProfile, result.error)) {
+        const auto content = kiki::native::library_onboarding::romSelectionSummary({
+            result.profile, result.romRoot, current, result.table,
+            result.scriptProfile, result.scriptPath, result.spike2RomSet});
+        const int action = kiki::native::choice::show(state->window, L"ROM version installed",
+            L"Use this ROM version now?", content,
+            {{kUseRom, L"Use this ROM", L"Select " + result.profile},
+             {kKeep, current.empty() ? L"Choose later" : L"Keep current version", L"Leave this ROM installed for later"}}, kUseRom, dialogTheme(state));
+        if (action != kUseRom || selectionBusy(state)) return;
+    }
     // The choice dialog can dispatch a library refresh. Never use the old row.
     table = selectedSimpleTable(state);
     if (!table || !samePath(table->directory, result.tableDirectory) ||
@@ -200,5 +210,7 @@ void finishImportedRomSelection(AppState *state, const TableScriptResult &result
     appendStatus(state, L"Selected " + result.profile + L". Table scripts were left unchanged.");
     refreshSimpleSelection(state);
     synchronizeSelectedGameState(state, GameStateUse::Prepare);
+    if (result.error.empty())
+        resumeTableLaunch(state, result.launchTable, result.romRoot);
 }
 }

@@ -82,16 +82,6 @@ void header(ui_style::Surface2D &s, const Context &context, float width) {
                                     : L"Confirm the game and name its table folder.");
     s.text(pad + 62, 31, context.title(), ui_style::font::headingPixels, c.text, true);
     s.text(pad + 62, 58, intro, style::secondary, c.muted);
-    if (!context.offerDestination) return;
-
-    const float second = width - pad - 14, first = second - 56;
-    s.line(first + 14, 44, second - 14, 44, context.review ? c.accent : c.line);
-    s.ellipse(first - 14, 30, 28, 28, context.review ? c.group : c.accent);
-    if (context.review) checkMark(s, first, 44, c.accent);
-    else s.text(first, 44, L"1", ui_style::font::detailPixels, c.well, true, DWRITE_TEXT_ALIGNMENT_CENTER);
-    s.ellipse(second - 14, 30, 28, 28, context.review ? c.accent : c.group);
-    s.text(second, 44, L"2", ui_style::font::detailPixels, context.review ? c.well : c.muted,
-           true, DWRITE_TEXT_ALIGNMENT_CENTER);
 }
 
 enum class Symbol { Folder, Archive, Files };

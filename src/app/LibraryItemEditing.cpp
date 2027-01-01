@@ -50,9 +50,11 @@ void refreshDashboardPresentation(AppState *state) {
 }
 } // namespace
 
-void beginManualExtractionForSelected(AppState *state) {
-    const auto *table = selectedSimpleTable(state);
-    if (!table || !selectedTableUsesKiki(state)) return;
+void beginManualExtractionForSelected(AppState *state, const std::wstring &launchTable) {
+    const auto *selected = selectedSimpleTable(state);
+    if (!selected || !selectedTableUsesKiki(state)) return;
+    const auto entry = *selected;
+    const auto *table = &entry;
     const auto *selection = gameSelection(state, *table, false);
     const bool manualTable = selection && selection->manualTableSelection;
     if (selectedTableFile(state, *table).empty() && !manualTable &&
@@ -84,7 +86,7 @@ void beginManualExtractionForSelected(AppState *state) {
     if (!romSet && kiki::native::directoryExists(destination)) {
         const auto existing = kiki::native::inspect::inspectForImport(destination);
         if (existing.kind == "native_system" && kiki::native::rom_launch::extractedRootCanRun(existing)) {
-            offerImportedRomVersion(state, table->directory, existing);
+            offerImportedRomVersion(state, table->directory, existing, launchTable);
             return;
         }
         kiki::native::notice::show(
@@ -112,7 +114,7 @@ void beginManualExtractionForSelected(AppState *state) {
     state->pendingImportKey.clear();
     state->pendingImportDashboardName.clear();
     state->pendingImportCreatesStandaloneLibraryItem = false;
-    applyImport(state);
+    applyImport(state, false, launchTable);
 }
 
 void removeSelectedGameFromLibrary(AppState *state) {

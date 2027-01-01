@@ -20,11 +20,11 @@ bool extendedRomSetRuntimeReady(AppState *state);
 void convertLegacyLibrary(AppState *state);
 void convertNextLegacyGame(AppState *state);
 void finishRomSetConversion(AppState *state, const ExtractionWorkResult &result);
-void completeImportSuccess(AppState *state, const std::wstring &destination);
+void completeImportSuccess(AppState *state, const std::wstring &destination, const std::wstring &launchTable = {});
 void finishExtractionWork(AppState *state,
                           std::unique_ptr<ExtractionWorkResult> result);
 void previewImport(AppState *state);
-void applyImport(AppState *state, bool skipConfirmation = false);
+void applyImport(AppState *state, bool skipConfirmation = false, const std::wstring &launchTable = {});
 std::wstring addGameFolderName(const std::wstring &source);
 std::wstring importLandingLeaf(const std::wstring &source,
                                std::wstring *detectedName, bool *romSet = nullptr,
@@ -51,7 +51,7 @@ void beginAddGame(AppState *state);
 void addGameGuided(AppState *state);
 void showRuntimeOptionsWindow(AppState *state);
 void showGameRuntimeOptionsWindow(AppState *state);
-void beginManualExtractionForSelected(AppState *state);
+void beginManualExtractionForSelected(AppState *state, const std::wstring &launchTable = {});
 void removeSelectedGameFromLibrary(AppState *state);
 void renameSelectedDashboardItem(AppState *state);
 void toggleSelectedDashboardFavorite(AppState *state);

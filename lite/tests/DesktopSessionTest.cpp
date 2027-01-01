@@ -1,4 +1,5 @@
 #include "DesktopSession.h"
+#include <kiki/kiki_save_paths.h>
 #include "RomPlayer.h"
 #include "PlayerStartup.h"
 #include "RomTools.h"
@@ -81,7 +82,7 @@ int main(int argc, char **argv) try {
     check(fs::path(launch.runtimePath).filename() == runtimeLibrary, "wrong edition runtime");
     linked.rom = linked.folder / "dpool_116h_mix.zip";
     check(ui::prepareTest(linked,linked.folder,launch) && launch.gamePath == io::name(linked.rom) &&
-          launch.statePath == io::name(linked.folder / "kiki/states" / linked.stateName),
+          launch.statePath == io::name(kiki::saves::root() / linked.stateName),
           "modified ZIP uses the same game saves");
     linked.platform = "unknown-system";
     check(!ui::prepareTest(linked,linked.folder,launch),"unavailable platform accepted");

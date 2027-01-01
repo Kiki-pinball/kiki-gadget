@@ -1,4 +1,5 @@
 #include "RomPlayer.h"
+#include <kiki/kiki_save_paths.h>
 #include "modules/game_import/images/CardSupport.h"
 #include "platform/ImportFile.h"
 #include "modules/game_import/archive/rom_set/RomSet.h"
@@ -30,7 +31,12 @@ bool prepareTest(const Table &game, const fs::path &plugins, LaunchSettings &lau
     } else if (!validLaunchInfo(game)) return false;
     launch.sysrootPath = io::name(game.rom);
     launch.gamePath = game.binary.empty() ? launch.sysrootPath : io::name(game.rom / io::path(wide(game.binary)));
-    launch.statePath = io::name(game.folder / "kiki/states" / name);
+    try {
+        const auto save = kiki::saves::tableRoot(game.folder) / name;
+        kiki::saves::importTable(game.folder, save);
+        kiki::saves::carryForward(save);
+        launch.statePath = io::name(save);
+    } catch (const std::exception &) { return false; }
     launch.profileId = wide(game.profile);
     launch.spike2RomSet = game.binary.empty() && platform == "spike2";
     if (!kiki::native::card::supports(platform)) return false;

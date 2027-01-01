@@ -40,11 +40,19 @@ files::Mode tableCompanionMode(AppState *state, const std::wstring &table) {
 }
 
 CompanionChoice chooseTableCompanionMode(AppState *state, const std::wstring &table,
-                                         const std::vector<std::wstring> &sharedPaths, HWND owner) {
+                                         const std::vector<std::wstring> &sharedPaths, HWND owner,
+                                         const std::wstring &previous) {
     if (!owner) owner = state->window;
     const auto current = tableCompanionMode(state, table);
     if (current != Mode::Ask) return {current, false, false};
     const auto folder = fs::path(table).parent_path();
+    // Keep the default local to this file. A second version can still prompt for sharing.
+    const auto &preferences = state->workbench.companionFolderPreferences;
+    const bool explicitAsk = std::any_of(preferences.begin(), preferences.end(),
+        [&](const auto &item) { return files::samePath(item.directory, folder); });
+    const auto *entry = selectedSimpleTable(state);
+    if (!explicitAsk && entry && !files::anotherTableInFolder(table, entry->tableFiles, previous))
+        return {Mode::PerTable, false, false};
     std::wstring paths = L"Folder    " + folder.wstring();
     if (sharedPaths.empty()) paths += L"\r\nNo files to share yet.";
     else {
@@ -61,7 +69,8 @@ CompanionChoice chooseTableCompanionMode(AppState *state, const std::wstring &ta
         ui_text::companionQuestion, L"Gadget remembers your choice for this folder.", paths,
         {fileAction(1, Mark::Folder, ui_text::shareCompanions, ui_text::shareCompanionsDetail),
          fileAction(2, Mark::Archive, ui_text::separateCompanions, ui_text::separateCompanionsDetail),
-         fileAction(3, Mark::Later, L"Not now", L"Leave files and preferences unchanged.")},
+         fileAction(3, Mark::Later, previous.empty() ? L"Cancel launch" : L"Not now",
+                    L"Leave files and preferences unchanged.")},
         1, dialogTheme(state), &remember);
     if (picked != 1 && picked != 2) return {};
     return {picked == 1 ? Mode::Shared : Mode::PerTable, remember.checked, true};
@@ -176,7 +185,8 @@ bool prepareCompanionsAfterTableChange(AppState *state, const std::wstring &prev
     if (candidate.actions.empty() && candidate.overrides.empty() && candidate.errors.empty())
         return prepareNodeLcdTable(state, newTable);
     const auto choice = beforeLaunch ? CompanionChoice{Mode::Shared, false, false}
-        : chooseTableCompanionMode(state, newTable, candidate.carriedFiles, owner);
+        : chooseTableCompanionMode(state, newTable, candidate.carriedFiles, owner,
+                                   previousTable.empty() ? newTable : previousTable);
     const auto mode = choice.mode;
     if (mode == Mode::Leave) return !beforeLaunch;
     const auto plan = companions::plan(previousTable, newTable, mode, files::layoutFormat(state->workbench.vpxExecutable), vpxSettingsIniPath(state));
@@ -184,7 +194,7 @@ bool prepareCompanionsAfterTableChange(AppState *state, const std::wstring &prev
     bool useShared = mode == Mode::Shared && policy == companions::OverridePolicy::UseShared;
     kiki::native::choice::Verification rememberOverrides{
         L"Remember my choice for all tables", false};
-    if (companions::needsReview(plan, choice.asked, policy)) {
+    if (companions::needsReview(plan, policy)) {
         std::vector<kiki::native::choice::Item> choices{{1,
             mode == Mode::Shared ? L"Use shared files" : L"Prepare table files",
             plan.overrides.empty() ? L"Apply the changes listed above."

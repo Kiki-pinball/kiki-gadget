@@ -106,7 +106,7 @@ bool loadSettings(const PortablePaths &paths, Settings *settings,
         return false;
     }
     settings->machineSetupStatus = iniValue(paths,L"machine_setup_status");
-    if(settings->machineSetupStatus!=L"deferred" && settings->machineSetupStatus!=L"complete") settings->machineSetupStatus.clear();
+    if(settings->machineSetupStatus!=L"ask" && settings->machineSetupStatus!=L"deferred" && settings->machineSetupStatus!=L"complete") settings->machineSetupStatus.clear();
     settings->machineType = iniValue(paths,L"machine_type");
     if(settings->machineType!=L"desktop" && settings->machineType!=L"cabinet") settings->machineType.clear();
     settings->automaticTableDefaults = iniValue(paths,L"automatic_table_defaults",L"1")!=L"0";

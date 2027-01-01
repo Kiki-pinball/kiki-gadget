@@ -65,7 +65,7 @@ void showSelectedGameDriveTables(AppState *state) {
     context.currentTableFile = standalone ? std::wstring() : selectedTableFile(state, *table);
     if (standalone) {
         const auto destination = choosePath(state->window, true,
-            L"Choose a separate game folder for the downloaded VPX table",
+            L"Choose a folder outside the extracted ROM so other versions can use this table",
             PathPicker{state->setupSelections.selectedTablesDirectory});
         if (destination.empty()) return;
         if (!kiki::native::vpx_next_step::separateTableFolder(destination, romRoot)) {

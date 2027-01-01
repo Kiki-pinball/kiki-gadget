@@ -53,6 +53,7 @@ void layoutControls(HWND window, const Context &context) {
         if (destination) {
             place(kHint, margin + 200, start, content - 200, 22);
             path(kPreviewLabel, kDestinationPreview, kPreviewTop, 90);
+            place(kReviewNote, margin, kPreviewTop + 94, content, 22);
         } else {
             path(kDetectedLabel, kDetected, kBodyTop, kRowHeight);
             place(kHint, margin, 352, content, 22);
@@ -91,13 +92,14 @@ void showSetupPage(HWND window, Context &context) {
         };
         for (int id : {kGameLabel, kReleaseCombo, kFolderLabel, kFolderName, kChangeLocation})
             show(id, !review);
-        for (int id : {kReviewTableLabel, kReviewTable, kReviewNote, kReviewChoice})
+        for (int id : {kReviewTableLabel, kReviewTable, kReviewChoice})
             show(id, review);
+        show(kReviewNote, true);
         if (!review) show(kPathFormat, false);
         show(kHint, !review);
         SetWindowTextW(window, context.title());
         SetWindowTextW(GetDlgItem(window, IDCANCEL), review ? L"Back" : L"Cancel");
-        SetWindowTextW(GetDlgItem(window, IDOK), !review ? L"Review location" :
+        SetWindowTextW(GetDlgItem(window, IDOK), context.nativeConfirmation && !review ? L"Review location" :
                        (context.romSet ? L"Install ROM set" : L"Install game files"));
         updateDestinationPreview(window, &context);
         layoutControls(window, context);
@@ -153,7 +155,7 @@ bool initializeControls(HWND window, Context *context) {
             !path(kReviewTableLabel, L"", kReviewTable) ||
             !path(kPreviewLabel, L"", kDestinationPreview) ||
             !label(kReviewNote, L"Existing tables, scripts, settings and ROM versions stay in place.") ||
-            !label(kReviewChoice, L"Choose a ROM after verification. Kiki flags any required VPX script updates.") ||
+            !label(kReviewChoice, L"Kiki checks the ROM before selecting it for this table.") ||
             !add(kPathFormat, L"BUTTON", L"Show full paths", WS_TABSTOP))
             return false;
     } else if (!label(kHint, L"Your source files and runtime profile stay unchanged.")) {

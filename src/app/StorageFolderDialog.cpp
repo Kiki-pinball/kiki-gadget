@@ -1,4 +1,5 @@
 #include "StorageFolderDialog.h"
+#include <kiki/kiki_save_paths.h>
 #include "SetupDialog.h"
 #include "modules/game_import/extraction/RomSetInstallation.h"
 #include "modules/game_library/onboarding/LibraryOnboarding.h"
@@ -18,7 +19,7 @@ struct Dialog : setup_dialog::Page {
     Locations draft;
     const std::wstring romExample = (std::filesystem::path(exampleFolder) /
         native::rom_set_install::spike2TableRoms).make_preferred().wstring();
-    const std::wstring saveExample = native::library_onboarding::tableStatesDirectory(exampleFolder);
+    const std::wstring saveExample = kiki::saves::root().wstring();
     const Browse &browse;
     bool firstSetup, customPage = false, accepted = false;
 
@@ -72,7 +73,7 @@ struct Dialog : setup_dialog::Page {
         }
         auto value = field(window, id);
         if (id == Error && value.empty()) {
-            label(item, L"New SPIKE 2 ZIPs stay with the table. Other files are grouped by table.", colors.muted, false);
+            label(item, L"Each game revision has its own saves. Newer versions inherit progress.", colors.muted, false);
             return true;
         }
         if (!value.empty() && value.front() == L'&') value.erase(0, 1);
@@ -82,10 +83,10 @@ struct Dialog : setup_dialog::Page {
 
     void refresh() {
         title = customPage ? L"Custom folders" : L"ROM and save folders";
-        subtitle = customPage ? L"Leave a field blank to keep those files beside each table."
-            : L"Keep files with each table. Change this later in Installations.";
+        subtitle = customPage ? L"Leave a field blank to use its default folder."
+            : L"Keep ROMs with the table and share saves across games of the same revision.";
         SetWindowTextW(window, title.c_str());
-        SetDlgItemTextW(window, IDOK, customPage ? L"Save folders" : custom() ? L"Next" : L"Use table folders");
+        SetDlgItemTextW(window, IDOK, customPage ? L"Save folders" : custom() ? L"Next" : L"Use defaults");
         SetDlgItemTextW(window, Error, L"");
         for (int id : {RomLabel, RomPath, RomBrowse, SaveLabel, SavePath, SaveBrowse, Error, Back})
             ShowWindow(GetDlgItem(window, id), customPage ? SW_SHOWNA : SW_HIDE);
@@ -164,7 +165,7 @@ HWND create(HWND owner, Dialog &s) {
     const auto row = [&](const wchar_t *name, int label, int path, int button, const std::wstring &value) {
         s.add(L"STATIC", name, SS_OWNERDRAW, label);
         HWND edit = s.add(L"EDIT", value.c_str(), WS_TABSTOP | ES_AUTOHSCROLL, path);
-        SendMessageW(edit, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(L"Beside each table"));
+        SendMessageW(edit, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(path == SavePath ? L"Shared Kiki saves" : L"Beside each table"));
         s.add(L"BUTTON", L"Browse...", WS_TABSTOP, button);
     };
     row(L"&ROM folder", RomLabel, RomPath, RomBrowse, s.draft.roms);

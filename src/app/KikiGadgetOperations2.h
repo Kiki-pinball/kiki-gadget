@@ -83,7 +83,8 @@ bool chooseRomRootForTable(AppState *state,
                            const kiki::native::TableEntry &table);
 bool chooseRomRootForSelected(AppState *state);
 void offerImportedRomVersion(AppState *state, const std::wstring &tableDirectory,
-                             const kiki::native::inspect::RootReport &root);
+                             const kiki::native::inspect::RootReport &root,
+                             const std::wstring &launchTable = {});
 void finishImportedRomSelection(AppState *state, const TableScriptResult &result);
 bool samePath(const std::wstring &left, const std::wstring &right);
 bool registerTableDirectory(AppState *state, const std::wstring &directory);
@@ -137,7 +138,8 @@ bool selectRuntimeForSimpleTable(AppState *state,
 void saveSimpleRomOptions(AppState *state);
 void runSelectedRomForTinkering(AppState *state, ULONGLONG requestedAt = GetTickCount64());
 void setupSelectedRom(AppState *state);
-void setupSelectedGame(AppState *state);
+void setupSelectedGame(AppState *state, const std::wstring &launchTable = {});
+void resumeTableLaunch(AppState *state, const std::wstring &launchTable, const std::wstring &romRoot);
 void finishManagedVpxSession(AppState *state);
 void launchSelectedTable(AppState *state);
 void refreshGameRoots(AppState *state);
@@ -206,7 +208,7 @@ struct CompanionChoice {
     bool asked = false;
 };
 CompanionChoice chooseTableCompanionMode(AppState *state, const std::wstring &table,
-    const std::vector<std::wstring> &sharedPaths, HWND owner = nullptr);
+    const std::vector<std::wstring> &sharedPaths, HWND owner = nullptr, const std::wstring &previous = {});
 void rememberTableCompanionChoice(AppState *state, const std::wstring &table, const CompanionChoice &choice, HWND owner = nullptr);
 
 

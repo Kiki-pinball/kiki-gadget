@@ -1,4 +1,5 @@
 #define WIN32_LEAN_AND_MEAN
+#include <kiki/kiki_save_paths.h>
 #define NOMINMAX
 #include "WorkbenchDetail.h"
 #include "modules/vpx/companion_files/DisplayLayout.h"
@@ -59,8 +60,7 @@ WorkspacePlan planWorkspace(const inspect::RootReport &root,
     plan.readmeFile = joinPath(plan.tableDirectory, L"KIKI-WORKSPACE.txt");
     plan.imageLink = joinPath(joinPath(joinPath(plan.tableDirectory, L"kiki"),
                                       L"images"), plan.installationId);
-    plan.stateDirectory = joinPath(joinPath(joinPath(plan.tableDirectory, L"kiki"),
-                                           L"states"), plan.installationId);
+    plan.stateDirectory = (kiki::saves::root() / plan.installationId).wstring();
     plan.alreadyExists = directoryExists(plan.tableDirectory);
     if (plan.alreadyExists)
         plan.blockers.push_back(
@@ -74,7 +74,7 @@ WorkspacePlan planWorkspace(const inspect::RootReport &root,
         L"Create completely blank VPX table " + plan.tableFile,
         L"Create sidecar " + plan.tableIni,
         L"Link the exact extracted root at " + plan.imageLink,
-        L"Create writable state at " + plan.stateDirectory,
+        L"Use shared saves at " + plan.stateDirectory,
         L"Write project metadata and author checklist"};
     plan.ready = plan.blockers.empty();
     return plan;
@@ -104,15 +104,13 @@ bool createWorkspace(const PortablePaths &, const WorkspacePlan &plan,
     staged.projectFile = stagePath(plan.projectFile);
     staged.readmeFile = stagePath(plan.readmeFile);
     staged.imageLink = stagePath(plan.imageLink);
-    staged.stateDirectory = stagePath(plan.stateDirectory);
     const auto cleanup = [&]() {
         RemoveDirectoryW(staged.imageLink.c_str());
         std::error_code ignored;
         fs::remove_all(fs::path(staging), ignored);
     };
     if (!ensureDirectory(staged.tableDirectory, error) ||
-        !ensureDirectory(directoryOf(staged.imageLink), error) ||
-        !ensureDirectory(staged.stateDirectory, error)) {
+        !ensureDirectory(directoryOf(staged.imageLink), error)) {
         cleanup();
         return false;
     }

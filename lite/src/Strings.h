@@ -10,9 +10,6 @@ inline constexpr char percentSign[] = "%";
 inline constexpr char ellipsis[] = "...";
 
 // Window and navigation
-inline constexpr char startupWarning[] =
-    "Kiki Gadget is intended only for emulation developers or very experienced Visual Pinball 10.9 users.";
-inline constexpr char openLite[] = "Open Gadget";
 inline constexpr char licenseWindow[] = "About Kiki Gadget";
 inline constexpr char aboutTip[] = "About and licenses";
 inline constexpr char credits[] = "Kiki Project contributors";
@@ -283,7 +280,7 @@ inline constexpr char preparingGame[] = "Preparing your game";
 
 // Finished
 inline constexpr char tableCreated[] = "Table created";
-inline constexpr char successIntro[] = "Open the example in Visual Pinball to check the game display and audio.";
+inline constexpr char successIntro[] = "Open the table folder, then open the example .vpx file in Visual Pinball.";
 inline constexpr char tableFolder[] = "Table folder";
 inline constexpr char supportMissing[] = "Set up Kiki support before playing. ";
 inline constexpr char unknownProfile[] = "Playback support for this version is unconfirmed.";

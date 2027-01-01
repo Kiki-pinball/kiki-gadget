@@ -21,9 +21,9 @@ inline constexpr int width = 620, margin = 24, gap = 16;
 inline constexpr int full = width - 2*margin, half = (full - gap)/2;
 inline constexpr int second = margin + half + gap;
 inline constexpr SourceButton buttons[] = {
-    {kAddGameDownload, L"Download a game or update\nBrowse available downloads by game and version.", margin, 148, full, 76},
+    {kAddExistingTable, L"Add an existing VPX table\nChoose the folder containing your .vpx file.", margin, 148, full, 76},
     {kAddArchive, L"Install from a file\nTable ZIPs, ROM sets and SD images. Some need a 61 MiB download.", margin, 238, full, 76},
-    {kAddExistingTable, L"Add a VPX table\nUse a table you already have", margin, 328, half, 76},
+    {kAddGameDownload, L"Download a game or update\nBrowse games and versions", margin, 328, half, 76},
     {kAddExtraction, L"Add a game folder\nRun a game without a VPX table", second, 328, half, 76},
     {kAddSearchVps, L"Search VPS\nFind and download a VPX table", margin, 418, half, 76},
     {kAddTableSync, L"Sync table folders once\nReconnect a moved Tables folder", second, 418, half, 76},

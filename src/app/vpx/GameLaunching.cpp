@@ -790,8 +790,7 @@ void launchSelectedTable(AppState *state) {
     saveSimpleRomOptions(state);
     if (kiki::native::managed_vpx::existingTableSidecar(tableFile).empty()) {
         if (!selectedRomReady(state)) {
-            setupSelectedGame(state);
-            appendStatus(state, L"Table launch paused for game setup. Complete setup, then choose Play again.");
+            setupSelectedGame(state, tableFile);
             return;
         }
         if (offerTableSidecar(state, tableFile)) {

@@ -2,14 +2,33 @@
 #include "AddGameSourceChoices.h"
 #include "modules/launchpad/dashboard/VpxNextStep.h"
 #include <iostream>
+#include "modules/game_library/inspection/ImportedProfile.h"
+#include "modules/vpx/companion_files/CompanionFiles.h"
+#include "modules/vpx/companion_files/TableSetupReview.h"
 
 using namespace kiki;
 
 namespace {
+bool validSetupDefaults() {
+    using native::table_setup_review::askForLayout;
+    using native::inspect::canSelectImport;
+    using native::companion_files::anotherTableInFolder;
+    return !askForLayout({}, true) && askForLayout({}, false) && askForLayout(L"ask", true) &&
+           !askForLayout(L"complete", true) && !askForLayout(L"deferred", false) &&
+           !anotherTableInFolder(L"A/game.vpx", {L"A/Game.vpx", L"B/older.vpx"}, {}) &&
+           anotherTableInFolder(L"A/game.vpx", {L"A/older.vpx"}, {}) &&
+           anotherTableInFolder(L"A/game.vpx", {}, L"A/older.vpx") &&
+           canSelectImport(false, true, true, L"game/1", {}, {}) &&
+           canSelectImport(false, false, true, L"game/1", L"GAME/1", {}) &&
+           !canSelectImport(true, true, true, L"game/1", {}, {}) &&
+           !canSelectImport(false, false, true, L"game/1", L"game/2", {}) &&
+           !canSelectImport(false, false, true, L"game/1", {}, L"Unreadable");
+}
+
 bool validSources() {
     using namespace gadget_app;
     using namespace add_game_sources;
-    constexpr int choices[]{kAddGameDownload, kAddArchive, kAddExistingTable,
+    constexpr int choices[]{kAddExistingTable, kAddArchive, kAddGameDownload,
                             kAddExtraction, kAddSearchVps, kAddTableSync, IDCANCEL};
     static_assert(std::size(buttons) == std::size(choices));
     for (size_t i = 0; i < std::size(buttons); ++i) {
@@ -22,7 +41,7 @@ bool validSources() {
                                  a.y < b.y + b.height && b.y < a.y + a.height)) return false;
         }
     }
-    return !isChoice(-1) && primary == kAddGameDownload;
+    return !isChoice(-1) && primary == kAddExistingTable;
 }
 
 bool validVpmuRoutes() {
@@ -76,6 +95,7 @@ bool validTableRoutes() {
 } // namespace
 
 int main() {
+    if (!validSetupDefaults()) return 17;
     if (!validSources()) return 14;
     if (!validTableRoutes()) return 15;
     if (!validVpmuRoutes()) return 16;

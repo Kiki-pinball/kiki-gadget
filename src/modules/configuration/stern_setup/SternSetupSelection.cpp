@@ -21,14 +21,11 @@ void describeDestination(HWND window, const library_onboarding::TableImportPlan 
     const auto images = game.parent_path();
     const auto relative = images.lexically_relative(plan.tableDirectory);
     const bool local = !relative.empty() && relative != L"." && *relative.begin() != L"..";
-    const auto base = local && !context.fullPaths ? relative : images;
+    const auto base = context.review && local && !context.fullPaths ? relative : images;
     const auto set = [window](int id, const std::wstring &value) {
         tool_chrome::setTextIfChanged(GetDlgItem(window, id), value.c_str());
     };
-    if (context.review)
-        set(kPreviewLabel, context.romSet ? L"ROM set folder" : L"Game files folder");
-    else
-        set(kPreviewLabel, context.romSet ? L"Suggested ROM set folder" : L"Suggested game files folder");
+    set(kPreviewLabel, context.romSet ? L"ROM set folder" : L"Game files folder");
     set(kDestinationPreview, (context.romSet ? base : base / game.filename()).wstring());
     if (!context.review) return;
     ShowWindow(GetDlgItem(window, kPathFormat), local ? SW_SHOWNA : SW_HIDE);
@@ -203,7 +200,15 @@ bool handleCommand(HWND window, WPARAM wParam, Context *context) {
                 return true;
             }
             showInstallFolder(plan, *context, true);
+            // Compare with the displayed preview, even if storage changed since it was drawn.
+            const std::filesystem::path game(plan.gameDirectory);
+            const auto destination = context->romSet ? game.parent_path() : game;
+            const bool asShown = destination.wstring() == controlText(GetDlgItem(window, kDestinationPreview));
             context->review = std::move(plan);
+            if (asShown && !context->nativeConfirmation) {
+                acceptDestination(window, *context);
+                return true;
+            }
             if (context->nativeConfirmation) {
                 const auto message = library_onboarding::tableImportSummary(*context->review, context->romSet);
                 if (notice::show(window, message.c_str(), context->title(), MB_YESNO | MB_ICONQUESTION) == IDYES)

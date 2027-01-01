@@ -50,7 +50,7 @@ struct VpsDialog final : vps_ui::VpsBrowser {
         std::wstring name = importer::suggestedFolder(*g);
         native::text_entry::Options options;
         options.acceptLabel = L"Use this folder"; options.problemWith = importer::folderProblem;
-        options.detail = L"The VPX will be placed inside a game folder under:\r\n" + parent;
+        options.detail = L"Choose a new or existing folder below. Kiki asks before replacing files.\r\n" + parent;
         for (;;) {
             if (!native::text_entry::show(window, L"Name the table folder", L"Table (Manufacturer Year)",
                 name, &name, dialogTheme(app), options)) return false;

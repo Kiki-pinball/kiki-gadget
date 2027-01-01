@@ -1,6 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include "RuntimeHostDetail.h"
+#include <kiki/kiki_save_paths.h>
 #include "RuntimeSaveUpgrade.h"
 #include "core/Json.h"
 #include <bcrypt.h>
@@ -19,34 +20,8 @@ namespace kiki::native::detail {
 namespace {
 namespace fs = std::filesystem;
 
-// Decimal strings avoid overflow and compare 1.10 after 1.9. This orders
-// releases only; the guest, not Gadget, decides save-format compatibility.
-std::vector<std::string> versionParts(const std::string &text) {
-    std::vector<std::string> parts;
-    size_t start = 0;
-    do {
-        const auto end = text.find('.', start);
-        auto part = text.substr(start, end == std::string::npos ? end : end - start);
-        if (part.empty() || part.find_first_not_of("0123456789") != std::string::npos) return {};
-        const auto nonzero = part.find_first_not_of('0');
-        parts.push_back(nonzero == std::string::npos ? "0" : part.substr(nonzero));
-        if (end == std::string::npos) break;
-        start = end + 1;
-    } while (true);
-    while (parts.size() > 1 && parts.back() == "0") parts.pop_back();
-    return parts;
-}
-
-int compareVersions(const std::vector<std::string> &left,
-                    const std::vector<std::string> &right) {
-    for (size_t index = 0; index < std::max(left.size(), right.size()); ++index) {
-        const auto a = index < left.size() ? left[index] : "0";
-        const auto b = index < right.size() ? right[index] : "0";
-        if (a.size() != b.size()) return a.size() < b.size() ? -1 : 1;
-        if (a != b) return a < b ? -1 : 1;
-    }
-    return 0;
-}
+using kiki::saves::versionParts;
+using kiki::saves::compareVersions;
 
 void requirePlain(const fs::path &path) {
     const auto attributes = GetFileAttributesW(path.c_str());
@@ -431,7 +406,23 @@ static bool copyGameSave(const std::wstring &state, const std::wstring &profile,
         std::vector<SaveUpgradeOption> lineageSources;
         if (review && review->combineRecords) {
             lineageSources = review->options;
+            // Keep opaque records intact. Prefer a newer valid player record and
+            // preserve independent players from all earlier versions.
             auto combined = choice->records;
+            std::map<std::string, fs::path> winners;
+            for (const auto &[key, digest] : combined) winners[key] = source / wide(key);
+            const auto newerRecord = [](const fs::path &candidate, const fs::path &current) {
+                json::Value incoming, existing;
+                const bool valid = readRecordJson(candidate, &incoming);
+                if (valid != readRecordJson(current, &existing)) return valid;
+                if (valid) {
+                    const auto a = incoming.find("updated_unix"), b = existing.find("updated_unix");
+                    std::int64_t left = 0, right = 0;
+                    if (a && b && a->integer(&left) && b->integer(&right) && left != right)
+                        return left > right;
+                }
+                return fs::last_write_time(candidate) > fs::last_write_time(current);
+            };
             for (const auto &option : review->options) {
                 const fs::path other(option.path);
                 if (other == source) continue;
@@ -445,24 +436,23 @@ static bool copyGameSave(const std::wstring &state, const std::wstring &profile,
                 if (saveFingerprint(other) != option.fingerprint)
                     throw std::runtime_error("Saved progress changed during automatic migration; retry");
                 for (const auto &[key, digest] : option.records) {
-                    const auto found = combined.find(key);
-                    if (found != combined.end()) {
-                        if (found->second != digest) throw std::runtime_error("Player records conflict; compare again");
-                        continue;
-                    }
                     fs::path relative(wide(key));
                     relative.make_preferred();
                     const auto next = stage/relative;
                     requirePlain(other/relative);
+                    const auto found = combined.find(key);
+                    if (found != combined.end() && (found->second == digest ||
+                        !newerRecord(other/relative, winners.at(key)))) continue;
                     fs::create_directories(next.parent_path());
-                    fs::copy_file(other/relative, next);
+                    fs::copy_file(other/relative, next, fs::copy_options::overwrite_existing);
+                    winners[key] = other/relative;
                     flushFile(next);
                     std::string before, after;
                     if (!hashFileSha256((other/relative).wstring(), &before, error) ||
                         !hashFileSha256(next.wstring(), &after, error) || before != after)
                         throw std::runtime_error("Player record copy verification failed");
                     hashes += before + "  " + key + "\n";
-                    combined.emplace(key, digest);
+                    combined[key] = digest;
                 }
             }
         } else if (review) lineageSources = review->options;
@@ -674,23 +664,16 @@ bool inspectSaveUpgrade(const std::wstring &state, const std::wstring &profile,
                 const auto [found, inserted] = combined.emplace(key, digest);
                 if (!inserted && found->second != digest) conflict = true;
             }
-        if (!conflict && !review->options.empty()) {
+        if (!review->options.empty()) {
             // Current state wins for settings if it has progress. Otherwise
             // take the newest nonempty version and add distinct opaque records.
-            review->combineRecords = review->options.front().path != destination.wstring() ||
+            review->combineRecords = conflict || review->options.front().path != destination.wstring() ||
                 combined != review->options.front().records;
             if (!applySaveUpgradeChoice(*review, 0, error)) { review->options.clear(); return false; }
             if (review->combineRecords)
                 review->notice = L"Found earlier saved progress and carried it forward. This copy is for " +
                     profile.substr(profile.find(L'/')+1) + L" or later; earlier copies are retained for recovery.";
             review->options.clear();
-        } else if (conflict) {
-            // Identical copies do not need duplicate buttons.
-            std::vector<SaveUpgradeOption> distinct;
-            for (const auto &option : review->options)
-                if (std::none_of(distinct.begin(), distinct.end(), [&](const auto &item) { return item.records == option.records; }))
-                    distinct.push_back(option);
-            review->options = std::move(distinct);
         }
         return true;
     } catch (const std::exception &failure) {

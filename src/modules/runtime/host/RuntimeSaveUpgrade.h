@@ -14,7 +14,7 @@ struct SaveUpgradeOption {
 };
 struct SaveUpgradeReview {
     std::wstring state, profile;
-    std::vector<SaveUpgradeOption> options; // Only nonempty, distinct progress choices.
+    std::vector<SaveUpgradeOption> options; // Nonempty progress sources in descending version order.
     std::string destinationFingerprint;
     bool combineRecords = false; // Internal automatic plan, never a picker choice.
     std::wstring notice;
