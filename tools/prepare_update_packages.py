@@ -8,7 +8,7 @@ import zipfile
 
 
 HOST_ABI = 4
-A32_DYNARMIC = "b88658cd0888531ccad9a7cd5ea9835c332c3f69"
+A32_DYNARMIC = "13c4627305a0f1a317c99ce00e1cda8b4a78c24a"
 
 
 def verify_windows_runtime(source, records):
