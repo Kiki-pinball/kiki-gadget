@@ -46,6 +46,9 @@ enum class HostSource { Latest, Pinned };
 bool installHost(const fs::path &parent, Installation &host, Task &task, std::wstring &error,
                  HostSource source = HostSource::Latest);
 bool installSupport(const fs::path &source, Installation &host, Task &task, std::wstring &error);
+// The portable kit can supply a runtime before a VPX installation is selected.
+fs::path includedPlugins();
+fs::path romPlugins(const Installation &host);
 bool hasBundle();
 bool installBundledSupport(Installation &host, Task &task, std::wstring &error);
 

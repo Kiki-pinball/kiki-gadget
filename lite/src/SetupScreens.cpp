@@ -51,6 +51,8 @@ void Wizard::welcome() {
          [this] { chooseParent(); },found ? Style::Route : Style::FirstRoute);
     card(left,y+94,content,Symbol::Host,found ? strings::chooseAnother : strings::useExisting,
          utf8(hostSelectionHint()),[this] { chooseHost(); });
+    if (!includedPlugins().empty() && host_.executable.empty())
+        button(right-187,footer,187,strings::gameLibrary,[this] { go(Page::Games); },Style::Primary,Symbol::Next);
     if (!host_.executable.empty()) back(Page::Home);
 #if defined(KIKI_LITE_MEMBER_UPDATES)
     else button(left,footer,187,strings::actionsTitle,[this]{checkMembers();},Style::Plain,Symbol::Download);
@@ -147,7 +149,7 @@ void Wizard::home() {
     } else if (fs::exists(target,ec) || ec) {
         item(left,body+143,content-152,Symbol::Error,strings::checkKiki,showPath(target),amber);
         button(right-144,body+159,128,strings::checkAgain,[this] { checkPlugin(); },Style::Plain,Symbol::Retry);
-    } else if (hasBundle()) {
+    } else if (hasBundle() || !includedPlugins().empty()) {
         item(left,body+143,content-152,Symbol::Install,strings::bundledTitle,strings::bundledHint,amber);
         button(right-144,body+159,128,strings::installKiki,[this] {
             start(strings::installingKiki,Page::Home,[this](Task &task, std::wstring &why) {

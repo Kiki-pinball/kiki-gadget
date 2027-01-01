@@ -247,12 +247,14 @@ int runPlayer(const fs::path &rom) {
     };
     const auto file = preferenceFile();
     Installation host;
-    if (!loadSelection(file,host) || !host.hasKiki) return failure(strings::noRuntime);
+    loadSelection(file,host);
+    const auto plugins = romPlugins(host);
+    if (plugins.empty()) return failure(strings::noRuntime);
     const auto games = savedGames(file);
     const auto game = std::find_if(games.begin(),games.end(),[&](const auto &entry){return entry.rom==rom;});
     if (game == games.end()) return failure(strings::invalidRom);
     LaunchSettings launch;
-    if (!prepareTest(*game,host.plugins,launch)) return failure(strings::invalidRom);
+    if (!prepareTest(*game,plugins,launch)) return failure(strings::invalidRom);
     std::wstring error;
     if (!Fl_Gl_Window::can_do(FL_RGB | FL_DOUBLE)) {
         showAlert(strings::noGraphics);

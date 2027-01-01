@@ -1,6 +1,9 @@
 #include "Platform.h"
 #include "Strings.h"
 #include "Staging.h"
+#ifdef KIKI_KIT_UPDATES
+#include "KitUpdate.h"
+#endif
 
 #include "modules/vpx/setup/VpxRelease.h"
 #include "modules/vpx/setup/VpxSetupDetail.h"
@@ -128,7 +131,22 @@ bool installSupport(const fs::path &source, Installation &host, Task &task, std:
 }
 
 
+fs::path includedPlugins() {
+#ifdef KIKI_KIT_UPDATES
+    Installation kitHost;
+    kitHost.plugins = kit::folder();
+    if (!kitHost.plugins.empty() && platform::hasKiki(kitHost)) return kitHost.plugins;
+#endif
+    return {};
+}
+
+fs::path romPlugins(const Installation &host) {
+    return host.hasKiki ? host.plugins : includedPlugins();
+}
+
 bool installBundledSupport(Installation &host, Task &task, std::wstring &error) {
+    const auto included = includedPlugins();
+    if (!included.empty()) return installSupport(included / "kiki", host, task, error);
     return installNew({{}, [](const fs::path &work, fs::path &root, Task &job, std::wstring &why) {
         root = work / "package";
         return unpackBundle(root, job, why);

@@ -188,7 +188,7 @@ public:
         std::error_code ec;
         const bool rom = romPresent(game);
         const GameStatus state{owner_.saved_,owner_.gameSaved_ || owner_.selection_ != 0,
-            owner_.host_.hasKiki,rom,running,running && player->second.stopping(),tableKind(game.vpx)};
+            !romPlugins(owner_.host_).empty(),rom,running,running && player->second.stopping(),tableKind(game.vpx)};
         action_ = state.action();
 
         const int x = details_->x(), y = details_->y(), w = details_->w();
@@ -246,7 +246,7 @@ void Wizard::games() {
     if (games_.empty()) {
         panel(left,body,content,72);
         item(left,body+1,content,Symbol::Card,strings::noGames,strings::noGamesHint);
-        if (!saved_ || !host_.hasKiki) {
+        if (!saved_ || romPlugins(host_).empty()) {
             notice(body+90,saved_ ? strings::needPlugin : strings::settingsWarning,Symbol::Error,amber);
             button(right-154,footer,154,strings::openSetup,[this]{go(Page::Home);},Style::Primary,Symbol::Next);
         }

@@ -156,12 +156,12 @@ bool unpackHost(const fs::path &work, const fs::path &destination, Task &task, s
 #ifdef __APPLE__
     const auto archive = work / "vpx.dmg";
 #if defined(__aarch64__)
-    if (!downloadHost(prefix + L"-macos-arm64-Release.dmg", 92952218,
-        "3e0a2f40661d6a1a101dac3a0680c32d243b1eccdec1312d310ee1419e2bdffb", archive, task, error))
+    if (!downloadHost(prefix + L"-macos-arm64-Release.dmg", 91748826,
+        "be54f8080c90cdd5c609b936013ba1db1a15e79814fa48d593cda215542eaaf4", archive, task, error))
         return false;
 #else
-    if (!downloadHost(prefix + L"-macos-x64-Release.dmg", 96656914,
-        "534d631105f58008b6be729bf83d8b173b4676d309dbaeaec42054d00386edf5", archive, task, error))
+    if (!downloadHost(prefix + L"-macos-x64-Release.dmg", 95204279,
+        "70a9bec38cf0eb85ea32e2be27efc158b5d0256925313650adb9e752280041d1", archive, task, error))
         return false;
 #endif
     if (!task.report(82, strings::openingDmg)) { error = strings::cancelled; return false; }
@@ -179,8 +179,8 @@ bool unpackHost(const fs::path &work, const fs::path &destination, Task &task, s
     }
 #elif defined(__x86_64__)
     const auto archive = work / "vpx.tar.gz";
-    if (!downloadHost(prefix + L"-linux-x64-Release.tar.gz", 109542726,
-        "d584b3e4c68a1c82569896f43110e4e726ff81ee4a03bc9592861160be8a0b22", archive, task, error))
+    if (!downloadHost(prefix + L"-linux-x64-Release.tar.gz", 106925945,
+        "88150e934e911c3e952a7da85412964f1e1944a51cd1ad265ca205c198345ec1", archive, task, error))
         return false;
     if (!task.report(82, strings::unpackingVpx)) { error = strings::cancelled; return false; }
     if (!fs::create_directory(destination, ec) ||

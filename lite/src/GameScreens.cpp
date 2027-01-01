@@ -261,7 +261,7 @@ void Wizard::success() {
     item(left,body+72,content,Symbol::Folder,strings::tableFolder,showPath(table_.folder));
     std::string message;
     if (!gameSaved_) message = strings::gameSaveWarning;
-    else if (!host_.hasKiki) message = strings::supportMissing;
+    else if (romPlugins(host_).empty()) message = strings::supportMissing;
     if (gameSaved_ && !table_.catalogProfile) message += strings::unknownProfile;
     if (message.empty())
         notice(316,strings::exampleHint);

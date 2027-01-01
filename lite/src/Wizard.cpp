@@ -62,7 +62,9 @@ Wizard::Wizard(fs::path preferences)
         if (Fl::callback_reason()!=FL_REASON_CANCELLED) static_cast<Wizard *>(w)->close();
     });
     games_ = savedGames(preferences_);
-    go(loadSelection(preferences_, host_) ? Page::Home : Page::Welcome);
+    const bool configured = loadSelection(preferences_, host_);
+    if (!configured && !includedPlugins().empty()) host_.tables = preferences_.parent_path() / "Tables";
+    go(configured ? Page::Home : Page::Welcome);
 }
 
 
@@ -127,6 +129,7 @@ void Wizard::resize(int X,int Y,int W,int H) {
 }
 
 void Wizard::go(Page page) {
+    if (page == Page::Home && host_.executable.empty()) page = Page::Welcome;
     gameView_ = nullptr;
     if (shown()) cursor(FL_CURSOR_DEFAULT);
     if (screen_) {
@@ -152,8 +155,10 @@ void Wizard::go(Page page) {
     Click setup, add, showGames, guide, showInsider;
     if (page != Page::Busy) {
         setup = [this] { go(host_.executable.empty() ? Page::Welcome : Page::Home); };
-        if (!host_.executable.empty()) add = [this] { go(Page::Sources); };
-        if (!host_.executable.empty()) showGames = [this] { go(Page::Games); };
+        if (!host_.executable.empty() || !includedPlugins().empty()) {
+            add = [this] { go(Page::Sources); };
+            showGames = [this] { go(Page::Games); };
+        }
         showInsider = [this] { go(Page::IC); };
         guide = [this] { openGuide(); };
     }
