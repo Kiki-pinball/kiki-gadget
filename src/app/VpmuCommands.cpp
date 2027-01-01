@@ -105,11 +105,15 @@ void choosePackage(AppState *state, const std::wstring &source, const packages::
         [state, path = destination / files.front().name] { addInstalledTable(state, path); });
 }
 
-void chooseRom(AppState *state, const fs::path &file, const std::string &set, bool build) {
+void chooseRom(AppState *state, fs::path folder, const std::string &set, bool build) {
     if (!native::table_script::validRomName(set))
         return inform(state, L"The script does not identify a single set. Check the table's game name in VPMU.");
     const auto name = native::wide(set) + L".zip";
-    const auto target = file.parent_path() / L"pinmame/roms" / name;
+    if (folder.empty()) {
+        folder = choosePath(state->window, true, L"Choose the ROM folder used by VPMU", folderPicker({}));
+        if (folder.empty()) return;
+    }
+    const auto target = folder / name;
     if (native::regularFile(target.wstring())) return inform(state, L"Already installed:\r\n" + target.wstring());
     const auto source = choosePath(state->window, false,
         build ? L"Choose your machine's software" : (L"Choose " + name).c_str(),
@@ -122,13 +126,12 @@ void chooseRom(AppState *state, const fs::path &file, const std::string &set, bo
                              {{}, L"VPMU ROM builder", L"VPMU.exe"});
         if (builder.empty()) return;
     }
-    auto prompt = L"Install " + name + L" beside this table?\r\n\r\n" + target.wstring() +
-        L"\r\n\r\nThis folder will take priority over shared ROMs for tables here. Existing sets stay unchanged.";
+    auto prompt = L"Install " + name + L" here?\r\n\r\n" + target.wstring();
     if (build) prompt += L"\r\n\r\nRun the selected VPMU builder:\r\n" + builder;
     if (native::notice::show(state->window, prompt.c_str(), L"VPMU ROM set",
                              MB_OKCANCEL | MB_ICONQUESTION | MB_DEFBUTTON2) != IDOK) return;
     prepareFiles(state, build ? L"Building VPMU set" : L"Installing VPMU set", name,
-        [file, set, source, builder](const auto &cancel) { return vpmu::installSet(file, set, source, builder, cancel); },
+        [folder, set, source, builder](const auto &cancel) { return vpmu::installSet(folder, set, source, builder, cancel); },
         [state, target] {
             refreshSimpleSelection(state);
             inform(state, L"Installed " + target.wstring() + L"\r\nSelect Run in VPX to play.");
@@ -176,10 +179,11 @@ void showVpmuSetup(AppState *state) {
         const auto player = vpmuPlayer(state);
         const auto global = vpmuSettings(player);
         const auto advice = vpmu::pluginAdvice(player, global, sidecar);
-        const auto rom = vpmu::romAdvice(file, set, global, sidecar);
+        const auto folder = vpmu::romFolder(file, player, set, global, sidecar);
+        const auto rom = vpmu::romAdvice(folder, set);
         std::vector<native::choice::Item> actions{
             {1, L"Choose VPX for VPMU", L"Use a dedicated player for VPMU tables only."},
-            {2, L"Install a ROM ZIP", L"Copy the matching set into this table's pinmame\\roms folder."},
+            {2, L"Install a ROM ZIP", L"Copy the matching set into VPMU's ROM folder."},
             {3, L"Build from game software", L"Use your installed VPMU app with your game image or package."}};
         if (!state->workbench.vpmuExecutable.empty())
             actions.push_back({4, L"Use the default VPX player", L"Remove the separate VPMU player choice."});
@@ -188,7 +192,7 @@ void showVpmuSetup(AppState *state) {
             advice.empty() ? L"VPMU plugin found and enabled" : L"Check VPMU in Visual Pinball",
             player + L"\r\n" + advice + L"\r\n" + rom, actions, 1, dialogTheme(state));
         if (!choice) return;
-        if (choice == 2 || choice == 3) return chooseRom(state, file, set, choice == 3);
+        if (choice == 2 || choice == 3) return chooseRom(state, folder, set, choice == 3);
         if (choice == 5) {
             if (reinterpret_cast<INT_PTR>(ShellExecuteW(state->window, L"open",
                     L"https://github.com/VPMUnleashed/vpmu#readme", nullptr, nullptr, SW_SHOWNORMAL)) <= 32)

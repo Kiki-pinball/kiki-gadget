@@ -193,6 +193,7 @@ if(BUILD_TESTING)
     "$<TARGET_FILE:dif_patch_test>" "${KIKI_TOOL_ARCHIVE}")
   add_executable(vpmu_install_test
     "${KIKI_GADGET_SOURCE_DIR}/modules/vpx/setup/VpmuInstallTest.cpp"
+    "${KIKI_GADGET_SOURCE_DIR}/modules/updates/installation/IniValue.cpp"
     "${KIKI_GADGET_SOURCE_DIR}/modules/game_import/vps/VpxFile.cpp"
     "${KIKI_GADGET_SOURCE_DIR}/modules/vpx/table_script/TableIntegration.cpp"
     "${KIKI_GADGET_SOURCE_DIR}/platform/windows/WindowsUtilities.cpp"

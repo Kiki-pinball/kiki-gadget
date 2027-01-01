@@ -78,60 +78,54 @@ inline std::wstring checkSet(const fs::path &path) {
     return game ? L"" : L"This ZIP does not contain a VPMU game. Check the set in the VPMU app.";
 }
 
-// Publish just the exact set requested by the table. Never extract a ROM ZIP
-// into the table or leave an empty local roms directory hiding shared sets.
-inline std::wstring installSet(const fs::path &table, const std::string &set, const fs::path &source,
+// Stage on the destination volume, including when the ROM folder is a link.
+inline std::wstring installSet(const fs::path &folder, const std::string &set, const fs::path &source,
                                const fs::path &builder, const std::atomic<bool> &cancel) {
-    if (!table_script::validRomName(set) || !table.is_absolute() || !regularFile(table.wstring()) ||
-        !source.is_absolute() || !regularFile(source.wstring())) return L"Choose an existing table and game file.";
+    if (!table_script::validRomName(set) || !folder.is_absolute() ||
+        !source.is_absolute() || !regularFile(source.wstring())) return L"Choose a ROM folder and an existing game file.";
     const auto name = wide(set) + L".zip";
     if (builder.empty() && _wcsicmp(source.filename().c_str(), name.c_str())) return L"This table requires " + name;
-    const auto root = table.parent_path();
-    const auto local = root / L"pinmame/roms";
-    const auto target = local / name;
-    const auto linked = [](const fs::path &path) {
-        const auto attrs = GetFileAttributesW(path.c_str());
-        return attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_REPARSE_POINT);
-    };
-    if (linked(local.parent_path()) || linked(local))
-        return L"Choose a table with a local ROM folder. This folder is a link.";
+    const auto target = folder / name;
     if (fs::exists(target)) return L"Already installed. No files were changed.\r\n" + target.wstring();
     if (cancel.load()) return L"Cancelled";
     if (builder.empty()) {
         const auto error = checkSet(source);
         if (!error.empty()) return error;
     }
-    const auto stage = root / (L".vpmu-" + std::to_wstring(GetCurrentProcessId()) +
-                               L"-" + std::to_wstring(GetTickCount64()));
     std::error_code ec;
-    if (!fs::create_directory(stage, ec)) return L"Could not create a working folder beside this table.";
+    const bool created = fs::create_directories(folder, ec);
+    if (ec) return L"Could not open the VPMU ROM folder. " + folder.wstring();
+    const auto stage = folder / (L".vpmu-" + std::to_wstring(GetCurrentProcessId()) +
+                               L"-" + std::to_wstring(GetTickCount64()));
+    if (!fs::create_directory(stage, ec)) {
+        if (created) fs::remove(folder, ec);
+        return L"Could not create a working folder in " + folder.wstring();
+    }
     struct Cleanup {
         fs::path dir;
-        ~Cleanup() { std::error_code ignored; fs::remove_all(dir, ignored); }
-    } cleanup{stage};
+        bool removeEmptyFolder;
+        ~Cleanup() {
+            std::error_code ignored;
+            fs::remove_all(dir, ignored);
+            if (removeEmptyFolder) fs::remove(dir.parent_path(), ignored);
+        }
+    } cleanup{stage, created};
     const auto zipPath = stage / name;
     if (!builder.empty()) {
         auto error = buildSet(builder, source, stage, cancel);
         if (!error.empty()) return error;
     } else if (!CopyFileExW(source.c_str(), zipPath.c_str(), copyProgress,
                             const_cast<std::atomic<bool> *>(&cancel), nullptr, COPY_FILE_FAIL_IF_EXISTS)) {
-        return cancel.load() ? L"Cancelled" : L"Copy failed. Check free space and access to the table folder.";
+        return cancel.load() ? L"Cancelled" : L"Copy failed. Check free space and access to the ROM folder.";
     }
-    if (!regularFile(zipPath.wstring()) || linked(zipPath))
+    if (!fs::is_regular_file(fs::symlink_status(zipPath, ec)))
         return L"VPMU did not produce " + name + L". Check the table's game and code version.";
     const auto problem = checkSet(zipPath);
     if (!problem.empty()) return problem;
     if (cancel.load()) return L"Cancelled";
-    const auto pinmame = local.parent_path();
-    if (linked(pinmame) || linked(local)) return L"The ROM folder changed. Choose it again.";
-    const bool parentCreated = fs::create_directory(pinmame, ec);
-    if (ec) return L"Could not create the table's pinmame folder.";
-    const bool created = fs::create_directory(local, ec);
-    if (ec || !MoveFileExW(zipPath.c_str(), target.c_str(), MOVEFILE_WRITE_THROUGH)) {
-        if (created) fs::remove(local, ec);
-        if (parentCreated) fs::remove(pinmame, ec);
+    if (!MoveFileExW(zipPath.c_str(), target.c_str(), MOVEFILE_WRITE_THROUGH))
         return L"Could not install " + name + L". No existing files were replaced.";
-    }
+    cleanup.removeEmptyFolder = false;
     return {};
 }
 } // namespace kiki::native::vpmu_setup

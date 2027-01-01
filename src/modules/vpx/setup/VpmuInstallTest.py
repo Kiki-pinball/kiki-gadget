@@ -1,4 +1,5 @@
 """Check table ZIP installation and VPMU setup with synthetic files only."""
+import _winapi
 import shutil
 import subprocess
 import sys
@@ -67,28 +68,60 @@ def main(worker, archive):
             f'"{player}" -PrefPath "{ini.parent}" -Ini "{ini}" -play "{installed}"').encode()
 
         source = root / "test_123.zip"
-        target = folder / "pinmame" / "roms" / source.name
+        shared = root / "Shared games"
+        roms = shared / "roms"
+        target = roms / source.name
+        sidecar = installed.with_suffix(".ini")
+        ini.write_text(f'[Plugin.VPMU]\nPinMAMEPath = "{shared}"\n', encoding="utf-8")
+        run("folder", installed, roms, player, ini, sidecar)
         builder = root / "VPMU.exe"
         shutil.copyfile(worker, builder)
-        run("rom", package, installed, ok=False)
-        run("rom", package, installed, builder, ok=False)
+        run("rom", package, roms, ok=False)
+        run("rom", package, roms, builder, ok=False)
+        assert not roms.exists()
         for files in ({}, {"notes.txt": b"text"}, {"game": b"file", "Table.vpx": table},
                       {"game": b"file", "../escape": b"bad"}):
             make_zip(source, files)
-            run("rom", source, installed, ok=False)
+            run("rom", source, roms, ok=False)
         make_zip(source, {"game": b"data"}, zipfile.ZIP_DEFLATED)
-        run("rom", source, installed, ok=False)
+        run("rom", source, roms, ok=False)
         make_zip(source, {"game": b"sample", "boot/zImage": b"kernel"})
-        run("cancel", source, installed, ok=False)
+        run("cancel", source, roms, ok=False)
         assert not (folder / "pinmame").exists()
-        run("rom", source, installed)
+        run("rom", source, roms)
         first = target.read_bytes()
         assert first == source.read_bytes()
+        run("folder", installed, roms, player, ini, sidecar)
+        other = root / "Other ROMs"
+        other.mkdir()
+        run("paths", f"{other};{roms}", roms)
+        run("paths", f'relative; "{other}" ; "{roms}" ', roms)
+        run("paths", f"{other};{root / 'Missing'}", other)
         make_zip(source, {"root/opt/game": b"second"})
-        run("rom", source, installed, ok=False)
+        run("rom", source, roms, ok=False)
         assert target.read_bytes() == first
-        run("rom", source, original, builder)
-        assert (root / "pinmame" / "roms" / source.name).read_bytes() == source.read_bytes()
+        assert not (folder / "pinmame").exists()
+
+        # A table override resolves from VPX, and its roms folder may be a junction.
+        base = root / "Override"
+        base.mkdir()
+        sidecar.write_text("[Plugin.VPMU]\nPinMAMEPath = Override\n", encoding="utf-8")
+        junction = base / "roms"
+        _winapi.CreateJunction(str(other), str(junction))
+        run("folder", installed, junction, player, ini, sidecar)
+        run("rom", package, junction, builder, ok=False)
+        assert junction.is_dir() and not list(other.iterdir())
+        run("rom", source, junction, builder)
+        assert (other / source.name).read_bytes() == source.read_bytes()
+        assert target.read_bytes() == first
+        assert not (folder / "pinmame").exists()
+
+        # VPMU itself uses a pre-existing pinmame/roms directory first.
+        local = folder / "pinmame" / "roms"
+        local.mkdir(parents=True)
+        run("folder", installed, local, player, ini, sidecar)
+        run("rom", source, local)
+        assert (local / source.name).read_bytes() == source.read_bytes()
         print("VPMU installation tests passed")
 
 
