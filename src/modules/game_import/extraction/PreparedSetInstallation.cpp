@@ -23,8 +23,8 @@ bool identifySet(const std::wstring &path, Result *identity, std::wstring *error
     identity->gameDirectory = report.identity.titleDirectory;
     identity->version = report.identity.version;
     identity->platform = report.runtime.platform;
-    // Keep distinct edition names. The package index remains authoritative
-    // for a full Kiki ZIP, even if somebody renamed it for another machine.
+    // Keep existing compact filenames. A new ZIP converted from an indexed
+    // installation gets its profile name unless it already has that name.
     rom_set::SetName named;
     if (report.vpmu || (report.runtime.platform == "spike2" &&
         rom_set::recognizeSetPath(path, &named) &&
@@ -35,8 +35,7 @@ bool identifySet(const std::wstring &path, Result *identity, std::wstring *error
 
 bool chooseName(Result *game, const std::wstring &directory,
                 const SetNameResolver &resolver, std::wstring *error) {
-    // Only new installs reach this step. Use the same save ID the compact
-    // name will supply when the set is reopened by Lite, VPX or Gadget.
+    // Only new installs reach this step. Use the same save ID on every host.
     if (game->platform == "spike2")
         game->gameId = rom_set::spike2ProfileGame(game->gameDirectory, game->gameId);
     if (resolver) {

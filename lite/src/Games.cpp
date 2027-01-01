@@ -4,7 +4,10 @@
 #include "Preferences.h"
 #include "Strings.h"
 #include "platform/ImportFile.h"
+#include "modules/game_import/archive/rom_set/RomSet.h"
+#include <kiki/kiki_rom_profiles.h>
 #include <FL/Fl.H>
+#include <FL/Fl_Choice.H>
 #include <FL/Fl_Hold_Browser.H>
 #include <FL/fl_draw.H>
 #include <algorithm>
@@ -129,6 +132,36 @@ class Wizard::GameView final : public Fl_Hold_Browser {
         fl_draw(detail.c_str(),x+13,y+27,w-23,20,align,nullptr,0);
     }
 
+    void profilePicker(const Table &game, int x, int y, int w) {
+        const spike2::RomAssociation association(game.rom);
+        const auto &ids = native::rom_set::spike2ProfileIds();
+        auto *choice = new Fl_Choice(x, y, w, 26);
+        choice->box(FL_FLAT_BOX);
+        choice->color(well);
+        choice->textcolor(accent);
+        choice->textsize(13);
+        choice->tooltip(strings::romProfile);
+        const auto add = [choice](std::string label) {
+            // Slash separates submenus in FLTK.
+            std::replace(label.begin(), label.end(), '/', ' ');
+            choice->add(label.c_str());
+        };
+        add(std::string(strings::automaticProfile) + " (" +
+            (association.detected.empty() ? game.profile : association.detected) + ")");
+        for (const auto &id : ids) add(id);
+        const auto selected = std::find(ids.begin(), ids.end(), association.selected);
+        choice->value(selected == ids.end() ? 0 : 1 + static_cast<int>(selected - ids.begin()));
+        choice->callback([](Fl_Widget *widget, void *data) {
+            const int index = static_cast<Fl_Choice *>(widget)->value();
+            if (index < 0) return;
+            auto &view = *static_cast<GameView *>(data);
+            const auto &game = view.owner_.games_.at(view.owner_.selection_);
+            const auto id = index ? native::rom_set::spike2ProfileIds().at(index-1) : std::string{};
+            if (!spike2::RomAssociation(game.rom).choose(id))
+                view.owner_.fail(strings::profileSaveFailed);
+        }, this);
+    }
+
     void perform() {
         if (action_ == RomAction::Setup) { owner_.go(Page::Home); return; }
         const auto &game = owner_.games_.at(owner_.selection_);
@@ -198,7 +231,10 @@ public:
         const auto name = gameTitle(game);
         fl_font(FL_HELVETICA_BOLD,18);
         ui::text(x+16,y+9,w-32,29,fitTitle(name,w-32),18,ink,true)->copy_tooltip(name.c_str());
-        ui::text(x+16,y+38,w-32,22,game.profile,13,accent)->copy_tooltip(game.profile.c_str());
+        if (rom && zip && game.platform == "spike2")
+            profilePicker(game,x+16,y+37,w-32);
+        else
+            ui::text(x+16,y+38,w-32,22,game.profile,13,accent)->copy_tooltip(game.profile.c_str());
         rule(x,y+68,w);
         const auto romLabel = state.stopping ? strings::romStopping : running ? strings::romRunning :
                               rom ? strings::romFound : strings::romMissing;

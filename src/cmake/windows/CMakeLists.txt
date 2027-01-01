@@ -283,7 +283,7 @@ if(BUILD_TESTING)
   set(sync_dir "${KIKI_GADGET_SOURCE_DIR}/modules/game_library/workbench")
   add_executable(table_folder_sync_test
     "${sync_dir}/TableFolderSyncTest.cpp" "${sync_dir}/WorkbenchSelectionRepair.cpp"
-    $<TARGET_OBJECTS:kiki_rom_set_fixture_names>)
+    $<TARGET_OBJECTS:kiki_rom_set_names>)
   target_include_directories(table_folder_sync_test PRIVATE "${KIKI_GADGET_SOURCE_DIR}" "${KIKI_RUNTIME_INCLUDE_DIR}")
   target_compile_features(table_folder_sync_test PRIVATE cxx_std_17)
   target_link_options(table_folder_sync_test PRIVATE -static -static-libgcc -static-libstdc++)

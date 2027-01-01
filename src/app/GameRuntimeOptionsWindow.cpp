@@ -3,6 +3,7 @@
 // Operations first: it owns the UNICODE/windows.h setup the controls need.
 #include "KikiGadgetOperations.h"
 #include "GameRuntimeChoices.h"
+#include "modules/game_import/archive/rom_set/RomSet.h"
 #include "modules/launchpad/backglass/TopperInstall.h"
 #include "modules/launchpad/artwork/DndTopperArtwork.h"
 #include "modules/runtime/launch/RomLaunch.h"
@@ -10,6 +11,8 @@
 #include "modules/workspace/tooling/PlayfieldBundleResources.h"
 #include "modules/workspace/tooling/TopperLayoutExport.h"
 
+#include <kiki/kiki_rom_profiles.h>
+#include <algorithm>
 #include <filesystem>
 
 namespace kiki::gadget_app {
@@ -29,6 +32,9 @@ constexpr int kGameRuntimeClose = 7134;
 constexpr int kGameRuntimeTopperSourceId = 7135;
 constexpr int kGameRuntimeTopperSourceLabelId = 7136;
 constexpr int kGameRuntimeStartupMessagesId = 7137;
+constexpr int kRomProfileId = 7138;
+constexpr int kRomProfileLabelId = 7139;
+constexpr int kRomProfileRow = 48;
 constexpr int kGameRuntimeWidth = 720;
 constexpr int kGameRuntimeHeight = 656;
 constexpr tool_chrome::HeaderButtons kGameRuntimeButtons{
@@ -42,6 +48,10 @@ struct GameRuntimeOptionsContext {
     bool topperVideoAvailable = false;
     bool topperLedAvailable = false;
     bool showStartupMessages = true;
+    std::filesystem::path rom;
+    std::vector<std::wstring> profiles;
+    std::wstring detected;
+    int originalProfile = 0;
     tool_chrome::ThemeBrushes brushes;
 };
 
@@ -102,14 +112,16 @@ void layoutGameRuntimeControls(HWND window) {
     };
     place(kGameRuntimeFeaturesHeadingId, left, 92, width, 30);
     place(kGameRuntimeDiagnosticsHeadingId, left, 318, width, 30);
-    place(kGameRuntimeSummaryHeadingId, left, 462, width, 30);
-    place(kGameRuntimeSummaryId, left, 498, width, 54);
+    const int extra = GetDlgItem(window, kRomProfileId) ? kRomProfileRow : 0;
+    if (extra) row(kRomProfileLabelId, kRomProfileId, 354);
+    place(kGameRuntimeSummaryHeadingId, left, 462 + extra, width, 30);
+    place(kGameRuntimeSummaryId, left, 498 + extra, width, 54);
     place(kGameRuntimeStartupMessagesId, left, 274, width, 32);
     row(kGameRuntimeTopperSourceLabelId, kGameRuntimeTopperSourceId, 228);
     for (std::size_t index = 0; index < kGameRuntimeOptions.size(); ++index) {
         const int i = static_cast<int>(index);
         row(kFirstGameRuntimeLabelId + i, kFirstGameRuntimeOptionId + i,
-            (i < 2 ? 128 : 354) + (i % 2) * 50);
+            (i < 2 ? 128 : 354 + extra) + (i % 2) * 50);
     }
     native::dialog_chrome::layoutActions(window, {{IDCANCEL, 100}, {IDOK, 128}});
 }
@@ -162,6 +174,18 @@ void createGameRuntimeControls(HWND window,
                      0);
         tool_chrome::applyComboTheme(choice, context->brushes.theme());
     }
+    if (!context->profiles.empty()) {
+        addStatic(L"ROM profile", kRomProfileLabelId);
+        HWND picker = tool_chrome::addChild(window, instance, L"COMBOBOX", L"",
+            WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, kRomProfileId);
+        const std::wstring automatic = context->detected.empty() ? L"Automatic"
+            : L"Automatic (" + context->detected + L")";
+        SendMessageW(picker, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(automatic.c_str()));
+        for (const auto &id : context->profiles)
+            SendMessageW(picker, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(id.c_str()));
+        SendMessageW(picker, CB_SETCURSEL, context->originalProfile, 0);
+        tool_chrome::applyComboTheme(picker, context->brushes.theme());
+    }
     refreshGameRuntimeSummary(window, context);
     tool_chrome::addChild(window, instance, L"BUTTON", L"Cancel",
                           BS_PUSHBUTTON | WS_TABSTOP, IDCANCEL);
@@ -210,6 +234,18 @@ bool saveGameRuntimeOptions(HWND window, GameRuntimeOptionsContext *context) {
         kiki::native::notice::show(window, error.c_str(), L"Game options were not saved",
                     MB_OK | MB_ICONERROR);
         return false;
+    }
+    if (const HWND picker = GetDlgItem(window, kRomProfileId)) {
+        const auto index = SendMessageW(picker, CB_GETCURSEL, 0, 0);
+        if (index >= 0 && index != context->originalProfile) {
+            const auto profile = index ? native::utf8(context->profiles[index - 1]) : std::string{};
+            if (!kiki::spike2::RomAssociation(context->rom).choose(profile)) {
+                kiki::native::notice::show(window, L"Could not save kiki-profiles.ini in the ROM folder.",
+                                           L"ROM profile was not saved", MB_OK | MB_ICONERROR);
+                return false;
+            }
+            forgetInspectedRoots(state);
+        }
     }
     state->settings.runtimeOptions =
         kiki::native::rom_launch::effectiveRuntimeOptions(
@@ -332,8 +368,20 @@ void showGameRuntimeOptionsWindow(AppState *state) {
     context->state = state;
     context->title = dashboardDisplayName(
         state, static_cast<size_t>(selectedSimpleTableIndex(state)));
-    const auto platform = inspectRootForListing(
-        state, selectedRomRoot(state, *table)).runtime.platform;
+    const auto rom = selectedRomRoot(state, *table);
+    const auto &root = inspectRootForListing(state, rom);
+    const auto &platform = root.runtime.platform;
+    if (platform == "spike2" && root.kind == "rom_set") {
+        context->rom = rom;
+        const kiki::spike2::RomAssociation association(context->rom);
+        context->detected = native::wide(association.detected);
+        for (const auto &id : native::rom_set::spike2ProfileIds())
+            context->profiles.push_back(native::wide(id));
+        const auto selected = std::find(context->profiles.begin(), context->profiles.end(),
+                                        native::wide(association.selected));
+        if (selected != context->profiles.end())
+            context->originalProfile = 1 + static_cast<int>(selected - context->profiles.begin());
+    }
     const auto *selection = gameSelection(state, *table, false);
     context->showStartupMessages = kiki::native::workbench::gameShowsStartupMessages(selection, platform);
     if (selection) {
@@ -366,7 +414,8 @@ void showGameRuntimeOptionsWindow(AppState *state) {
     context->brushes.updateDialog(state->workbench.launchpadPalette);
     HWND window = tool_chrome::createOwnedWindow(
         GetModuleHandleW(nullptr), state->window, kGameRuntimeOptionsClass,
-        L"Game startup settings", kGameRuntimeWidth, kGameRuntimeHeight,
+        L"Game startup settings", kGameRuntimeWidth,
+        kGameRuntimeHeight + (context->profiles.empty() ? 0 : kRomProfileRow),
         context, tool_chrome::OwnedWindowKind::Dialog);
     if (!window) {
         delete context;

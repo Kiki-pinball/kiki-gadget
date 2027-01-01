@@ -12,28 +12,23 @@
 namespace kiki::native::rom_set {
 
 struct SetName {
-    std::string set;            // dpool_116h
-    std::string gameDirectory;  // deadpool_le
-    std::string version;        // 1.16.0
-    std::string profileGame;    // Kiki's existing installation ID for this directory
+    std::string set;
+    std::string gameDirectory;
+    std::string version;
+    std::string profileGame;
 };
 
-// Resolve title aliases without loading a runtime or a release catalog.
+// Use the same profile and installation ID as the runtime, including
+// cabinets whose on-disk game directory differs from the profile ID.
+const std::vector<std::string> &spike2ProfileIds();
 std::string spike2ProfileGame(const std::string &directory, const std::string &gameId);
-
-// PinMAME's Spike 2 naming (owner 2026-11-27): LE <stem>_<ver>h, Pro
-// <stem>_<ver>, Home Edition <stem>_<ver>e, where 1.16.0 is 116. Versions
-// without a published set follow the same rule.
 bool setNameForGame(const std::string &gameDirectory,
                     const std::string &version, std::string *set);
-// Prefer the short name, then use the plugin's exact installation ID.
 bool installationName(const std::string &gameDirectory, const std::string &profileGame,
                       const std::string &version, std::string *set);
-// The inverse: dpool_116h is deadpool_le 1.16.0.
-bool parseSetName(const std::string &set, SetName *name);
-// A file named <set>.zip whose set name parses.
+// Exact installation names for saved-path repair, with optional edition
+// suffixes for import. Other ZIP names need the executable to identify them.
 bool setNameForPath(const std::wstring &path, SetName *name);
-// Also recognize <set>_<edition>.zip. Keep exact parsing for saved-path repair.
 bool recognizeSetPath(const std::wstring &path, SetName *name);
 
 inline constexpr char kRootDirectory[] = "root";

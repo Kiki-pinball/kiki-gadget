@@ -148,20 +148,22 @@ int main() {
     expect(!preview.sameChanges(f.plan()) && !f.plan().hasChanges(), "release changed during review");
 
     f = Fixture{};
-    f.saved().romRoot += L".zip";
+    f.saved().romRoot = L"Library\\Example\\kiki\\images\\tmnt_le-1.02.0.zip";
     candidate.kind = "rom_set";
+    candidate.identity.gameId = "tmnt_le";
+    candidate.identity.titleDirectory = "turtles_le";
     candidate.runtime.gameBinary = "game";
-    f.table.extractedRomRoots = {L"Library\\Example\\kiki\\images\\sample_102h.zip"};
-    expect(f.plan().repairs.size() == 1, "canonical ZIP to short ZIP");
+    f.table.extractedRomRoots = {L"Library\\Example\\kiki\\images\\turtles_le-1.02.0.zip"};
+    expect(f.plan().repairs.size() == 1, "canonical ZIP to game directory alias");
     f.saved().romRoot = f.table.extractedRomRoots.front();
-    f.table.extractedRomRoots = {original};
+    f.table.extractedRomRoots = {L"Library\\Example\\kiki\\images\\tmnt_le-1.02.0"};
     candidate.kind = "merged";
-    expect(f.plan().repairs.size() == 1, "short ZIP to extracted folder");
+    expect(f.plan().repairs.size() == 1, "alias ZIP to extracted folder");
     candidate.identity.version = "1.02.1";
-    expect(!f.plan().hasChanges(), "short ZIP patch mismatch");
+    expect(!f.plan().hasChanges(), "profile version mismatch");
     candidate.identity.version = "1.02.0";
-    candidate.identity.gameId = "sample_pro";
-    expect(!f.plan().hasChanges(), "short name alone cannot override the inspected model");
+    candidate.identity.gameId = "tmnt_pro";
+    expect(!f.plan().hasChanges(), "filename alone cannot override the inspected model");
 
     f = Fixture{};
     candidate.identity.gameId = candidate.identity.titleDirectory = "sample_pro";

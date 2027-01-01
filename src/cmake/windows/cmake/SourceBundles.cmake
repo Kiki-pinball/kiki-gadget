@@ -450,20 +450,8 @@ kiki_source_bundle(kiki_rom_bundle
 set(KIKI_ROM_BUNDLE_OBJECTS
   $<TARGET_OBJECTS:kiki_rom_bundle>)
 
-# The archive reader and writer do not depend on the name catalog.
 kiki_source_bundle(kiki_rom_set ${KIKI_PREP_ROM_SET})
-set(KIKI_ROM_SET_CATALOG "" CACHE FILEPATH "Additional ROM set name entries")
-function(kiki_add_rom_set_names target)
-  kiki_source_bundle(${target} ../../modules/game_import/archive/rom_set/RomSetNames.cpp)
-  if(KIKI_ROM_SET_CATALOG)
-    target_compile_definitions(${target} PRIVATE KIKI_ROM_SET_CATALOG="${KIKI_ROM_SET_CATALOG}")
-  endif()
-endfunction()
-kiki_add_rom_set_names(kiki_rom_set_names)
-if(BUILD_TESTING)
-  kiki_add_rom_set_names(kiki_rom_set_fixture_names)
-  target_compile_definitions(kiki_rom_set_fixture_names PRIVATE KIKI_ROM_SET_TEST_FIXTURES)
-endif()
+kiki_source_bundle(kiki_rom_set_names ../../modules/game_import/archive/rom_set/RomSetNames.cpp)
 set(KIKI_ROM_SET_OBJECTS
   $<TARGET_OBJECTS:kiki_rom_set>
   $<TARGET_OBJECTS:kiki_rom_set_names>)

@@ -54,7 +54,8 @@ void writeGame(const std::wstring &path, bool indexed, bool missingBoot = false,
     game[208 + 17] = 1;
     game[208 + 20] = 96;
     game.replace(249, 7, ".rodata");
-    game.replace(270, 18, "stranger_things_le");
+    const auto title = indexed ? index.substr(0, index.find('-')) : std::string("stranger_things_le");
+    game.replace(270, title.size(), title);
     add("game", game + "modified");
     add("image.bin", "alternative artwork");
     if (indexed) {
@@ -83,18 +84,26 @@ void recognition(const fs::path &folder) {
     require(rom_set::spike2ProfileGame("turtles_le", "turtles_le") == "tmnt_le" &&
             rom_set::spike2ProfileGame("custom_title", "custom_le") == "custom_le",
             "use shared profile aliases and preserve unfamiliar installations");
-    require(rom_set::recognizeSetPath(L"KKONG_103H_custom_music.ZIP", &parsed) &&
+    require(rom_set::recognizeSetPath(L"KING_KONG_LE-1.03.0_custom_music.ZIP", &parsed) &&
             parsed.gameDirectory == "king_kong_le" && parsed.version == "1.03.0", "new release");
-    require(rom_set::recognizeSetPath(L"tmnt_159h.zip", &parsed) &&
+    require(rom_set::recognizeSetPath(L"tmnt_le-1.59.0.zip", &parsed) &&
             parsed.profileGame == "tmnt_le" && parsed.gameDirectory == "turtles_le", "alias");
-    require(!rom_set::setNameForPath(L"stle_113h_mod.zip", &parsed) &&
-            !rom_set::recognizeSetPath(L"stle_113h_.zip", &parsed) &&
-            !rom_set::recognizeSetPath(L"stle_113hmod.zip", &parsed) &&
-            !rom_set::recognizeSetPath(L"stle_113h.raw", &parsed), "ambiguous filename");
+    require(!rom_set::setNameForPath(L"stranger_things_le-1.13.0_mod.zip", &parsed) &&
+            !rom_set::recognizeSetPath(L"stle_113h.zip", &parsed) &&
+            !rom_set::recognizeSetPath(L"tmnt_le-1.59.0.raw", &parsed), "opaque filename");
+    std::string set;
+    require(rom_set::installationName("batman", "batman", "1.14.0", &set) &&
+            set == "batman_66-1.14.0", "profile-derived filename");
+    require(rom_set::installationName("new_title", "New_Game", "2.01.0", &set) &&
+            set == "new_game-2.01.0", "unlisted game");
+    const auto &profiles = rom_set::spike2ProfileIds();
+    require(std::find(profiles.begin(), profiles.end(), "TMNT_LE/1.59.0") != profiles.end(),
+            "profile picker includes cabinet aliases");
     std::wstring error;
     stage::VerificationDirectory output;
     require(output.reserve(folder, &error), "reserve import folder");
-    for (const auto *name : {"stle_113h.zip", "stle_113h_mod.zip", "My Edition.zip",
+    for (const auto *name : {"stle_113h.zip", "anything_113h_mod.zip", "My Edition.zip",
+                             "bm66_112h.zip",
                              "dpool_116h_music.zip", "bm66_114h.zip", "broken.zip"}) {
         const std::string filename(name);
         const bool alias = filename == "bm66_114h.zip";
@@ -109,11 +118,18 @@ void recognition(const fs::path &folder) {
         require(game.vpmu != indexed && !game.gameId.empty(), "identify game automatically");
         if (alias) require(game.gameId == "batman", "keep legacy installation ID");
         rom_set_install::SetNameResolver resolve;
-        if (alias) resolve = [](const auto &id, auto *, auto *) { return id.gameId == "batman_66"; };
+        if (alias) resolve = [](const auto &id, auto *name, auto *) {
+            return id.gameId == "batman_66" &&
+                rom_set::installationName(id.gameDirectory, id.gameId, id.version, name);
+        };
         require(rom_set_install::installPreparedSet(input.path, io::name(output.path), &game, &error,
                                                    {}, resolve), "install single ZIP");
         stage::TemporaryImage primary{game.setPath};
-        require(game.vpmu && io::path(game.setPath).filename() == filename, "edition name");
+        const auto expected = alias ? "batman_66-1.14.0.zip" : indexed ? "deadpool_le-1.16.0.zip" : filename;
+        require(game.vpmu && io::path(game.setPath).filename() == expected, "edition name");
+        if (filename == "bm66_112h.zip")
+            require(game.gameId == "stranger_things_le" && game.version == "1.12.0",
+                    "the short prefix cannot override the game inside");
         require(std::distance(fs::directory_iterator(output.path), fs::directory_iterator{}) == 1,
                 "only the game ZIP was published");
         rom_set_install::Result reopened;
@@ -151,7 +167,8 @@ void publication(const fs::path &folder, bool indexed) {
     require(!rom_set_install::installPreparedSet(input.path, io::name(output.path), &game, &error,
                 [](const auto &event) { return event.percent == 0; }) && fs::is_empty(output.path),
             "cancelled publication left files behind");
-    stage::TemporaryImage primary{io::name(output.path / "dpool_116h.zip")};
+    stage::TemporaryImage primary{io::name(output.path /
+        (indexed ? "deadpool_le-1.16.0.zip" : "dpool_116h.zip"))};
     {
         io::File marker;
         require(marker.create(primary.path) && marker.write("X", 1) && marker.flush(), "occupy destination");

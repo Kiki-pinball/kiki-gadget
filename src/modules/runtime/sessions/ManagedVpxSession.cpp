@@ -5,6 +5,8 @@
 #include "modules/vpx/companion_files/CompanionFiles.h"
 #include "modules/game_library/stern/SternGameCode.h"
 #include "modules/game_import/archive/rom_set/RomSet.h"
+#include "modules/game_library/inspection/RootInspectionDetail.h"
+#include <kiki/kiki_rom_profiles.h>
 
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -26,8 +28,10 @@ constexpr wchar_t kJournalName[] = L"managed-vpx-session.ini";
 fs::path tableImage(const fs::path &canonical, const std::wstring &profile,
                     const std::wstring &installationGame, const std::wstring &version,
                     const std::vector<rom_launch::RuntimeProfileCatalogEntry> &profiles) {
-    // Match VPX's lookup order. Inspect the chosen archive at preparation,
-    // never scan unrelated ZIPs or fall through to an older install on error.
+    auto archive = canonical;
+    archive += L".zip";
+    std::error_code ec;
+    if (fs::exists(archive, ec) || ec) return archive;
     // The runtime knows directory aliases even for releases absent from
     // Stern's download page. Only use the offline catalog without a match.
     std::wstring game;
@@ -43,16 +47,15 @@ fs::path tableImage(const fs::path &canonical, const std::wstring &profile,
             game = stern::imageGameDirectory(*image);
         else game = installationGame;
     }
-    std::string set;
-    fs::path named;
-    if (rom_set::setNameForGame(utf8(game), utf8(version), &set))
-        named = canonical.parent_path() / (wide(set) + L".zip");
-    for (const auto &archive : {named, fs::path(canonical.wstring() + L".zip")}) {
-        if (archive.empty()) continue;
-        std::error_code ec;
-        const auto status = fs::symlink_status(archive, ec);
-        if (status.type() != fs::file_type::not_found ||
-            (ec && ec != std::errc::no_such_file_or_directory)) return archive;
+    if (kiki::spike2::machineFor(utf8(game)) && !fs::exists(canonical, ec)) {
+        const auto match = kiki::spike2::findRomSet(canonical.parent_path(), {}, utf8(profile),
+            [](const fs::path &file) -> std::string {
+                const auto root = inspect::detail::inspectRomSetRoot(file.wstring(), inspect::InspectionDepth::Identity);
+                if (root.runtime.platform != "spike2" || root.identity.gameId.empty()) return {};
+                const auto id = rom_set::spike2ProfileGame(root.identity.titleDirectory, root.identity.gameId);
+                return id + "/" + root.identity.version;
+            });
+        if (!match.empty()) return match;
     }
 
     // Match the plugin: only a missing canonical image permits the catalog's
