@@ -15,8 +15,6 @@ inline constexpr SetupNotice upgrade{Mark::Warning,
     L"Review the version and location before upgrading.", L"&Upgrade VPX"};
 inline constexpr SetupNotice support{Mark::Support,
     L"Review what Kiki will install in your VPX folder.", L"&Install support"};
-inline constexpr SetupNotice complete{Mark::Complete,
-    L"Visual Pinball and Kiki support are ready.", L"&Done"};
 inline constexpr SetupNotice attention{Mark::Warning,
     L"Check the details below before trying again.", L"OK"};
 

@@ -165,10 +165,7 @@ void finishVpxSetup(AppState *state,
         return;
     }
     std::wstring message = !result->successMessage.empty()
-        ? result->successMessage
-        : state->guidedSetupActive
-            ? L"Guided setup is complete. Kiki confirmed your Visual Pinball revision and installed the newest matched VPX support package. You can add or choose a game now."
-            : L"Kiki's newest matched VPX support package is installed.";
+        ? result->successMessage : L"Kiki's newest matched VPX support package is installed.";
     if (!result->changedFiles.empty()) {
         message += L"\r\n\r\nFiles updated:";
         const fs::path vpxRoot(installedVpx);
@@ -182,9 +179,11 @@ void finishVpxSetup(AppState *state,
                                : shown.wstring());
         }
     }
-    guided_setup::prompt(state->guidedSetupActive, state->window, message.c_str(),
-                state->guidedSetupActive ? L"Guided Setup is complete" : L"VPX support is ready",
-                MB_OK | MB_ICONINFORMATION, guided_setup::complete);
+    if (state->guidedSetupActive) {
+        appendStatus(state, message);
+    } else {
+        native::notice::show(state->window, message.c_str(), L"VPX support is ready", MB_OK | MB_ICONINFORMATION);
+    }
     state->guidedSetupActive = false;
     InvalidateRect(GetDlgItem(state->window, IdSimpleGuidedSetup), nullptr,
                    TRUE);
@@ -192,7 +191,7 @@ void finishVpxSetup(AppState *state,
 }
 
 bool installEditionSupport(AppState *state, const std::wstring &executable, bool guided, bool repair,
-                           bool offerRepairIfCurrent) {
+                           bool offerRepairIfCurrent, bool confirmed) {
     if (!kiki::edition_update::available()) return false;
     const auto stop = [&](const std::wstring &message, const wchar_t *title) {
         state->vpxSetupInline = false;
@@ -209,7 +208,7 @@ bool installEditionSupport(AppState *state, const std::wstring &executable, bool
                                             fs::path(executable), {}, {}};
     const auto source = kiki::edition_update::supportSource(setup);
     if (!source.problem.empty()) return stop(source.problem, L"Install Kiki support for VPX");
-    const std::wstring pluginDirectory = (fs::path(executable).parent_path() / L"plugins" / L"kiki").wstring();
+    const auto pluginDirectory = native::vpxsetup::pluginDirectory(executable);
     const std::wstring origin = source.folder.empty()
         ? L"the package of Gadget " + kiki::native::wide(KIKI_GADGET_VERSION) + L" in the Shared Library"
         : L"the package this copy of Gadget came from:\r\n" + source.folder +
@@ -220,7 +219,7 @@ bool installEditionSupport(AppState *state, const std::wstring &executable, bool
         L"\r\n\r\nDestination:\r\n" + pluginDirectory +
         L"\r\n\r\nThe helper files of your prepared games are refreshed as well. This step will not update "
         L"Visual Pinball or change your tables. Existing Kiki support files in that destination may be replaced. Continue?";
-    const int answer = state->vpxSetupInline ? IDYES : guided_setup::prompt(guided,
+    const int answer = (state->vpxSetupInline || confirmed) ? IDYES : guided_setup::prompt(guided,
         state->window, prompt.c_str(), repair ? L"Repair Kiki VPX support package" : L"Install Kiki support for VPX",
         MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2, guided_setup::support);
     if (answer != IDYES) {
@@ -255,26 +254,32 @@ bool installEditionSupport(AppState *state, const std::wstring &executable, bool
     return true;
 }
 
-void installVpxSupport(AppState *state, bool guided, const std::wstring &localZip) {
+void installVpxSupport(AppState *state, bool guided, const std::wstring &localZip,
+                       const std::wstring &approvedNewInstall) {
     if (state->vpxSetupRunning.load()) return;
     const std::wstring executable = findVpxExecutable(state);
     if (executable.empty()) {
         state->vpxSetupInline = false;
         guided_setup::prompt(guided, state->window, L"Choose VPinballX_BGFX64.exe from your VPX 10.9.0 installation first.",
                     L"VPX setup", MB_OK | MB_ICONINFORMATION, guided_setup::attention);
-        if (guided) cancelPendingAddGame(state);
+        if (guided) {
+            state->guidedSetupActive = false;
+            cancelPendingAddGame(state);
+        }
         return;
     }
-    // An edition with its own package installs its support from it.
-    if (installEditionSupport(state, executable, guided, false, false)) return;
+    // Recheck the exact destination after the picker. A newly present folder
+    // or a different player must go through the normal replacement review.
+    const auto pluginDirectory = native::vpxsetup::pluginDirectory(executable);
+    const bool confirmed = guided && localZip.empty() && executable == approvedNewInstall &&
+        newSupportDestination(pluginDirectory);
+    if (installEditionSupport(state, executable, guided, false, false, confirmed)) return;
     std::wstring version;
     kiki::native::visual_pinball_update::installedRevision(
         executable, nullptr, &version);
     const std::wstring shownVersion = version.empty()
         ? L"Visual Pinball 10.9.0"
         : L"Visual Pinball " + version;
-    const std::wstring pluginDirectory =
-        (fs::path(executable).parent_path() / L"plugins" / L"kiki").wstring();
     std::ifstream marker(fs::path(pluginDirectory) / L"KIKI_CHANNEL");
     std::string installedChannel;
     if (marker >> installedChannel && installedChannel != kiki::product::edition.channel) {
@@ -302,7 +307,7 @@ void installVpxSupport(AppState *state, bool guided, const std::wstring &localZi
         L"\r\n\r\nThe ZIP includes the VPX plugin, Kiki runtime, graphics libraries and controller script."
         L"\r\n\r\nInstall to:\r\n" + pluginDirectory +
         L"\r\n\r\nExisting Kiki files may be replaced. Unrecognized files are saved in Kiki-Recovery beside the plugins folder. Your tables and VPX executable stay in place.";
-    const int answer = state->vpxSetupInline ? IDYES : guided_setup::prompt(guided,
+    const int answer = (state->vpxSetupInline || confirmed) ? IDYES : guided_setup::prompt(guided,
         state->window, prompt.c_str(),
         L"Install Kiki support for VPX",
         MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2, guided_setup::support);

@@ -224,7 +224,7 @@ LRESULT CALLBACK windowProcedure(HWND window, UINT message, WPARAM wParam,
                 return 0;
             if (!state->libraryAvailable() && id != IdOpenLibrary && id != kToggleUpdateNotifications && id != IdSimpleUpdate && id != IdSimpleGuidedSetup &&
                 id != IdSimpleTroubleshooting && id != kTroubleOpenLog &&
-                id != kTroubleOpenData && id != kTroubleClearData &&
+                id != kTroubleOpenData && id != kTroubleClearData && id != kTroubleStorageDefaults &&
                 id != kTroubleDownloadAccounts && id != IdSimpleWindowClose &&
                 id != IdSimpleWindowMinimize && id != IdSimpleWindowMaximize)
                 return 0;

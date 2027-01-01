@@ -1,9 +1,18 @@
 #pragma once
 
+#include <filesystem>
 #include <string>
 
 namespace kiki::gadget_app {
 enum class SetupReadiness { Checking, NeedsSetup, NeedsRepair, Ready };
+
+// A single selection can authorize adding support only to a missing folder.
+// Existing directories, links and inspection failures need the normal review.
+inline bool newSupportDestination(const std::filesystem::path &folder) {
+    if (!folder.is_absolute()) return false;
+    std::error_code error;
+    return std::filesystem::symlink_status(folder, error).type() == std::filesystem::file_type::not_found;
+}
 
 // Browsing is a session choice, never evidence of a working runtime.
 constexpr bool canOpenLibrary(SetupReadiness state, bool opened) {

@@ -162,6 +162,7 @@ static int runGadget(HINSTANCE instance, int showCommand, EditionCommand edition
         CoUninitialize();
         return 1;
     }
+    const bool hadSettings = kiki::native::regularFile(state.paths.configFile);
     kiki::native::loadLaunchSettings(state.paths, &state.settings, nullptr);
     kiki::native::workbench::loadSettings(state.paths, &state.workbench, nullptr);
     if (!kiki::native::setup_selections::loadOrMigrateFromLegacySettings(
@@ -282,6 +283,7 @@ static int runGadget(HINSTANCE instance, int showCommand, EditionCommand edition
         CoUninitialize();
         return result;
     }
+    rememberInitialRelease(state, hadSettings);
     state.displayOnly = command.displayOnly;
     const int result = runWindow(instance, &state, command.startMinimized ? SW_SHOWMINNOACTIVE : showCommand,
                                  command.autoStart, command.replayLogPath, instanceGuard);

@@ -86,7 +86,6 @@ void importGameVersion(AppState *state, const std::wstring &source, const Archiv
                        const std::wstring &directory) {
     if (!state || source.empty()) return;
     if (state->extractionRunning) return;
-    if (!chooseStorageDefaults(state, true)) return;
     std::wstring detectedName;
     bool romSet = false, spike2 = false;
     std::wstring landing = importLandingLeaf(source, &detectedName, &romSet, &spike2);

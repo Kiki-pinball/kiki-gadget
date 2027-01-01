@@ -159,7 +159,7 @@ void handleMaintenanceCommand(AppState *state, int id) {
     } else if (id == kMaintainAutomaticTable) {
         restoreAutomaticTableSelection(state);
     } else if (id == kTroubleStorageDefaults) {
-        chooseStorageDefaults(state, false);
+        chooseStorageDefaults(state);
     } else if (id == kMaintainMoveStorage) {
         moveSelectedTableStorage(state);
     } else if (id == kMaintainChooseRom) {

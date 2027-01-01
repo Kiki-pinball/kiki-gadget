@@ -11,6 +11,8 @@
 // directories and gets no loose game files.
 namespace kiki::native::rom_set_install {
 
+inline constexpr char spike2TableRoms[] = "pinmame/roms";
+
 struct Result {
     // Detected platform, when known.
     std::string platform;

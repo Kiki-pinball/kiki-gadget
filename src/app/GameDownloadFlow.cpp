@@ -160,9 +160,7 @@ void beginGameDownload(AppState *state) {
         kiki::native::notice::show(state->window, message, caption, MB_OK | MB_ICONINFORMATION);
         return;
     }
-    if (chooseStorageDefaults(state, true)) {
-        showDownloadWindow(state);
-    }
+    showDownloadWindow(state);
 }
 
 } // namespace kiki::gadget_app

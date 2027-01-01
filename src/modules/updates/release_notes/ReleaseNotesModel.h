@@ -29,6 +29,10 @@ inline std::wstring markerName(const std::wstring &application, const std::wstri
     return L"release-notes-" + application + L"-" + version + L".seen";
 }
 
+inline bool initialInstall(bool hasSettings, bool hasPlayer, bool hasReceipt) {
+    return !hasSettings && !hasPlayer && !hasReceipt;
+}
+
 inline bool shouldShow(bool requested, bool acknowledged, bool ready, bool startingGame) {
     return requested || (!acknowledged && ready && !startingGame);
 }

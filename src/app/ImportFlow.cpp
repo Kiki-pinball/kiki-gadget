@@ -245,7 +245,7 @@ void previewImport(AppState *state) {
         const bool installed = archive && identity.platform == "spike2" &&
             fs::equivalent(fs::path(source).parent_path(), folder, ec);
         const auto output = identity.platform == "spike2" && !state->pendingImportTableDirectory.empty()
-            ? fs::path(state->pendingImportTableDirectory) / "pinmame/roms" : folder;
+            ? fs::path(state->pendingImportTableDirectory) / native::rom_set_install::spike2TableRoms : folder;
         const bool reuse = installed || (archive && identity.platform == "spike2" &&
             fs::equivalent(fs::path(source).parent_path(), output, ec));
         const auto target = reuse ? fs::path(source) : output / (kiki::native::wide(identity.setName) + L".zip");

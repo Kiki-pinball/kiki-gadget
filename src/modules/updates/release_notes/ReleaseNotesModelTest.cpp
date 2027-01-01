@@ -15,6 +15,11 @@ int main() {
     CHECK(!shouldShow(false, false, false, false));
     CHECK(!shouldShow(false, false, true, true));
     CHECK(shouldShow(true, true, true, false));
+    CHECK(initialInstall(false, false, false));
+    CHECK(!initialInstall(true, false, false));
+    CHECK(!initialInstall(false, true, false));
+    CHECK(!initialInstall(false, false, true));
+    CHECK(shouldShow(true, true, false, false));
 
     auto content = select(L"2", L"## Library", L"## Edition", L"2\r\nBrief", L"Fallback");
     CHECK(content.text == L"## Edition\n\n## Library" && content.matchingReceipt);

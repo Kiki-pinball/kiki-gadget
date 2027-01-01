@@ -22,4 +22,10 @@ static_assert(!canOpenLibrary(setupReadiness(false, true, false), false));
 static_assert(canOpenLibrary(SetupReadiness::NeedsSetup, true));
 static_assert(canOpenLibrary(SetupReadiness::NeedsRepair, true));
 
-int main() {}
+int main() {
+    const auto here = std::filesystem::current_path();
+    if (newSupportDestination(here)) return 1;
+    if (newSupportDestination({}) || newSupportDestination("plugins/kiki")) return 2;
+    if (!newSupportDestination(here / "missing-guided-setup-test-plugin")) return 3;
+    return 0;
+}

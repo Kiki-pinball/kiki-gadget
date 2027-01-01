@@ -6,8 +6,10 @@ Visual Pinball X with Gadget closed and no internet connection.
 FIRST RUN
 
 1. Run kiki-gadget.exe directly from a writable folder outside plugins/kiki.
-2. In Guided Setup, select VPinballX_BGFX64.exe and your Tables folder.
-   Gadget includes the matching VPX plugin and runtime for offline setup.
+2. In Guided Setup, use the detected Visual Pinball installation, choose
+   VPinballX_BGFX64.exe or install VPX 10.9. Gadget includes the matching
+   VPX plugin and runtime for offline setup. New games default to table
+   folders. Use the gear menu to customize ROM and save folders.
    Use a separate VPX folder for each Kiki edition.
    To add ordinary VPX games or change settings first, choose Open Library.
 3. Add your own matching game image. Keep the prepared Spike 2 ZIP intact.

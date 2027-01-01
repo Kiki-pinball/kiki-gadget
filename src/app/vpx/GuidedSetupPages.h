@@ -9,7 +9,7 @@ namespace kiki::gadget_app::guided_setup {
 
 namespace ui = native::ui_style;
 using ui::setup::Mark;
-enum class Offer { Use, Choose, Install, Update, Later, Cancel };
+enum class Offer { Use, UseAndInstall, Choose, Install, Update, Later, Cancel };
 
 struct VpxChoice : setup_dialog::Page {
     enum { Candidate = 8500, First };
@@ -21,7 +21,8 @@ struct VpxChoice : setup_dialog::Page {
     std::vector<Option> options;
     Offer result = Offer::Cancel;
 
-    bool create(HWND owner, std::wstring_view palette, const std::wstring &candidate, bool legacy) {
+    bool create(HWND owner, std::wstring_view palette, const std::wstring &candidate, bool legacy,
+                const wchar_t *installDetail) {
         brushes.update(palette);
         const bool found = !candidate.empty();
         icon = Mark::Monitor;
@@ -35,9 +36,14 @@ struct VpxChoice : setup_dialog::Page {
             L"Choose a new folder for VPX and the matching Kiki plugin."};
         if (found) {
             add(L"EDIT", candidate.c_str(), WS_TABSTOP | ES_READONLY | ES_MULTILINE | ES_AUTOVSCROLL, Candidate);
-            options.push_back({Offer::Use, Mark::Monitor,
-                legacy ? L"Upgrade this installation to 10.9" : L"Use this installation",
-                L"Check the full VPX revision and install or update Kiki support."});
+            if (installDetail)
+                options.push_back({Offer::UseAndInstall, Mark::Support,
+                    L"Install Kiki support for this VPX", installDetail});
+            else
+                options.push_back({Offer::Use, Mark::Monitor,
+                    legacy ? L"Upgrade this installation to 10.9" : L"Use this installation",
+                    legacy ? L"Review the upgrade before replacing files."
+                           : L"Check Kiki support and review any changes before installing."});
         } else options.push_back(install);
         options.push_back({Offer::Choose, Mark::Folder,
             found ? L"Choose another installation" : L"Choose existing VPX",
@@ -138,7 +144,7 @@ struct VpxFolder : setup_dialog::Page {
         add(L"BUTTON", L"Browse...", WS_TABSTOP, Browse);
         add(L"BUTTON", L"Download VPX ZIP in browser", WS_TABSTOP, Link);
         add(L"BUTTON", L"Cancel", WS_TABSTOP, IDCANCEL);
-        add(L"BUTTON", L"Next", WS_TABSTOP, IDOK);
+        add(L"BUTTON", L"Install VPX", WS_TABSTOP, IDOK);
         layout();
         // Selecting at the edit's initial 10 px width leaves even a short path scrolled to its end.
         SendMessageW(edit, EM_SETLIMITTEXT, 1024, 0);
@@ -214,7 +220,7 @@ struct VpxFolder : setup_dialog::Page {
 private:
     std::wstring name() const { return L"Visual Pinball " + version; }
     static constexpr auto platform = L"Windows x64  \u00b7  BGFX";
-    static constexpr auto detail = L"Next downloads VPX from GitHub and installs it with Kiki support.";
+    static constexpr auto detail = L"Gadget will download VPX from GitHub and install it with Kiki support.";
     static constexpr auto signIn = L"No GitHub sign-in is required.";
 };
 

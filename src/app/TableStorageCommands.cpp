@@ -96,22 +96,21 @@ std::wstring storageParent(const AppState *state, const wchar_t *kind) {
     return native::wide(ini::locate(bytes, "storage", native::utf8(kind)).rawValue);
 }
 
-bool chooseStorageDefaults(AppState *state, bool firstSetup) {
+void chooseStorageDefaults(AppState *state) {
     const auto file = preferences(state).wstring();
-    if (firstSetup && native::regularFile(file)) return true;
+    const bool firstSetup = !state->libraryAvailable();
     storage_dialog::Locations locations{storageParent(state, L"images"), storageParent(state, L"states")};
     if (!storage_dialog::show(state->window, state->workbench.launchpadPalette, firstSetup, locations,
             [](HWND owner, const wchar_t *title, const std::wstring &current) {
                 return choosePath(owner, true, title, folderPicker(current));
-            })) return false;
+            })) return;
     std::wstring error;
     if (!ini::writeReplacement(file, "[storage]\r\nimages=" + native::utf8(locations.roms) +
             "\r\nstates=" + native::utf8(locations.saves) + "\r\n", &error)) {
         storageError(state, error);
-        return false;
+        return;
     }
     if (locations.moveExisting) offerLibraryMove(state, locations.roms, locations.saves);
-    return true;
 }
 
 bool prepareTableStorage(AppState *state, const std::wstring &table, bool newWorkspace) {

@@ -1,4 +1,6 @@
 #include "../UiStrings.h"
+#include "../EditionUpdate.h"
+#include "modules/vpx/setup/VpxPackageSource.h"
 #include "../KikiGadgetOperations.h"
 #include "GuidedSetupPages.h"
 #include "GuidedSetupNotices.h"
@@ -72,7 +74,16 @@ bool legacyVpxInstallation(const std::wstring &path) {
 
 SetupOffer offerVpxSetupChoices(AppState *state, const std::wstring &candidate, bool legacy) {
     guided_setup::VpxChoice page;
-    if (page.create(state->window, state->workbench.launchpadPalette, candidate, legacy))
+    const wchar_t *installDetail = nullptr;
+    if (!candidate.empty() && !legacy && newSupportDestination(native::vpxsetup::pluginDirectory(candidate))) {
+        if (kiki::edition_update::available())
+            installDetail = L"Use the included files or Shared Library and refresh game helpers.";
+        else if (native::vpx_package_source::hasBundledPackage(state->workbench.updateFeed))
+            installDetail = L"Add the included plugin and runtime to plugins\\kiki.";
+        else
+            installDetail = L"Download the plugin and runtime and add them to plugins\\kiki.";
+    }
+    if (page.create(state->window, state->workbench.launchpadPalette, candidate, legacy, installDetail))
         page.run(state->window, page.primary);
     return page.result;
 }
@@ -110,8 +121,8 @@ bool ensureTablesDirectorySelected(AppState *state) {
 
 void runGuidedSetup(AppState *state) {
     if (!state || state->vpxSetupRunning.load()) return;
-    if (!chooseStorageDefaults(state, true)) { cancelPendingAddGame(state); return; }
     std::wstring executable;
+    bool installWithSelection = false;
     // A VPX executable the user already configured is used without asking;
     // guided setup only offers a candidate it had to discover, so a repeat
     // run does not re-confirm the same installation.
@@ -124,7 +135,8 @@ void runGuidedSetup(AppState *state) {
         const bool legacy = legacyVpxInstallation(saved);
         current = legacy ? saved : discoverVpxExecutableForGuidedSetup(state);
         const auto offer = offerVpxSetupChoices(state, current, legacy);
-        if (offer == SetupOffer::Use) executable = current;
+        installWithSelection = offer == SetupOffer::UseAndInstall;
+        if (offer == SetupOffer::Use || installWithSelection) executable = current;
         if (offer == SetupOffer::Install) {
             state->guidedSetupActive = true;
             updateVisualPinball(state, true, true);
@@ -168,7 +180,10 @@ void runGuidedSetup(AppState *state) {
     refreshSimpleTables(state);
     refreshVpxStatus(state);
     state->guidedSetupActive = true;
-    updateVisualPinball(state, true);
+    if (installWithSelection)
+        installVpxSupport(state, true, {}, executable);
+    else
+        updateVisualPinball(state, true);
 }
 
 void continueGuidedSetupWithCurrentVpx(AppState *state) {
@@ -195,10 +210,7 @@ void continueGuidedSetupWithCurrentVpx(AppState *state) {
             cancelPendingAddGame(state);
             return;
         }
-        native::notice::showSetup(
-            state->window,
-            L"Guided Setup confirmed your VPX location. This VPX installation already has complete Kiki support, so no files were downloaded or replaced.",
-            L"Guided Setup is complete", MB_OK | MB_ICONINFORMATION, guided_setup::complete);
+        appendStatus(state, L"Visual Pinball and Kiki support are ready.");
         state->guidedSetupActive = false;
         continuePendingAddGame(state);
         return;
@@ -216,6 +228,7 @@ void showSetupTroubleshootingMenu(AppState *state) {
     appendUpdateNotificationsMenu(state, menu);
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     if (!state->libraryAvailable()) {
+        AppendMenuW(menu, MF_STRING, kTroubleStorageDefaults, L"ROM and save folders...");
         AppendMenuW(menu, MF_STRING, kTroubleDownloadAccounts, L"Download accounts...");
         AppendMenuW(menu, MF_STRING, kTroubleOpenLog, ui_text::logs);
         AppendMenuW(menu, MF_STRING, kTroubleOpenData, L"Open data folder");

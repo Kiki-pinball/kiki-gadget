@@ -36,9 +36,9 @@ inline void paintWelcome(Surface2D &s, const setup::Colors &c, int w, int h) {
         s.text(x, cy-11, title, 16, c.text, true, DWRITE_TEXT_ALIGNMENT_LEADING, right-x);
         s.text(x, cy+11, detail, 14, c.muted, false, DWRITE_TEXT_ALIGNMENT_LEADING, right-x, 12);
     };
-    row(0, Mark::Folder, L"Game folders", L"Choose where to keep your ROMs and saves.");
-    row(1, Mark::Monitor, L"Visual Pinball", L"Use an existing installation or install VPX 10.9.");
-    row(2, Mark::Support, L"Kiki support", L"Check the plugin and runtime and install them if needed.");
+    row(0, Mark::Monitor, L"Visual Pinball", L"Use an existing installation or install VPX 10.9.");
+    row(1, Mark::Support, L"Kiki support", L"Check the plugin and runtime and install them if needed.");
+    row(2, Mark::Folder, L"Game folders", L"Keep files with each table or change folders using the gear.");
 }
 
 inline void paintRepair(Surface2D &s, const setup::Colors &c, const Repair &r) {

@@ -105,12 +105,13 @@ bool ensureSelectedTableConfiguration(AppState *state, bool notify);
 void setVpxSetupUi(AppState *state, bool running);
 void finishVpxSetup(AppState *state,
                     std::unique_ptr<VpxSetupResult> result, std::wstring *checklistIssue = nullptr);
-void installVpxSupport(AppState *state, bool guided = false, const std::wstring &localZip = {});
+void installVpxSupport(AppState *state, bool guided = false, const std::wstring &localZip = {},
+                       const std::wstring &approvedNewInstall = {});
 // The support an edition installs from its own package (app/EditionUpdate.h),
 // through the same completion as the public package. False when the edition
 // has none, so the caller installs the public package.
 bool installEditionSupport(AppState *state, const std::wstring &executable, bool guided, bool repair,
-                           bool offerRepairIfCurrent);
+                           bool offerRepairIfCurrent, bool confirmed = false);
 void updateLatestVpxPackage(AppState *state, bool repair = false, bool offerRepairIfCurrent = true);
 void updateVisualPinball(AppState *state, bool guided = false,
                          bool newInstallation = false, const std::wstring &chosenExecutable = {});

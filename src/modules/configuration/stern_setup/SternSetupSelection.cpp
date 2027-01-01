@@ -2,6 +2,7 @@
 
 #include "platform/windows/dialogs/Notice.h"
 #include "modules/game_import/archive/rom_set/RomSet.h"
+#include "modules/game_import/extraction/RomSetInstallation.h"
 
 #include <algorithm>
 #include <cwctype>
@@ -46,7 +47,7 @@ void showInstallFolder(library_onboarding::TableImportPlan &plan, const Context 
         plan.gameDirectory = context.sourcePath;
         return;
     }
-    plan.gameDirectory = (fs::path(plan.tableDirectory) / "pinmame/roms" / context.landingLeaf).wstring();
+    plan.gameDirectory = (fs::path(plan.tableDirectory) / rom_set_install::spike2TableRoms / context.landingLeaf).wstring();
 }
 
 void accept(HWND window, Context &context, std::wstring name, std::wstring directory = {}) {

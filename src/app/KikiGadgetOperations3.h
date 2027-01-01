@@ -7,7 +7,7 @@ namespace kiki::native::single_instance { class Guard; }
 namespace kiki::gadget_app {
 
 std::wstring storageParent(const AppState *state, const wchar_t *kind);
-bool chooseStorageDefaults(AppState *state, bool firstSetup);
+void chooseStorageDefaults(AppState *state);
 bool prepareTableStorage(AppState *state, const std::wstring &table, bool newWorkspace = false);
 void moveSelectedTableStorage(AppState *state);
 void finishStorageMove(AppState *state);
@@ -74,6 +74,7 @@ bool readSmallUtf8File(const std::wstring &path, std::wstring *text);
 std::wstring installedReleaseNotesPath(const AppState &state);
 LRESULT CALLBACK releaseNotesProcedure(HWND window, UINT message,
                                        WPARAM wParam, LPARAM lParam);
+void rememberInitialRelease(AppState &state, bool hadSettings);
 void showReleaseNotes(AppState *state, bool requested = false);
 bool startPreparedUpdate(AppState *state);
 bool chooseUpdateChoice(HWND owner, UpdateChoice *choice);

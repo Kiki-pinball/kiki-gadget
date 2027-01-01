@@ -117,7 +117,6 @@ void configureSelectedStandaloneRootForVpx(AppState *state, bool chooseExistingO
             return;
         }
 
-        if (!chooseStorageDefaults(state, true)) return;
         const std::wstring preview =
             L"Kiki will configure this extracted game for VPX at:\r\n\r\n" +
             plan.tableDirectory +

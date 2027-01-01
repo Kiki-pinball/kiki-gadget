@@ -32,7 +32,7 @@ inline void setError(std::wstring *error, const std::wstring &message) {
 inline bool selectTableFolder(const std::wstring &table, const Result &game,
                               std::wstring &directory, std::wstring *error) {
     if (table.empty() || game.platform != "spike2") return true;
-    const auto roms = io::path(table) / "pinmame" / "roms";
+    const auto roms = io::path(table) / spike2TableRoms;
     std::error_code ec;
     fs::create_directories(roms, ec);
     if (ec) {

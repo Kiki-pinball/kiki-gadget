@@ -82,6 +82,22 @@ std::string notePalette(const native::tool_theme::Theme &theme) {
         ";--edge:" + color(theme.edge) + ";--accent:" + color(theme.accent) + ";";
 }
 
+std::wstring releaseMarker(const AppState &state) {
+    return native::joinPath(state.paths.updateDirectory,
+        native::release_notes::markerName(product::edition.wideApplication, versionText()));
+}
+
+bool rememberRelease(AppState &state, const std::wstring &path) {
+    HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr,
+                              CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
+    else if (GetLastError() != ERROR_FILE_EXISTS) {
+        state.log.write(L"[release-notes] Could not remember this version.");
+        return false;
+    }
+    return true;
+}
+
 struct ReleaseNotesContext {
     AppState *app = nullptr;
     std::wstring receiptPath, receipt, markerPath, heading;
@@ -90,15 +106,7 @@ struct ReleaseNotesContext {
     native::browser_view::View browser;
 
     void remember() const {
-        // The path comes from the installed product and version, never
-        // from a feed or a receipt. Never replace an existing marker.
-        HANDLE file = CreateFileW(markerPath.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr,
-                                  CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
-        else if (GetLastError() != ERROR_FILE_EXISTS) {
-            app->log.write(L"[release-notes] Could not remember the acknowledgment.");
-            return;
-        }
+        if (!rememberRelease(*app, markerPath)) return;
         std::wstring current;
         if (!receipt.empty() && readSmallUtf8File(receiptPath, &current) && current == receipt)
             DeleteFileW(receiptPath.c_str());
@@ -189,12 +197,19 @@ LRESULT CALLBACK releaseNotesProcedure(HWND window, UINT message,
     return DefWindowProcW(window, message, wParam, lParam);
 }
 
+void rememberInitialRelease(AppState &state, bool hadSettings) {
+    // Set the existing per-version marker before setup can post a ready event.
+    // Leave update receipts and explicitly requested notes alone.
+    if (native::release_notes::initialInstall(hadSettings, state.setupSelections.vpxWasSelected(),
+                                              native::regularFile(installedReleaseNotesPath(state))))
+        rememberRelease(state, releaseMarker(state));
+}
+
 void showReleaseNotes(AppState *state, bool requested) {
     if (!state || state->closeDeadline || state->startupLoading || state->mainWindowIsInTray ||
         !IsWindowEnabled(state->window) || !IsWindowVisible(state->window) || IsIconic(state->window)) return;
     const auto version = versionText();
-    const auto marker = native::joinPath(state->paths.updateDirectory,
-        native::release_notes::markerName(product::edition.wideApplication, version));
+    const auto marker = releaseMarker(*state);
     const bool starting = state->startupAutoStart || !state->startupReplayLog.empty() ||
         state->guidedSetupActive || state->romStart.busy() || state->runtime->running() ||
         state->managedVpxProcess || state->vpxLoading || state->vpxLaunchPreparation.busy() ||

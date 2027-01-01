@@ -69,7 +69,6 @@ void beginManualExtractionForSelected(AppState *state) {
                     L"Choose the table first", MB_OK | MB_ICONINFORMATION);
         if (!chooseTableFileForSelected(state)) return;
     }
-    if (!chooseStorageDefaults(state, true)) return;
     const std::wstring source = choosePath(
         state->window, false,
         L"Select a Kiki or VPMU SPIKE 2 ZIP, Stern SD card image or legacy package",

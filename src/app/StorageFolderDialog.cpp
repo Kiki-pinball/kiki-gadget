@@ -1,5 +1,7 @@
 #include "StorageFolderDialog.h"
 #include "SetupDialog.h"
+#include "modules/game_import/extraction/RomSetInstallation.h"
+#include "modules/game_library/onboarding/LibraryOnboarding.h"
 #include <filesystem>
 
 namespace kiki::gadget_app::storage_dialog {
@@ -10,11 +12,13 @@ namespace style = ui::setup;
 constexpr wchar_t windowClass[] = L"KikiStorageFolderDialog";
 enum Control { Intro = 8400, Custom, RomLabel, RomPath, RomBrowse, SaveLabel, SavePath,
                SaveBrowse, Move, Back, Error, Example };
-constexpr wchar_t romExample[] = L"Tables\\Deadpool\\kiki\\images";
-constexpr wchar_t saveExample[] = L"Tables\\Deadpool\\kiki\\states";
+constexpr wchar_t exampleFolder[] = L"Tables\\Deadpool";
 
 struct Dialog : setup_dialog::Page {
     Locations draft;
+    const std::wstring romExample = (std::filesystem::path(exampleFolder) /
+        native::rom_set_install::spike2TableRoms).make_preferred().wstring();
+    const std::wstring saveExample = native::library_onboarding::tableStatesDirectory(exampleFolder);
     const Browse &browse;
     bool firstSetup, customPage = false, accepted = false;
 
@@ -58,8 +62,8 @@ struct Dialog : setup_dialog::Page {
                     s.text(124, y, path, ui::font::detailPixels, colors.muted, false,
                            DWRITE_TEXT_ALIGNMENT_LEADING, w-140, 12);
                 };
-                row(h/4, style::Mark::Archive, L"ROMs", romExample);
-                row(3*h/4, style::Mark::Save, L"Saves", saveExample);
+                row(h/4, style::Mark::Archive, L"ROMs", romExample.c_str());
+                row(3*h/4, style::Mark::Save, L"Saves", saveExample.c_str());
             })) return true;
             RECT r = item.rcItem;
             const auto value = field(window, Example);
@@ -68,7 +72,7 @@ struct Dialog : setup_dialog::Page {
         }
         auto value = field(window, id);
         if (id == Error && value.empty()) {
-            label(item, L"Kiki creates one subfolder per table in each folder you choose.", colors.muted, false);
+            label(item, L"New SPIKE 2 ZIPs stay with the table. Other files are grouped by table.", colors.muted, false);
             return true;
         }
         if (!value.empty() && value.front() == L'&') value.erase(0, 1);
@@ -152,8 +156,8 @@ struct Dialog : setup_dialog::Page {
 HWND create(HWND owner, Dialog &s) {
     HWND window = s.open(owner, windowClass, L"ROM and save folders", s.firstSetup ? 374 : 412);
     if (!window) return nullptr;
-    s.add(L"STATIC", L"Example for Deadpool.vpx", SS_OWNERDRAW, Intro);
-    const auto example = std::wstring(L"ROMs: ") + romExample + L"\r\nSaves: " + saveExample;
+    s.add(L"STATIC", L"SPIKE 2 example for Deadpool.vpx", SS_OWNERDRAW, Intro);
+    const auto example = std::wstring(L"ROMs: ") + s.romExample + L"\r\nSaves: " + s.saveExample;
     s.add(L"STATIC", example.c_str(), SS_OWNERDRAW, Example);
     s.add(L"BUTTON", L"Choose custom folders for new games", WS_TABSTOP | BS_AUTOCHECKBOX, Custom);
     CheckDlgButton(window, Custom, !s.draft.roms.empty() || !s.draft.saves.empty() ? BST_CHECKED : BST_UNCHECKED);
