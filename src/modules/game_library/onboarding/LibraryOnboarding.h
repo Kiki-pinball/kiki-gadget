@@ -28,6 +28,10 @@ struct TableImportPlan {
     bool reusesTable = false;
 };
 
+// Lexical suggestion only. Opening setup and editing paths must not probe drives.
+bool previewTableImport(const std::wstring &tableDirectory, const std::wstring &landingLeaf,
+                        TableImportPlan *plan, std::wstring *error, const std::wstring &imagesParent);
+
 // The supplied path is the exact table folder, never a parent to which a
 // catalog name should be appended. Planning does not create or change files.
 bool planTableImport(const std::wstring &tableDirectory,

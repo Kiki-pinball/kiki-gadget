@@ -8,16 +8,17 @@
 #endif
 #include <windows.h>
 
+#include <functional>
 #include <string>
 
 namespace kiki::native::stern {
 
-enum class SetupDecision { Cancel, CatalogName };
+using SetupAccepted = std::function<void(std::wstring name, std::wstring directory)>;
 enum class SetupSource { Archive, ExtractedRom };
 
 // The initial suggestion is <parentDirectory>\<catalog folder name>.
 // The editable field and native Browse picker both select the exact table
-// folder. The result is returned through destinationTableDirectory.
+// folder. The result is returned on acceptance.
 struct DestinationOffer {
     std::wstring parentDirectory;
     std::wstring landingLeaf;
@@ -28,10 +29,9 @@ struct DestinationOffer {
     bool romSet = true;
 };
 
-SetupDecision showTableSetupWindow(
-    HWND owner, const std::wstring &detectedName, SetupSource source,
-    std::wstring *folderName,
-    const DestinationOffer *destination = nullptr,
-    std::wstring *destinationTableDirectory = nullptr);
+void showTableSetupWindow(HWND owner, const std::wstring &detectedName,
+                          SetupSource source, SetupAccepted accepted,
+                          const DestinationOffer *destination = nullptr);
+bool translateTableSetupMessage(MSG *message);
 
 }  // namespace kiki::native::stern

@@ -23,7 +23,10 @@ void describeDestination(HWND window, const library_onboarding::TableImportPlan 
     const auto set = [window](int id, const std::wstring &value) {
         tool_chrome::setTextIfChanged(GetDlgItem(window, id), value.c_str());
     };
-    set(kPreviewLabel, context.romSet ? L"ROM set folder" : L"Game files folder");
+    if (context.review)
+        set(kPreviewLabel, context.romSet ? L"ROM set folder" : L"Game files folder");
+    else
+        set(kPreviewLabel, context.romSet ? L"Suggested ROM set folder" : L"Suggested game files folder");
     set(kDestinationPreview, (context.romSet ? base : base / game.filename()).wstring());
     if (!context.review) return;
     ShowWindow(GetDlgItem(window, kPathFormat), local ? SW_SHOWNA : SW_HIDE);
@@ -32,11 +35,15 @@ void describeDestination(HWND window, const library_onboarding::TableImportPlan 
     set(kReviewTable, plan.tableDirectory);
 }
 
-void acceptDestination(HWND window, Context &context) {
-    context.selectedTableDirectory = context.review->tableDirectory;
-    context.selectedFolderName = std::filesystem::path(context.selectedTableDirectory).filename().wstring();
-    context.decision = SetupDecision::CatalogName;
+void accept(HWND window, Context &context, std::wstring name, std::wstring directory = {}) {
+    auto accepted = std::move(context.accepted);
     DestroyWindow(window);
+    accepted(std::move(name), std::move(directory));
+}
+
+void acceptDestination(HWND window, Context &context) {
+    const auto &directory = context.review->tableDirectory;
+    accept(window, context, std::filesystem::path(directory).filename().wstring(), directory);
 }
 
 }  // namespace
@@ -73,7 +80,7 @@ void updateDestinationPreview(HWND window, Context *context) {
     const auto folder = controlText(GetDlgItem(window, kFolderName));
     library_onboarding::TableImportPlan plan;
     std::wstring error;
-    if (library_onboarding::planTableImport(folder, context->landingLeaf, &plan,
+    if (library_onboarding::previewTableImport(folder, context->landingLeaf, &plan,
                                             &error, context->imagesParent)) {
         describeDestination(window, plan, *context);
         return;
@@ -191,9 +198,7 @@ bool handleCommand(HWND window, WPARAM wParam, Context *context) {
             }
             return true;
         }
-        context->selectedFolderName = folder;
-        context->decision = SetupDecision::CatalogName;
-        DestroyWindow(window);
+        accept(window, *context, folder);
         return true;
     }
     if (id == IDCANCEL) {

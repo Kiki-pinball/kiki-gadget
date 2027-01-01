@@ -126,7 +126,8 @@ int runWindow(HINSTANCE instance, AppState *state, int showCommand,
     MSG message{};
     while (GetMessageW(&message, nullptr, 0, 0) > 0) {
         const auto dispatchedAt = state->settings.debugLogs ? GetTickCount64() : 0;
-        if (!native::tool_keyboard::translateTabNavigation(&message) &&
+        if (!native::stern::translateTableSetupMessage(&message) &&
+            !native::tool_keyboard::translateTabNavigation(&message) &&
             !IsDialogMessageW(window, &message)) {
             TranslateMessage(&message);
             DispatchMessageW(&message);

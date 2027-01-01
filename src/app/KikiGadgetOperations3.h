@@ -37,11 +37,6 @@ void paintAddGameSourceWindow(HWND window,
 LRESULT CALLBACK addGameSourceProcedure(HWND window, UINT message,
                                         WPARAM wParam, LPARAM lParam);
 int chooseAddGameSource(HWND owner);
-bool chooseTableFolderName(
-    AppState *state, const std::wstring &detectedName,
-    kiki::native::stern::SetupSource source, std::wstring *folderName,
-    const kiki::native::stern::DestinationOffer *destination = nullptr,
-    std::wstring *destinationTableDirectory = nullptr);
 bool chooseCompletelyBlankTableSource(
     AppState *state, std::wstring *blankTableSource);
 void configureSelectedStandaloneRootForVpx(AppState *state, bool chooseExistingOnly = false);

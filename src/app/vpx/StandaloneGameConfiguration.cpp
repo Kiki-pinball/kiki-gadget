@@ -98,76 +98,77 @@ void configureSelectedStandaloneRootForVpx(AppState *state, bool chooseExistingO
 
     std::wstring blankTableSource;
     if (!chooseCompletelyBlankTableSource(state, &blankTableSource)) return;
-    std::wstring tableName;
-    if (!chooseTableFolderName(
-            state, kiki::native::wide(root.identity.gameId),
-            kiki::native::stern::SetupSource::ExtractedRom, &tableName))
-        return;
-    const auto plan = kiki::native::workbench::planWorkspace(
-        root, state->setupSelections.selectedTablesDirectory, tableName,
-        blankTableSource);
-    if (!plan.ready) {
-        std::wstring blockers;
-        for (const auto &blocker : plan.blockers)
-            blockers += L"\u2022 " + blocker + L"\r\n";
-        if (plan.alreadyExists)
-            blockers +=
-                L"\r\nThat folder may already be a table workspace. Add it through Add game > Add existing table folder, then choose this extracted ROM from its maintenance menu. Kiki will not merge into a non-empty folder automatically.";
-        kiki::native::notice::show(state->window, blockers.c_str(),
-                    L"VPX workspace was not changed",
-                    MB_OK | MB_ICONWARNING);
-        return;
-    }
-
-    if (!chooseStorageDefaults(state, true)) return;
-    const std::wstring preview =
-        L"Kiki will configure this extracted game for VPX at:\r\n\r\n" +
-        plan.tableDirectory +
-        L"\r\n\r\nIt will create a same-named .vpx file using the same template as File > New > Completely Blank Table in VPinballX_BGFX64.exe, plus kiki\\images, kiki\\states, a table sidecar, and author notes. The images entry is a directory link to the exact extracted root, so the source is not moved, copied, or modified. Writable runtime state is kept separate.\r\n\r\nContinue?";
-    if (kiki::native::notice::show(state->window, preview.c_str(),
-                    L"Configure for VPX",
-                    MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON1) != IDYES)
-        return;
-    std::wstring error;
-    if (!kiki::native::workbench::createWorkspace(
-            state->paths, plan, &error)) {
-        kiki::native::notice::show(state->window, error.c_str(),
-                    L"VPX workspace was not created",
-                    MB_OK | MB_ICONERROR);
-        return;
-    }
-
-    // The new workspace contains only a link to the user's extracted ROM and an empty save scaffold.
-    // Register it even if a requested external drive is unavailable, so storage setup can be retried.
-    prepareTableStorage(state, plan.tableDirectory, true);
-    kiki::native::workbench::removeTableDirectory(
-        &state->workbench, registeredRoot);
-    kiki::native::workbench::addTableDirectory(
-        &state->workbench, plan.tableDirectory);
-    kiki::native::workbench::saveSettings(
-        state->paths, state->workbench, nullptr);
-    state->log.write(L"[launchpad] configured standalone root for VPX at " +
-                     plan.tableDirectory + L" using " + root.path);
-    refreshSimpleTables(state, [state, plan, root] {
-        if (!selectTableDirectory(state, plan.tableDirectory)) return;
-        if (const auto *configured = selectedSimpleTable(state)) {
-            auto *selection = gameSelection(state, *configured, true);
-            selection->tableFile = plan.tableFile;
-            selection->romRoot = root.path;
-            kiki::native::workbench::saveSettings(state->paths, state->workbench, nullptr);
-            state->tableIntegrationsCurrent = false;
-            refreshSimpleSelection(state);
-            synchronizeSelectedGameState(state, GameStateUse::Prepare);
+    const auto createWorkspace = [state, root, registeredRoot, blankTableSource,
+                                  parent = state->setupSelections.selectedTablesDirectory](
+                                     std::wstring tableName, std::wstring) {
+        const auto plan = kiki::native::workbench::planWorkspace(
+            root, parent, tableName,
+            blankTableSource);
+        if (!plan.ready) {
+            std::wstring blockers;
+            for (const auto &blocker : plan.blockers)
+                blockers += L"\u2022 " + blocker + L"\r\n";
+            if (plan.alreadyExists)
+                blockers +=
+                    L"\r\nThat folder may already be a table workspace. Add it through Add game > Add existing table folder, then choose this extracted ROM from its maintenance menu. Kiki will not merge into a non-empty folder automatically.";
+            kiki::native::notice::show(state->window, blockers.c_str(),
+                        L"VPX workspace was not changed",
+                        MB_OK | MB_ICONWARNING);
+            return;
         }
-    });
-    selectTableDirectory(state, plan.tableDirectory);
-    if (kiki::native::notice::show(
-            state->window,
-            L"The VPX layout and same-named Completely Blank Table are ready. The extracted root is still usable by Run ROM, and the new workspace contains the plugin image link and writable states directory.\r\n\r\nOpen the table workspace now?",
-            L"Configured for VPX",
-            MB_YESNO | MB_ICONINFORMATION) == IDYES)
-        ShellExecuteW(state->window, L"open", plan.tableDirectory.c_str(),
-                      nullptr, nullptr, SW_SHOWNORMAL);
+
+        if (!chooseStorageDefaults(state, true)) return;
+        const std::wstring preview =
+            L"Kiki will configure this extracted game for VPX at:\r\n\r\n" +
+            plan.tableDirectory +
+            L"\r\n\r\nIt will create a same-named .vpx file using the same template as File > New > Completely Blank Table in VPinballX_BGFX64.exe, plus kiki\\images, kiki\\states, a table sidecar, and author notes. The images entry is a directory link to the exact extracted root, so the source is not moved, copied, or modified. Writable runtime state is kept separate.\r\n\r\nContinue?";
+        if (kiki::native::notice::show(state->window, preview.c_str(),
+                        L"Configure for VPX",
+                        MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON1) != IDYES)
+            return;
+        std::wstring error;
+        if (!kiki::native::workbench::createWorkspace(
+                state->paths, plan, &error)) {
+            kiki::native::notice::show(state->window, error.c_str(),
+                        L"VPX workspace was not created",
+                        MB_OK | MB_ICONERROR);
+            return;
+        }
+
+        // The new workspace contains only a link to the user's extracted ROM and an empty save scaffold.
+        // Register it even if a requested external drive is unavailable, so storage setup can be retried.
+        prepareTableStorage(state, plan.tableDirectory, true);
+        kiki::native::workbench::removeTableDirectory(
+            &state->workbench, registeredRoot);
+        kiki::native::workbench::addTableDirectory(
+            &state->workbench, plan.tableDirectory);
+        kiki::native::workbench::saveSettings(
+            state->paths, state->workbench, nullptr);
+        state->log.write(L"[launchpad] configured standalone root for VPX at " +
+                         plan.tableDirectory + L" using " + root.path);
+        refreshSimpleTables(state, [state, plan, root] {
+            if (!selectTableDirectory(state, plan.tableDirectory)) return;
+            if (const auto *configured = selectedSimpleTable(state)) {
+                auto *selection = gameSelection(state, *configured, true);
+                selection->tableFile = plan.tableFile;
+                selection->romRoot = root.path;
+                kiki::native::workbench::saveSettings(state->paths, state->workbench, nullptr);
+                state->tableIntegrationsCurrent = false;
+                refreshSimpleSelection(state);
+                synchronizeSelectedGameState(state, GameStateUse::Prepare);
+            }
+        });
+        selectTableDirectory(state, plan.tableDirectory);
+        if (kiki::native::notice::show(
+                state->window,
+                L"The VPX layout and same-named Completely Blank Table are ready. The extracted root is still usable by Run ROM, and the new workspace contains the plugin image link and writable states directory.\r\n\r\nOpen the table workspace now?",
+                L"Configured for VPX",
+                MB_YESNO | MB_ICONINFORMATION) == IDYES)
+            ShellExecuteW(state->window, L"open", plan.tableDirectory.c_str(),
+                          nullptr, nullptr, SW_SHOWNORMAL);
+    };
+    native::stern::showTableSetupWindow(state->window, native::wide(root.identity.gameId),
+        native::stern::SetupSource::ExtractedRom, createWorkspace);
 }
 
 }  // namespace kiki::gadget_app

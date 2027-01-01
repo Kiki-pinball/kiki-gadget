@@ -34,6 +34,13 @@ std::wstring tableStatesDirectory(const std::wstring &tableDirectory) {
     return joinPath(tableKikiDirectory(tableDirectory), L"states");
 }
 
+static std::wstring suggestedStorage(const std::filesystem::path &table, const wchar_t *kind,
+                                     const std::wstring &preferredParent) {
+    namespace fs = std::filesystem;
+    return preferredParent.empty() ? (table / L"kiki" / kind).wstring() :
+        (fs::path(preferredParent) / table.filename() / kind).wstring();
+}
+
 std::wstring plannedStorageDirectory(const std::wstring &tableDirectory, const wchar_t *kind,
                                      const std::wstring &preferredParent) {
     namespace fs = std::filesystem;
@@ -48,11 +55,10 @@ std::wstring plannedStorageDirectory(const std::wstring &tableDirectory, const w
         }
         if (!fs::is_empty(local, ec) || ec) return local.wstring();
     }
-    return preferredParent.empty() ? local.wstring() :
-        (fs::path(preferredParent) / table.filename() / kind).wstring();
+    return suggestedStorage(table, kind, preferredParent);
 }
 
-bool planTableImport(const std::wstring &tableDirectory,
+bool previewTableImport(const std::wstring &tableDirectory,
                      const std::wstring &landingLeaf,
                      TableImportPlan *plan, std::wstring *error, const std::wstring &imagesParent) {
     namespace fs = std::filesystem;
@@ -74,14 +80,30 @@ bool planTableImport(const std::wstring &tableDirectory,
             name.find_first_of(L"<>:\"|?*\r\n\t") != std::wstring::npos)
             return reject(L"The table-folder path contains a name Windows cannot use.");
     }
+    plan->tableDirectory = folder.wstring();
+    plan->kikiDirectory = tableKikiDirectory(plan->tableDirectory);
+    plan->gameDirectory = joinPath(suggestedStorage(folder, L"images", imagesParent),
+                                   safeImportLeafName(landingLeaf));
+    if (error) error->clear();
+    return true;
+}
+
+bool planTableImport(const std::wstring &tableDirectory, const std::wstring &landingLeaf,
+                     TableImportPlan *plan, std::wstring *error, const std::wstring &imagesParent) {
+    namespace fs = std::filesystem;
+    if (!previewTableImport(tableDirectory, landingLeaf, plan, error, imagesParent)) return false;
+    const fs::path folder(plan->tableDirectory);
+    const auto reject = [&](const wchar_t *message) {
+        *plan = {};
+        if (error) *error = message;
+        return false;
+    };
     std::error_code failure;
     const bool exists = fs::exists(folder, failure);
     if (failure) return reject(L"Windows could not inspect that table folder. Check the path and its drive.");
     if (exists && !fs::is_directory(folder, failure))
         return reject(L"A file already uses that path. Choose a table folder instead.");
     if (failure) return reject(L"Windows could not inspect that table folder.");
-    plan->tableDirectory = folder.wstring();
-    plan->kikiDirectory = tableKikiDirectory(plan->tableDirectory);
     plan->gameDirectory = joinPath(plannedStorageDirectory(plan->tableDirectory, L"images", imagesParent),
                                    safeImportLeafName(landingLeaf));
     plan->reusesTable = exists;

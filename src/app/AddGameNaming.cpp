@@ -64,21 +64,6 @@ std::wstring importLandingLeaf(const std::wstring &source,
     return landing;
 }
 
-bool chooseTableFolderName(
-    AppState *state, const std::wstring &detectedName,
-    kiki::native::stern::SetupSource source, std::wstring *folderName,
-    const kiki::native::stern::DestinationOffer *destination,
-    std::wstring *destinationTableDirectory) {
-    if (!state || !folderName) return false;
-    std::wstring selected;
-    const auto decision = kiki::native::stern::showTableSetupWindow(
-        state->window, detectedName, source, &selected,
-        destination, destinationTableDirectory);
-    if (decision == kiki::native::stern::SetupDecision::Cancel) return false;
-    *folderName = selected;
-    return !folderName->empty();
-}
-
 bool chooseCompletelyBlankTableSource(
     AppState *state, std::wstring *blankTableSource) {
     if (!state || !blankTableSource) return false;

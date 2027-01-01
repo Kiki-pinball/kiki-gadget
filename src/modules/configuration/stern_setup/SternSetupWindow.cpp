@@ -4,11 +4,14 @@
 #define NOMINMAX
 #include "SternSetupWindowDetail.h"
 
-#include "platform/windows/dialogs/OwnedDialog.h"
+#include <memory>
+#include <windowsx.h>
 #include "platform/windows/style/FormSurface.h"
 
 namespace kiki::native::stern::detail {
 namespace {
+
+thread_local HWND setupWindow = nullptr;
 
 LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
     auto *context = reinterpret_cast<Context *>(GetWindowLongPtrW(window, GWLP_USERDATA));
@@ -20,6 +23,11 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wParam, LPARAM lPar
     if (!context) return DefWindowProcW(window, message, wParam, lParam);
 
     switch (message) {
+    case WM_NCHITTEST: {
+        POINT point{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+        ScreenToClient(window, &point);
+        return point.y < tool_chrome::scaled(window, kBodyTop) ? HTCAPTION : HTCLIENT;
+    }
     case WM_CREATE:
         return initializeControls(window, context) ? 0 : -1;
     case WM_SIZE:
@@ -102,7 +110,12 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wParam, LPARAM lPar
         return 0;
     case WM_NCDESTROY:
         SetWindowLongPtrW(window, GWLP_USERDATA, 0);
-        break;
+        // On creation failure the caller still owns the context.
+        if (setupWindow == window) {
+            setupWindow = nullptr;
+            delete context;
+        }
+        return DefWindowProcW(window, message, wParam, lParam);
     }
     LRESULT result = 0;
     if (tool_chrome::handleOwnedDialogFrame(window, message, wParam, lParam,
@@ -126,19 +139,31 @@ HWND createSetupWindow(Context &context) {
     if (!RegisterClassExW(&windowClass) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
         return nullptr;
     return tool_chrome::createOwnedWindow(windowClass.hInstance, context.owner,
-        kWindowClass, kTitle, 680, 464, &context, tool_chrome::OwnedWindowKind::Dialog);
+        kWindowClass, kTitle, 680, 464, &context, tool_chrome::OwnedWindowKind::Utility);
 }
 
 }  // namespace kiki::native::stern::detail
 
 namespace kiki::native::stern {
 
-SetupDecision showTableSetupWindow(
-    HWND owner, const std::wstring &detectedName, SetupSource source,
-    std::wstring *selectedFolderName, const DestinationOffer *destination,
-    std::wstring *destinationTableDirectory) {
-    if (!owner || !selectedFolderName) return SetupDecision::Cancel;
-    detail::Context context(owner);
+bool translateTableSetupMessage(MSG *message) {
+    const HWND dialog = detail::setupWindow;
+    return dialog && message->hwnd && GetAncestor(message->hwnd, GA_ROOT) == dialog &&
+           IsDialogMessageW(dialog, message);
+}
+
+void showTableSetupWindow(HWND owner, const std::wstring &detectedName,
+                          SetupSource source, SetupAccepted accepted,
+                          const DestinationOffer *destination) {
+    if (!owner || !accepted) return;
+    if (HWND existing = detail::setupWindow) {
+        if (IsIconic(existing)) ShowWindow(existing, SW_RESTORE);
+        SetForegroundWindow(existing);
+        return;
+    }
+    auto pending = std::make_unique<detail::Context>(owner);
+    auto &context = *pending;
+    context.accepted = std::move(accepted);
     context.detectedName = detectedName;
     context.source = source;
     context.choices = searchReleases(L"");
@@ -158,17 +183,14 @@ SetupDecision showTableSetupWindow(
     const Match identified = matchRelease(detectedName);
     if (identified.exact) context.initialSelection = identified.release;
     HWND dialog = detail::createSetupWindow(context);
-    if (!dialog) return SetupDecision::Cancel;
+    if (!dialog) return;
+    detail::setupWindow = dialog;
+    pending.release(); // WM_NCDESTROY owns cleanup, including owner shutdown.
     const int initialFocus = context.initialSelection && IsWindowEnabled(GetDlgItem(dialog, IDOK))
         ? IDOK : detail::kReleaseCombo;
-    owned_dialog::runLoop(owner, dialog, GetDlgItem(dialog, initialFocus));
-    if (IsWindow(dialog)) DestroyWindow(dialog);
-    if (context.decision != SetupDecision::Cancel) {
-        *selectedFolderName = context.selectedFolderName;
-        if (destinationTableDirectory)
-            *destinationTableDirectory = context.selectedTableDirectory;
-    }
-    return context.decision;
+    ShowWindow(dialog, SW_SHOW);
+    SetForegroundWindow(dialog);
+    SetFocus(GetDlgItem(dialog, initialFocus));
 }
 
 }  // namespace kiki::native::stern

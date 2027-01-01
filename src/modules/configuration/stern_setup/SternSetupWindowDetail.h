@@ -49,16 +49,14 @@ struct Context {
     const ui_style::surface_style::Colors colors;
     HFONT fieldFont = nullptr;
     std::wstring detectedName;
-    std::wstring selectedFolderName;
+    SetupAccepted accepted;
     std::vector<ReleaseSearchResult> choices;
     SetupSource source = SetupSource::Archive;
     const Release *initialSelection = nullptr;
     const Release *selected = nullptr;
     bool rebuildingChoices = false;
-    SetupDecision decision = SetupDecision::Cancel;
     bool offerDestination = false;
     std::wstring destinationParent;
-    std::wstring selectedTableDirectory;
     std::wstring generatedTableDirectory;
     std::wstring landingLeaf, imagesParent;
     bool romSet = true;

@@ -85,7 +85,7 @@ void beginArchiveImport(AppState *state, const std::wstring &source,
 void importGameVersion(AppState *state, const std::wstring &source, const ArchiveImportHints &hints,
                        const std::wstring &directory) {
     if (!state || source.empty()) return;
-    state->pendingImportTableDirectory.clear();
+    if (state->extractionRunning) return;
     if (!chooseStorageDefaults(state, true)) return;
     std::wstring detectedName;
     bool romSet = false;
@@ -101,50 +101,54 @@ void importGameVersion(AppState *state, const std::wstring &source, const Archiv
     kiki::native::stern::DestinationOffer offer{
         suggestedParent, landing,
         &chooseImportTableFolder, storageParent(state, L"images"), romSet};
-    std::wstring tableName;
-    std::wstring selectedTableDirectory = directory;
-    if (directory.empty() && !chooseTableFolderName(
-            state, detectedName,
-            kiki::native::stern::SetupSource::Archive, &tableName,
-            &offer, &selectedTableDirectory))
-        return;
-    kiki::native::library_onboarding::TableImportPlan plan;
-    std::wstring planError;
-    if (!kiki::native::library_onboarding::planTableImport(
-            selectedTableDirectory, landing, &plan, &planError, offer.imagesParent)) {
-        kiki::native::notice::show(state->window, planError.c_str(),
-            L"Check the table folder", MB_OK | MB_ICONWARNING);
-        return;
-    }
-    const std::wstring &tableDirectory = plan.tableDirectory;
-    if (!prepareTableStorage(state, tableDirectory)) return;
-    // The table drive may have required a table-local fallback during setup.
-    const auto destination = native::joinPath(
-        native::library_onboarding::plannedStorageDirectory(tableDirectory, L"images", {}),
-        native::library_onboarding::safeImportLeafName(landing));
-    if (!romSet && kiki::native::directoryExists(destination)) {
-        connectExistingNativePackage(state, tableDirectory, destination);
-        return;
-    }
-    std::error_code directoryError;
-    fs::create_directories(kiki::native::directoryOf(destination),
-                           directoryError);
-    if (directoryError) {
-        kiki::native::notice::show(
-            state->window,
-            (L"Kiki could not create the table workspace folders:\r\n\r\n" +
-             kiki::native::directoryOf(destination) + L"\r\n\r\n" +
-             kiki::native::wide(directoryError.message())).c_str(),
-            L"Import storage is unavailable", MB_OK | MB_ICONERROR);
-        return;
-    }
-    state->pendingImportSource = source;
-    state->pendingImportDestination = destination;
-    state->pendingImportKey.clear();
-    state->pendingImportDashboardName = plan.reusesTable ? std::wstring() : tableName;
-    state->pendingImportTableDirectory = tableDirectory;
-    state->pendingImportCreatesStandaloneLibraryItem = false;
-    applyImport(state, /*skipConfirmation=*/true);
+    auto install = [state, source, landing, romSet, imagesParent = offer.imagesParent](
+                       const std::wstring &tableName, const std::wstring &selectedTableDirectory) {
+        if (state->extractionRunning) {
+            appendStatus(state, L"Finish the current installation before adding another game.");
+            return;
+        }
+        kiki::native::library_onboarding::TableImportPlan plan;
+        std::wstring planError;
+        if (!kiki::native::library_onboarding::planTableImport(
+                selectedTableDirectory, landing, &plan, &planError, imagesParent)) {
+            kiki::native::notice::show(state->window, planError.c_str(),
+                L"Check the table folder", MB_OK | MB_ICONWARNING);
+            return;
+        }
+        const std::wstring &tableDirectory = plan.tableDirectory;
+        state->pendingImportTableDirectory.clear();
+        if (!prepareTableStorage(state, tableDirectory)) return;
+        // The table drive may have required a table-local fallback during setup.
+        const auto destination = native::joinPath(
+            native::library_onboarding::plannedStorageDirectory(tableDirectory, L"images", {}),
+            native::library_onboarding::safeImportLeafName(landing));
+        if (!romSet && kiki::native::directoryExists(destination)) {
+            connectExistingNativePackage(state, tableDirectory, destination);
+            return;
+        }
+        std::error_code directoryError;
+        fs::create_directories(kiki::native::directoryOf(destination),
+                               directoryError);
+        if (directoryError) {
+            kiki::native::notice::show(
+                state->window,
+                (L"Kiki could not create the table workspace folders:\r\n\r\n" +
+                 kiki::native::directoryOf(destination) + L"\r\n\r\n" +
+                 kiki::native::wide(directoryError.message())).c_str(),
+                L"Import storage is unavailable", MB_OK | MB_ICONERROR);
+            return;
+        }
+        state->pendingImportSource = source;
+        state->pendingImportDestination = destination;
+        state->pendingImportKey.clear();
+        state->pendingImportDashboardName = plan.reusesTable ? std::wstring() : tableName;
+        state->pendingImportTableDirectory = tableDirectory;
+        state->pendingImportCreatesStandaloneLibraryItem = false;
+        applyImport(state, /*skipConfirmation=*/true);
+    };
+    if (!directory.empty()) return install({}, directory);
+    native::stern::showTableSetupWindow(state->window, detectedName,
+        native::stern::SetupSource::Archive, std::move(install), &offer);
 }
 
 void beginAddGame(AppState *state) {
