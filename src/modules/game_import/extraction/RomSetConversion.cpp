@@ -3,26 +3,12 @@
 #include <windows.h>
 
 #include "RomSetConversion.h"
-#include "../archive/rom_set/RomSet.h"
 #include "../../game_library/inspection/RootInspection.h"
 #include "../../../platform/windows/PortableEnvironment.h"
 
 #include <filesystem>
 
 namespace kiki::native::rom_set_install {
-std::wstring existingConvertedSet(const std::wstring &root, const inspect::RootReport &report) {
-    if (report.kind == "rom_set" || report.runtime.platform != "spike2" ||
-        report.identity.gameId.empty() || report.identity.version.empty()) return {};
-    std::string name;
-    if (!rom_set::installationName(report.identity.titleDirectory, report.identity.gameId,
-                                  report.identity.version, &name)) return {};
-    const auto path = (std::filesystem::path(root).parent_path() / (wide(name) + L".zip")).wstring();
-    const auto converted = inspect::inspectRoot(path);
-    return converted.kind == "rom_set" && converted.layoutStatus == "complete" &&
-        converted.identity.gameId == report.identity.gameId && converted.identity.version == report.identity.version
-        ? path : std::wstring();
-}
-
 namespace fs = std::filesystem;
 
 bool convertInstallation(const std::wstring &root, const std::wstring &image,

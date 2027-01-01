@@ -346,7 +346,6 @@ bool installFromImage(const std::wstring &image,
         setError(error, L"The game executable does not match the encrypted card's platform.");
         return false;
     }
-    if (!chooseName(&installed, imagesDirectory, resolveName, error)) return false;
     if (expected && ((!expected->platform.empty() && expected->platform != installed.platform) ||
                      expected->gameId != installed.gameId ||
                      expected->version != installed.version ||
@@ -355,6 +354,7 @@ bool installFromImage(const std::wstring &image,
                         wide(expected->gameDirectory) + L" " + wide(expected->version) + L".");
         return false;
     }
+    if (!chooseName(&installed, imagesDirectory, resolveName, error)) return false;
     installed.vpmu = installed.platform == "spike2";
     const std::string rootName = rom_set::kRootDirectory;
     const std::string folder = "/" + installed.gameDirectory;

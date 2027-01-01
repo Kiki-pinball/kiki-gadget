@@ -22,7 +22,7 @@ void require(bool value, const char *reason) {
 // Only the ELF header and interpreter are real structure. None of these
 // executable bytes or checksums belong to a commercial release.
 void writeGame(const std::wstring &path, bool indexed, bool missingBoot = false,
-               bool missingLoader = false) {
+               bool missingLoader = false, std::string index = "deadpool_le-1_16_0") {
     rom_set::Writer writer;
     std::wstring error;
     require(writer.create(path, &error), "create ROM fixture");
@@ -62,7 +62,7 @@ void writeGame(const std::wstring &path, bool indexed, bool missingBoot = false,
             require(writer.addDirectory(std::string("root/") + name, 0755, 0, &error), "add namespace");
         // A modified full set can have stale index contents. The version in
         // the member name is enough to import it without reading any records.
-        add("root/games/spk/index/deadpool_le-1_16_0.sidx", "obsolete");
+        add("root/games/spk/index/" + index + ".sidx", "obsolete");
         add("root/mnt/boot/zImage", "kernel");
         if (!missingLoader) {
             add("root/lib/ld-real.so", "loader");
@@ -95,25 +95,31 @@ void recognition(const fs::path &folder) {
     stage::VerificationDirectory output;
     require(output.reserve(folder, &error), "reserve import folder");
     for (const auto *name : {"stle_113h.zip", "stle_113h_mod.zip", "My Edition.zip",
-                             "dpool_116h_music.zip", "broken.zip"}) {
+                             "dpool_116h_music.zip", "bm66_114h.zip", "broken.zip"}) {
         const std::string filename(name);
-        const bool indexed = filename == "dpool_116h_music.zip";
+        const bool alias = filename == "bm66_114h.zip";
+        const bool indexed = alias || filename == "dpool_116h_music.zip";
         const bool broken = filename == "broken.zip";
         stage::TemporaryImage input{io::name(folder / filename)};
-        writeGame(input.path, indexed, broken);
+        if (alias) writeGame(input.path, true, false, false, "batman-1_14_0");
+        else writeGame(input.path, indexed, broken);
         rom_set_install::Result game;
         require(stage::identifySet(input.path, &game, &error) == !broken, "recognition");
         if (broken) continue;
         require(game.vpmu != indexed && !game.gameId.empty(), "identify game automatically");
-        require(rom_set_install::installPreparedSet(input.path, io::name(output.path), &game, &error),
-                "install single ZIP");
+        if (alias) require(game.gameId == "batman", "keep legacy installation ID");
+        rom_set_install::SetNameResolver resolve;
+        if (alias) resolve = [](const auto &id, auto *, auto *) { return id.gameId == "batman_66"; };
+        require(rom_set_install::installPreparedSet(input.path, io::name(output.path), &game, &error,
+                                                   {}, resolve), "install single ZIP");
         stage::TemporaryImage primary{game.setPath};
         require(game.vpmu && io::path(game.setPath).filename() == filename, "edition name");
         require(std::distance(fs::directory_iterator(output.path), fs::directory_iterator{}) == 1,
                 "only the game ZIP was published");
         rom_set_install::Result reopened;
         require(stage::identifySet(game.setPath, &reopened, &error) && reopened.vpmu &&
-                reopened.gameId == (indexed ? "deadpool_le" : "stranger_things_le") &&
+                reopened.gameId == game.gameId &&
+                reopened.gameId == (alias ? "batman_66" : indexed ? "deadpool_le" : "stranger_things_le") &&
                 reopened.version == game.version, "reopen installed edition");
         std::vector<rom_set::MemberInfo> files;
         require(rom_set::listRomSet(game.setPath, &files, &error), "inspect installed set");
@@ -125,6 +131,7 @@ void recognition(const fs::path &folder) {
         require(rom_set::verifyRomSet(game.setPath, &error), "valid published ZIP");
         require(rom_set_install::installPreparedSet(input.path, io::name(folder), &reopened, &error) &&
                 reopened.setPath == input.path && reopened.vpmu != indexed, "keep installed sets in place");
+        if (alias) require(reopened.gameId == "batman", "kept the original save identity");
     }
 }
 

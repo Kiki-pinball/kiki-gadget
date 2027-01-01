@@ -35,6 +35,10 @@ bool identifySet(const std::wstring &path, Result *identity, std::wstring *error
 
 bool chooseName(Result *game, const std::wstring &directory,
                 const SetNameResolver &resolver, std::wstring *error) {
+    // Only new installs reach this step. Use the same save ID the compact
+    // name will supply when the set is reopened by Lite, VPX or Gadget.
+    if (game->platform == "spike2")
+        game->gameId = rom_set::spike2ProfileGame(game->gameDirectory, game->gameId);
     if (resolver) {
         if (!resolver(*game, &game->setName, error)) return false;
     } else if (game->setName.empty() && !rom_set::installationName(
