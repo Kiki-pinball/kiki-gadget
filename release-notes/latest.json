@@ -1,33 +1,32 @@
 {
   "gadget": {
-    "version": "1.0.2",
+    "version": "1.0.3",
     "plain": [
-      "Play offline or link a Kiki IC profile to sync scores, achievements and private campaign saves on supported SPIKE 2 tables.",
-      "The new Gadget dashboard shows your recent games, best scores and earned badges. We cleaned up the Games screen and made it easier to find and add games. VPX adds player shortcuts, guest invitations and local results.",
-      "A startup fix prevents brief coil self-tests from launching a ball early and delaying Start on affected tables."
+      "Add Game now groups four choices by what you need. Install game software, search VPS for a table or open a table you already have. Find Sync table folders once in Options.",
+      "Gadget and VPX now share saves for compatible game versions. You can install a SPIKE 2 ROM set in an existing table folder before you finish adapting its script.",
+      "Gadget also supports VPX table ZIPs, DIF patches and VPMU setup."
     ],
     "technical": [
-      "Use Player Login in Play mode for online results. Run ROM and editor sessions do not sync.",
-      "Right-click Updates in Gadget Full and choose What's new to reopen the release notes offline."
+      "To install game files for a table, right-click its card and choose Game files and setup > Install game files.",
+      "Right-click Updates and choose What's new to read these notes again."
     ]
   },
   "plugin": {
-    "version": "7e6c9d3",
+    "version": "15c3c2c",
     "plain": [
-      "VPX puts player login, guest invitations and local results together in the Players & Login settings."
+      "VPX finds table-local ROM sets and uses the same saves as Gadget when you start a table directly."
     ],
     "technical": [
-      "Assign up to four player shortcuts, or opt in to using Add Credit 2 for login and invitations."
+      "On supported tables, Kiki IC also works when you start play from a frontend. Editor sessions stay offline."
     ]
   },
   "runtime": {
-    "version": "bc0fc82",
+    "version": "1086ec5",
     "plain": [
-      "Kiki IC transfers private campaign saves between linked cabinets for the same supported game and edition.",
-      "John Wick LE reports car motor movement. Brief coil self-tests no longer cause an early ball launch or a longer wait to press Start."
+      "Kiki recognizes compact SPIKE 2 ROM sets and remembers the game profile you choose."
     ],
     "technical": [
-      "Local and linked players keep separate histories. Online results require an authenticated Kiki IC player in Play mode."
+      "Compatible game revisions can carry forward progress from an earlier save."
     ]
   }
 }
