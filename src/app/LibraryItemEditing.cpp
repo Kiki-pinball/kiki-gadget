@@ -1,5 +1,5 @@
 #include "KikiGadgetOperations.h"
-#include "SystemTableSelection.h"
+#include "GameUpdates.h"
 #include "LibraryArtwork.h"
 #include "modules/launchpad/artwork/CustomArtwork.h"
 #include "../modules/game_library/paths/NearbyFolder.h"
@@ -52,69 +52,20 @@ void refreshDashboardPresentation(AppState *state) {
 
 void beginManualExtractionForSelected(AppState *state, const std::wstring &launchTable) {
     const auto *selected = selectedSimpleTable(state);
-    if (!selected || !selectedTableUsesKiki(state)) return;
-    const auto entry = *selected;
-    const auto *table = &entry;
-    const auto *selection = gameSelection(state, *table, false);
-    const bool manualTable = selection && selection->manualTableSelection;
-    if (selectedTableFile(state, *table).empty() && !manualTable &&
-        table->tableFiles.size() == 1) {
-        if (!prepareInstalledTableChoice(state, *table, table->tableFiles.front())) return;
-        gameSelection(state, *table, true)->tableFile = table->tableFiles.front();
-        state->tableIntegrationsCurrent = false;
-        kiki::native::workbench::saveSettings(
-            state->paths, state->workbench, nullptr);
-    } else if (selectedTableFile(state, *table).empty() &&
-               (manualTable || table->tableFiles.size() > 1)) {
-        kiki::native::notice::show(state->window,
-                    L"Choose which VPX table belongs to this game before installing its game files.",
-                    L"Choose the table first", MB_OK | MB_ICONINFORMATION);
-        if (!chooseTableFileForSelected(state)) return;
+    if (!selected || selected->standaloneExtractedRoot) return;
+    if (gameUpdateBusy(state)) {
+        appendStatus(state, L"Finish the running game, download or installation first.");
+        return;
     }
-    const std::wstring source = choosePath(
-        state->window, false,
-        L"Select a Kiki or VPMU SPIKE 2 ZIP, Stern SD card image or legacy package",
-        gameImagePicker(kiki::native::nearby::folder(
-            {importDownloadsFolder(state), table->directory})));
+    // The folder is the destination, even if the script has not yet been ported.
+    const auto directory = selected->directory;
+    const auto source = choosePath(state->window, false,
+        L"Choose a ROM set, SD card image or game package",
+        gameImagePicker(native::nearby::folder({importDownloadsFolder(state), directory})));
     if (source.empty()) return;
-    bool romSet = false;
-    const std::wstring landing = importLandingLeaf(source, nullptr, &romSet);
-    if (!prepareTableStorage(state, table->directory)) return;
-    const std::wstring destination = kiki::native::joinPath(
-        kiki::native::library_onboarding::plannedStorageDirectory(
-            table->directory, L"images", {}), landing);
-    if (!romSet && kiki::native::directoryExists(destination)) {
-        const auto existing = kiki::native::inspect::inspectForImport(destination);
-        if (existing.kind == "native_system" && kiki::native::rom_launch::extractedRootCanRun(existing)) {
-            offerImportedRomVersion(state, table->directory, existing, launchTable);
-            return;
-        }
-        kiki::native::notice::show(
-            state->window,
-            (kiki::native::inspect::importProblem(existing) +
-             L"\r\n\r\nThe existing folder was left unchanged:\r\n" + destination).c_str(),
-            L"This package needs an empty destination", MB_OK | MB_ICONWARNING);
-        return;
-    }
-    std::error_code directoryError;
-    fs::create_directories(kiki::native::directoryOf(destination),
-                           directoryError);
-    if (directoryError) {
-        kiki::native::notice::show(
-            state->window,
-            (L"Kiki could not create the table workspace folders:\r\n\r\n" +
-             kiki::native::directoryOf(destination) + L"\r\n\r\n" +
-             kiki::native::wide(directoryError.message())).c_str(),
-            L"Installation folder is unavailable", MB_OK | MB_ICONERROR);
-        return;
-    }
-    state->pendingImportTableDirectory = table->directory;
-    state->pendingImportSource = source;
-    state->pendingImportDestination = destination;
-    state->pendingImportKey.clear();
-    state->pendingImportDashboardName.clear();
-    state->pendingImportCreatesStandaloneLibraryItem = false;
-    applyImport(state, false, launchTable);
+    selected = selectedSimpleTable(state);
+    if (!selected || !samePath(selected->directory, directory) || gameUpdateBusy(state)) return;
+    importGameVersion(state, source, {}, directory, /*skipConfirmation=*/false, launchTable);
 }
 
 void removeSelectedGameFromLibrary(AppState *state) {

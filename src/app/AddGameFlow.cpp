@@ -20,7 +20,7 @@ std::wstring chooseImportTableFolder(HWND owner,
 // Reuse an existing native package only after validating its installation.
 void connectExistingNativePackage(AppState *state,
                                    const std::wstring &tableDirectory,
-                                   const std::wstring &destination) {
+                                   const std::wstring &destination, const std::wstring &launchTable) {
     const auto existing = kiki::native::inspect::inspectForImport(destination);
     if (existing.kind != "native_system" || !kiki::native::rom_launch::extractedRootCanRun(existing)) {
         kiki::native::notice::show(
@@ -31,9 +31,9 @@ void connectExistingNativePackage(AppState *state,
         return;
     }
     registerTableDirectory(state, tableDirectory);
-    refreshSimpleTables(state, [state, tableDirectory, existing] {
+    refreshSimpleTables(state, [state, tableDirectory, existing, launchTable] {
         if (!selectTableDirectory(state, tableDirectory)) return;
-        offerImportedRomVersion(state, tableDirectory, existing);
+        offerImportedRomVersion(state, tableDirectory, existing, launchTable);
     });
     selectTableDirectory(state, tableDirectory);
 }
@@ -83,7 +83,8 @@ void beginArchiveImport(AppState *state, const std::wstring &source,
 }
 
 void importGameVersion(AppState *state, const std::wstring &source, const ArchiveImportHints &hints,
-                       const std::wstring &directory) {
+                       const std::wstring &directory, bool skipConfirmation,
+                       const std::wstring &launchTable) {
     if (!state || source.empty()) return;
     if (state->extractionRunning) return;
     std::wstring detectedName;
@@ -100,7 +101,8 @@ void importGameVersion(AppState *state, const std::wstring &source, const Archiv
     kiki::native::stern::DestinationOffer offer{
         suggestedParent, landing,
         &chooseImportTableFolder, storageParent(state, L"images"), romSet, spike2, source};
-    auto install = [state, source, landing, romSet, imagesParent = offer.imagesParent](
+    auto install = [state, source, landing, romSet, skipConfirmation, launchTable,
+                    imagesParent = offer.imagesParent](
                        const std::wstring &tableName, const std::wstring &selectedTableDirectory) {
         if (state->extractionRunning) {
             appendStatus(state, L"Finish the current installation before adding another game.");
@@ -122,7 +124,7 @@ void importGameVersion(AppState *state, const std::wstring &source, const Archiv
             native::library_onboarding::plannedStorageDirectory(tableDirectory, L"images", {}),
             native::library_onboarding::safeImportLeafName(landing));
         if (!romSet && kiki::native::directoryExists(destination)) {
-            connectExistingNativePackage(state, tableDirectory, destination);
+            connectExistingNativePackage(state, tableDirectory, destination, launchTable);
             return;
         }
         std::error_code directoryError;
@@ -143,7 +145,7 @@ void importGameVersion(AppState *state, const std::wstring &source, const Archiv
         state->pendingImportDashboardName = plan.reusesTable ? std::wstring() : tableName;
         state->pendingImportTableDirectory = tableDirectory;
         state->pendingImportCreatesStandaloneLibraryItem = false;
-        applyImport(state, /*skipConfirmation=*/true);
+        applyImport(state, skipConfirmation, launchTable);
     };
     if (!directory.empty()) return install({}, directory);
     native::stern::showTableSetupWindow(state->window, detectedName,

@@ -423,16 +423,13 @@ LRESULT CALLBACK gameGalleryProcedure(HWND window, UINT message,
                 AppendMenuW(menu, MF_STRING, kMaintainBugs, L"Bugs");
                 AppendMenuW(menu, MF_STRING, kMaintainTableType, L"Table type...");
                 AppendMenuW(menu, MF_STRING, kMaintainTableAuthoring, L"Table Guidance...");
+                if (!table.standaloneExtractedRoot)
+                    AppendMenuW(menu, MF_STRING, kMaintainExtract, L"Install game files...");
                 if (table.integration == TableIntegration::Kiki) {
                     if (!table.standaloneExtractedRoot)
                         AppendMenuW(menu, MF_STRING, kMaintainMoveStorage, L"Move ROM or save folder...");
                     AppendMenuW(menu, MF_STRING, kMaintainChooseRom,
                                 L"Choose installed ROM...");
-                    AppendMenuW(menu,
-                                MF_STRING |
-                                    (table.standaloneExtractedRoot
-                                         ? MF_GRAYED : MF_ENABLED),
-                                kMaintainExtract, L"Install game files...");
                     AppendMenuW(
                         menu,
                         MF_STRING |

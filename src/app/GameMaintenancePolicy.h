@@ -9,7 +9,7 @@ inline constexpr wchar_t kRunningRomSettingNotice[] =
 
 inline bool kikiOnlyGameCommand(int command) {
     switch (command) {
-        case kMaintainMoveStorage: case kMaintainChooseRom: case kMaintainExtract: case kMaintainConfigureVpx:
+        case kMaintainMoveStorage: case kMaintainChooseRom: case kMaintainConfigureVpx:
         case kMaintainRepair: case kMaintainDebug: case kMaintainRuntimeOptions:
         case kMaintainSpike2Serialized: case kMaintainRomVersions:
         case kMaintainTopperKiki: case kMaintainOpenManual:
