@@ -11,6 +11,7 @@ struct CardFormat {
     std::string_view abi;
     unsigned elfClass;
     unsigned elfMachine;
+    std::wstring_view filenameMarker{};
 };
 }  // namespace kiki::native::card
 

@@ -59,9 +59,10 @@ std::wstring importLandingLeaf(const std::wstring &source,
     if (spike2) {
         auto name = fs::path(source).filename().wstring();
         std::transform(name.begin(), name.end(), name.begin(), towlower);
+        const auto &format = native::card::additional;
         *spike2 = !native::card::hasFormat ||
-            (name.find(native::wide(std::string(native::card::additional.platform))) == name.npos &&
-             name.find(L"sdcard-secure") == name.npos);
+            (name.find(format.label) == name.npos &&
+             (format.filenameMarker.empty() || name.find(format.filenameMarker) == name.npos));
     }
     kiki::native::imagetools::ImageIdentity identity;
     if (kiki::native::imagetools::readImageIdentity(source, {}, &identity)) {
