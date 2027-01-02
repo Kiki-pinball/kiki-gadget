@@ -174,11 +174,12 @@ void showVpmuSetup(AppState *state) {
     const auto file = selectedTableFile(state, *table);
     if (file.empty()) return;
     const auto set = table->pinMameRom.name;
-    const auto sidecar = native::managed_vpx::existingTableSidecar(file);
     for (;;) {
+        const auto sidecar = native::managed_vpx::existingTableSidecar(file);
         const auto player = vpmuPlayer(state);
         const auto global = vpmuSettings(player);
-        const auto advice = vpmu::pluginAdvice(player, global, sidecar);
+        bool disabled = false;
+        const auto advice = vpmu::pluginAdvice(player, global, sidecar, &disabled);
         const auto folder = vpmu::romFolder(file, player, set, global, sidecar);
         const auto rom = vpmu::romAdvice(folder, set);
         std::vector<native::choice::Item> actions{
@@ -187,12 +188,19 @@ void showVpmuSetup(AppState *state) {
             {3, L"Build from game software", L"Use your installed VPMU app with your game image or package."}};
         if (!state->workbench.vpmuExecutable.empty())
             actions.push_back({4, L"Use the default VPX player", L"Remove the separate VPMU player choice."});
+        if (disabled)
+            actions.push_back({6, L"Enable VPMU for this table", L"Save the setting in the table's INI. Global VPX settings stay unchanged."});
         actions.push_back({5, L"VPMU setup guide", L"Open the VPMU project's instructions."});
         const auto choice = native::choice::show(state->window, L"VPMU setup",
             advice.empty() ? L"VPMU plugin found and enabled" : L"Check VPMU in Visual Pinball",
             player + L"\r\n" + advice + L"\r\n" + rom, actions, 1, dialogTheme(state));
         if (!choice) return;
         if (choice == 2 || choice == 3) return chooseRom(state, folder, set, choice == 3);
+        if (choice == 6) {
+            std::wstring error;
+            if (!vpmu::enableForTable(file, sidecar, &error)) inform(state, error);
+            continue;
+        }
         if (choice == 5) {
             if (reinterpret_cast<INT_PTR>(ShellExecuteW(state->window, L"open",
                     L"https://github.com/VPMUnleashed/vpmu#readme", nullptr, nullptr, SW_SHOWNORMAL)) <= 32)

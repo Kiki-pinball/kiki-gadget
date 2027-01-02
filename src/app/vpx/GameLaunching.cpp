@@ -729,11 +729,7 @@ void launchSelectedTable(AppState *state) {
         return;
     }
     beginTableIntegrationScan(state);
-    if (table->integration == TableIntegration::Unknown) {
-        chooseSelectedTableIntegration(state);
-        return;
-    }
-    if (native::table_script::runsInVpx(table->integration)) {
+    if (native::table_script::launchDirectly(table->integration)) {
         const auto executable = table->integration == TableIntegration::Vpmu
             ? vpmuPlayer(state) : findVpxExecutable(state);
         if (!kiki::native::regularFile(executable)) {
@@ -743,23 +739,6 @@ void launchSelectedTable(AppState *state) {
             return;
         }
         const bool editorLaunch = state->workbench.vpxEditorLaunch;
-        if (!editorLaunch && table->integration == TableIntegration::Vpmu) {
-            const auto sidecar = native::managed_vpx::existingTableSidecar(tableFile);
-            bool disabled = false;
-            const auto advice = native::vpmu_setup::pluginAdvice(executable, vpmuSettings(executable),
-                                                                 sidecar, &disabled);
-            if (disabled) {
-                if (native::notice::show(state->window,
-                        L"Enable the installed VPMU plugin for this table and play?\r\n\r\n"
-                        L"Gadget will save the setting in the table's INI. Global VPX settings stay unchanged.",
-                        L"Enable VPMU", MB_YESNO | MB_ICONQUESTION) != IDYES) return;
-                std::wstring error;
-                if (!native::vpmu_setup::enableForTable(tableFile, sidecar, &error)) {
-                    native::notice::show(state->window, error.c_str(), L"VPMU setup", MB_OK | MB_ICONWARNING);
-                    return;
-                }
-            } else if (!advice.empty()) appendStatus(state, L"VPMU setup: " + advice);
-        }
         std::wstring command = kiki::native::vpxsetup::vpxLaunchCommandLine(
             executable, tableFile, editorLaunch, table->integration == TableIntegration::Vpmu
                 ? native::vpmu_setup::launchOptions(executable) : std::wstring());

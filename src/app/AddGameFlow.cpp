@@ -184,30 +184,20 @@ void beginAddGame(AppState *state) {
             if (answer != IDYES) return;
         }
         const bool added = registerTableDirectory(state, directory);
-        std::wstring installed;
-        if (added && table.extractedRomRoots.size() == 1) {
+        if (added && (table.tableFiles.size() == 1 ||
+                      (table.tableFiles.empty() && table.extractedRomRoots.size() == 1))) {
             auto *choice = gameSelection(state, table, true);
-            if (choice->romRoot.empty()) choice->romRoot = table.extractedRomRoots.front();
+            if (!table.tableFiles.empty()) choice->tableFile = table.tableFiles.front();
+            else if (choice->romRoot.empty()) choice->romRoot = table.extractedRomRoots.front();
             kiki::native::workbench::saveSettings(state->paths, state->workbench, nullptr);
         }
-        if (added && table.tableFiles.size() == 1) {
-            if (!prepareInstalledTableChoice(state, table, table.tableFiles.front())) return;
-            gameSelection(state, table, true)->tableFile = table.tableFiles.front();
-            if (kiki::native::workbench::saveSettings(state->paths, state->workbench, nullptr))
-                installed = table.tableFiles.front();
-        }
-        refreshSimpleTables(state, [state, directory, added, installed] {
-            if (!installed.empty()) queueInstalledTableLayout(state, installed);
+        refreshSimpleTables(state, [state, directory, added] {
             if (!selectTableDirectory(state, directory)) return;
             if (!added)
                 kiki::native::notice::show(state->window,
                     L"That folder is already in this Kiki library.",
                     L"Game already added", MB_OK | MB_ICONINFORMATION);
-            const auto *selected = selectedSimpleTable(state);
-            if (added && selected && selected->extractedRomRoots.size() > 1 &&
-                chooseRomRootForTable(state, *selected))
-                refreshSimpleSelection(state);
-        });
+        }, directory);
         selectTableDirectory(state, directory);
         return;
     }

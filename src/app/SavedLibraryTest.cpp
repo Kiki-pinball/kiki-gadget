@@ -80,6 +80,12 @@ bool validTableRoutes() {
         !knownDetection(L"unknown") || !knownDetection(L"vpx") || !knownDetection(L"kiki") ||
         !knownIntegrationOverride(L"scripted") || !knownIntegrationOverride(L"pinmame") ||
         !knownIntegrationOverride(L"vpx") || !knownIntegrationOverride(L"kiki")) return false;
+    const auto unknown = native::vpx_next_step::describe(true, false, true, false, false, true, false);
+    const auto scanning = native::vpx_next_step::describe(true, false, true, false, false, true, true);
+    if (std::wstring_view(unknown.label) != L"Launch in VPX" || unknown.install ||
+        std::wstring_view(scanning.label) != L"Checking table...") return false;
+    static_assert(launchDirectly(Integration::Unknown) && launchDirectly(Integration::Vpx) &&
+                  launchDirectly(Integration::Vpmu) && !launchDirectly(Integration::Kiki));
     const std::string rom = "Const cGameName = \"demo_05\"\nLoadVPM 1, 2, 3";
     const auto requirement = pinMameRomFromScript(rom);
     return integrationFromScript("LoadKiki profile") == Integration::Kiki &&

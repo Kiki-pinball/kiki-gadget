@@ -34,7 +34,7 @@ const wchar_t *inspectionDetail(TableIntegration integration) {
         case TableIntegration::Unknown:
             break;
     }
-    return L"The script uses a loader Gadget cannot identify. Choose Table type from the table's menu.";
+    return L"VPX will open this table. You can set its type manually from the table menu.";
 }
 
 std::wstring integrationName(TableIntegration integration) {
@@ -86,16 +86,6 @@ std::vector<std::string> splitCandidates(const std::wstring &joined) {
         begin = end + 1;
     }
     return candidates;
-}
-
-/* A tile created from Kiki game files - an SD-card extraction, an added
- * extracted ROM root, or a downloaded game - is a Kiki table by
- * construction. Its script is never read to decide the type. */
-bool builtFromKikiGameFiles(const kiki::native::TableEntry &table,
-                            const kiki::native::workbench::GameSelection *selection) {
-    return (selection && !selection->romRoot.empty()) ||
-           !table.extractedRomRoots.empty() || table.standaloneExtractedRoot ||
-           !table.profileId.empty();
 }
 
 void applyDetection(kiki::native::TableEntry *table, const std::wstring &path,
@@ -208,18 +198,6 @@ static TableIntegrationResults applyKnownIntegrations(AppState *state) {
             if (detected) table.pinMameRom = detectedRom;
             else if (cached) table.pinMameRom = found->second.pinMameRom;
             else if (requested) checks.push_back({table.directory, path});
-        } else if (detected && selection->detectedIntegration == L"vpmu") {
-            applyDetection(&table, path, TableIntegration::Vpmu, detectedRom, inspectionDetail(TableIntegration::Vpmu));
-        } else if (builtFromKikiGameFiles(table, selection)) {
-            // An explicitly chosen conversion can use VPMU even in a folder with Kiki ROMs.
-            if (requested && selection && selection->manualTableSelection && !detected && !cached) {
-                applyDetection(&table, path, TableIntegration::Unknown, {}, L"Checking the table script...");
-                checks.push_back({table.directory, path});
-                continue;
-            }
-            applyDetection(&table, path, TableIntegration::Kiki,
-                {kiki::native::table_script::RomRequirement::None, {}},
-                L"This game was added from Kiki game files, so it runs as a Kiki table.");
         } else if (detected) {
             const auto integration = namedIntegration(selection->detectedIntegration);
             applyDetection(&table, path, integration, detectedRom,
@@ -255,16 +233,22 @@ void identifyTableForLaunch(AppState *state) {
     if (cardLink(state, table)) return;
     const auto file = selectedTableFile(state, table);
     const auto *saved = gameSelection(state, table, false);
-    // Preserve cached badges while browsing. Refresh older controller and
-    // ROM detections on Play or when opening VPMU setup.
-    const bool stale = saved && native::table_script::runsInVpx(table.integration) &&
-        !native::stern::isSpike1Profile(table.profileId) &&
-        saved->detectedIntegrationRevision != detectorRevision &&
-        samePath(saved->detectedFile, file) &&
-        native::workbench::integrationOverrideForTable(saved, file).empty();
-    if (table.integration != TableIntegration::Unknown && !stale) return;
-    if (file.empty() || !kiki::native::regularFile(file)) return;
-    if (!stale && !kiki::native::managed_vpx::resolvedTableProfileId(file, {}).empty()) {
+    if (file.empty() || native::stern::isSpike1Profile(table.profileId) ||
+        !native::workbench::integrationOverrideForTable(saved, file).empty()) return;
+    // A port can gain or lose a script override while its game files stay in place.
+    // Check only the table being launched, never the whole library.
+    const bool hasGameFiles = (saved && !saved->romRoot.empty()) || !table.extractedRomRoots.empty();
+    const bool oldDetection = saved && saved->detectedIntegrationRevision != detectorRevision &&
+        samePath(saved->detectedFile, file);
+    if (!hasGameFiles && table.integration != TableIntegration::Unknown && !oldDetection) return;
+    if (!kiki::native::regularFile(file)) return;
+    const auto key = lowercase(file);
+    const auto stamp = fingerprint(file);
+    const auto cached = state->tableIntegrationCache.find(key);
+    if (cached != state->tableIntegrationCache.end() && cached->second.inspected &&
+        cached->second.fingerprint == stamp) return;
+    if (!hasGameFiles && table.integration == TableIntegration::Unknown &&
+        !kiki::native::managed_vpx::resolvedTableProfileId(file, {}).empty()) {
         applyDetection(&table, file, TableIntegration::Kiki, {}, L"Configured Kiki table.");
     } else {
         namespace scripts = kiki::native::table_script;
@@ -273,7 +257,13 @@ void identifyTableForLaunch(AppState *state) {
         if (!scripts::read(state->paths.applicationDirectory, state->paths.dataRoot, file, &script, &error)) return;
         const auto integration = scripts::integrationFromScript(script);
         applyDetection(&table, file, integration, scripts::pinMameRomFromScript(script), inspectionDetail(integration));
-        if (stale || integration == TableIntegration::Vpmu) {
+        state->tableIntegrationCache[key] = {table.directory, file, stamp, table.integrationDetail,
+            integration, table.pinMameRom, true};
+        if (!saved || !samePath(saved->detectedFile, file) || oldDetection ||
+            saved->detectedIntegration != integrationName(integration) ||
+            saved->detectedRomRequirement != romRequirementName(table.pinMameRom.requirement) ||
+            saved->detectedRomName != native::wide(table.pinMameRom.name) ||
+            saved->detectedRomCandidates != joinedCandidates(table.pinMameRom.candidates)) {
             rememberDetection(*gameSelection(state, table, true), file, integration, table.pinMameRom);
             native::workbench::saveSettings(state->paths, state->workbench, nullptr);
         }

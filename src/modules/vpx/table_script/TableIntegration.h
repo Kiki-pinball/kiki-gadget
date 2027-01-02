@@ -12,6 +12,11 @@ inline constexpr bool runsInVpx(Integration integration) {
     return integration == Integration::Vpx || integration == Integration::Vpmu;
 }
 
+// Unknown loaders can still run in VPX without a controller choice.
+inline constexpr bool launchDirectly(Integration integration) {
+    return integration == Integration::Unknown || runsInVpx(integration);
+}
+
 // Ignore obsolete controller names so the next inspection can classify the
 // table normally. A recorded "unknown" is a valid inspection result.
 inline constexpr bool knownDetection(std::wstring_view name) {
