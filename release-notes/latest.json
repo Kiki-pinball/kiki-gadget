@@ -1,7 +1,8 @@
 {
   "gadget": {
-    "version": "1.0.3",
+    "version": "1.0.3.1",
     "plain": [
+      "This update fixes a package error that could prevent installation from an earlier version of Gadget.",
       "Add Game now groups four choices by what you need. Install game software, search VPS for a table or open a table you already have. Find Sync table folders once in Options.",
       "Gadget and VPX now share saves for compatible game versions. You can install a SPIKE 2 ROM set in an existing table folder before you finish adapting its script.",
       "Gadget also supports VPX table ZIPs, DIF patches and VPMU setup."
