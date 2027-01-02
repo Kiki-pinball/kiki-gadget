@@ -1,4 +1,3 @@
-#include "GameMaintenancePolicy.h"
 #include "SavedLibrary.h"
 #include "AddGameSourceChoices.h"
 #include "modules/launchpad/dashboard/VpxNextStep.h"
@@ -29,8 +28,6 @@ bool validSetupDefaults() {
 bool validSources() {
     using namespace gadget_app;
     using namespace add_game_sources;
-    if (kikiOnlyGameCommand(kMaintainExtract) || !gameSettingLockedDuringRom(kMaintainExtract) ||
-        !kikiOnlyGameCommand(kMaintainChooseRom)) return false;
     constexpr int choices[]{kAddGameDownload, kAddArchive, kAddSearchVps,
                             kAddExistingTable, IDCANCEL};
     static_assert(std::size(buttons) == std::size(choices));

@@ -7,7 +7,7 @@ namespace kiki::gadget_app {
 inline constexpr wchar_t kRunningRomSettingNotice[] =
     L"Can't modify this setting when a ROM is running. Stop the ROM first.";
 
-inline bool kikiOnlyGameCommand(int command) {
+inline constexpr bool kikiOnlyGameCommand(int command) {
     switch (command) {
         case kMaintainMoveStorage: case kMaintainChooseRom: case kMaintainConfigureVpx:
         case kMaintainRepair: case kMaintainDebug: case kMaintainRuntimeOptions:
@@ -18,7 +18,7 @@ inline bool kikiOnlyGameCommand(int command) {
     }
 }
 
-inline bool gameSettingLockedDuringRom(int command) {
+inline constexpr bool gameSettingLockedDuringRom(int command) {
     switch (command) {
         case kMaintainTableType:
         case kMaintainChooseTable:
@@ -38,5 +38,9 @@ inline bool gameSettingLockedDuringRom(int command) {
             return false;
     }
 }
+
+// An existing table can receive game files before its script is ported.
+static_assert(!kikiOnlyGameCommand(kMaintainExtract) && gameSettingLockedDuringRom(kMaintainExtract));
+static_assert(kikiOnlyGameCommand(kMaintainChooseRom));
 
 }  // namespace kiki::gadget_app
