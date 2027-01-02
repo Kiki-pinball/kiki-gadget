@@ -25,8 +25,12 @@ def main(worker, archive):
                 for name, data in files.items():
                     out.writestr(name, data)
 
+        # MSYS2 Python may spell paths with "/" while VPX uses native Windows paths.
+        def native(value):
+            return str(value).replace("/", "\\")
+
         def run(*args, ok=True):
-            result = subprocess.run([worker, *args], capture_output=True)
+            result = subprocess.run([worker, *map(native, args)], capture_output=True)
             assert result.returncode == (0 if ok else 1), (args, result.stderr)
             assert not list(root.rglob(".table-*")) and not list(root.rglob(".vpmu-*"))
             return result.stdout
@@ -60,11 +64,11 @@ def main(worker, archive):
         run("script", script, "-", ok=False)
 
         player = root / "VPX player.exe"
-        assert run("player", player, installed) == f'"{player}" -play "{installed}"'.encode()
+        assert run("player", player, installed) == native(f'"{player}" -play "{installed}"').encode()
         ini = root / "Preferences" / "VPinballX.ini"
         ini.parent.mkdir()
         ini.touch()
-        assert run("player", player, installed) == (
+        assert run("player", player, installed) == native(
             f'"{player}" -PrefPath "{ini.parent}" -Ini "{ini}" -play "{installed}"').encode()
 
         source = root / "test_123.zip"
@@ -72,7 +76,7 @@ def main(worker, archive):
         roms = shared / "roms"
         target = roms / source.name
         sidecar = installed.with_suffix(".ini")
-        ini.write_text(f'[Plugin.VPMU]\nPinMAMEPath = "{shared}"\n', encoding="utf-8")
+        ini.write_text(f'[Plugin.VPMU]\nPinMAMEPath = "{native(shared)}"\n', encoding="utf-8")
         run("folder", installed, roms, player, ini, sidecar)
         builder = root / "VPMU.exe"
         shutil.copyfile(worker, builder)
@@ -107,7 +111,7 @@ def main(worker, archive):
         base.mkdir()
         sidecar.write_text("[Plugin.VPMU]\nPinMAMEPath = Override\n", encoding="utf-8")
         junction = base / "roms"
-        _winapi.CreateJunction(str(other), str(junction))
+        _winapi.CreateJunction(native(other), native(junction))
         run("folder", installed, junction, player, ini, sidecar)
         run("rom", package, junction, builder, ok=False)
         assert junction.is_dir() and not list(other.iterdir())

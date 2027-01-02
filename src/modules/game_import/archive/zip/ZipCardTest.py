@@ -1,4 +1,5 @@
 """Exercise indexed card reads with synthetic ZIPs and a tiny FAT partition."""
+import os
 from pathlib import Path
 import random
 import struct
@@ -30,7 +31,7 @@ def main(worker):
 
         def run(mode):
             subprocess.run([worker, archive, raw, mode], check=True)
-            assert set(root.iterdir()) == {raw, archive}
+            assert set(os.listdir(root)) == {raw.name, archive.name}
 
         for method in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
             with zipfile.ZipFile(archive, "w", method) as z:
