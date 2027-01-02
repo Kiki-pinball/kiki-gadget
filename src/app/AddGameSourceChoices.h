@@ -22,19 +22,19 @@ struct SourceButton {
 };
 inline constexpr int width = 540, margin = 24;
 inline constexpr int full = width - 2*margin, gap = 12;
-inline constexpr int onlineHeight = 56, localHeight = 68;
-inline constexpr int groupHeight = onlineHeight + gap + localHeight;
+inline constexpr int rowHeight = 68;
+inline constexpr int groupHeight = 2*rowHeight + gap;
 inline constexpr int gamesTop = 116, tablesTop = gamesTop + groupHeight + 60;
 inline constexpr int height = tablesTop + groupHeight + margin;
 inline constexpr SourceButton buttons[] = {
-    {kAddGameDownload, L"Download a game or update",
-        margin, gamesTop, full, onlineHeight, Mark::Download},
-    {kAddArchive, L"Install from a file\nTable ZIP, ROM set, SD image or game package",
-        margin, gamesTop + onlineHeight + gap, full, localHeight, Mark::Archive},
-    {kAddSearchVps, L"Search VPS for a table",
-        margin, tablesTop, full, onlineHeight, Mark::Search},
-    {kAddExistingTable, L"Add an existing VPX table\nChoose the folder with your .vpx file",
-        margin, tablesTop + onlineHeight + gap, full, localHeight, Mark::Folder},
+    {kAddGameDownload, L"Download and install from manufacturer\nGet official game software and updates",
+        margin, gamesTop, full, rowHeight, Mark::Download},
+    {kAddArchive, L"Install from a file\nInstall a ROM set, SD image, game package or table ZIP",
+        margin, gamesTop + rowHeight + gap, full, rowHeight, Mark::Archive},
+    {kAddSearchVps, L"Search VPS\nFind and download a VPX table",
+        margin, tablesTop, full, rowHeight, Mark::Search},
+    {kAddExistingTable, L"Add an existing table\nChoose the folder with your .vpx file to launch it in VPX",
+        margin, tablesTop + rowHeight + gap, full, rowHeight, Mark::Folder},
     {IDCANCEL, L"\u00d7", width - margin - 42, 18, 42, 36, std::nullopt},
 };
 inline constexpr int primary = buttons[0].id;
